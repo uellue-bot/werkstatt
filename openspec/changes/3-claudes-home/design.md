@@ -1,46 +1,57 @@
 # Design: Claude's home, the instruction text, the starter command
 
-Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an agent's proposal in this change.
+Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an agent's proposal in this change. Documentation is code.claude.com/docs/en, fetched 2026-12-02; the page is named at each statement.
 
 ## Context
 
-- What a session loads was tried three times by the principal, each once, on the smallest model: round 99 (a session started elsewhere with `--add-dir` does not load the checkout's `CLAUDE.md`; with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` it does, without `@` imports); round 100 (the checkout's skills, agents and commands are listed with `--add-dir`); and 2026-12-02 (answer 22 P: with the checkout named in settings and no `--add-dir`, nothing of the three is listed and a file can be read; with `--add-dir` and the project setting source left out, nothing is listed either).
-- One real use exists: the build machine's sessions start in `~/claude-home` with `--add-dir`; they load that folder's `CLAUDE.md` as project instructions and not the checkouts' (`design/plan.md`, section 11).
-- This change adds a placing step to the enrolment of the change `d7-6-enrolment-seam` and reads its parameter file and `/etc/werkstatt/enrolment`. Piece 4 adds the reading helper's hook and its lines of instruction text in its own change.
+- Tried by the principal, each once, on the smallest model: round 99 (a session started elsewhere with `--add-dir` does not load the checkout's `CLAUDE.md`; with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` it does, without `@` imports); round 100 (the checkout's skills, agents and commands are listed with `--add-dir`); 2026-12-02 (answer 22 P, result C: with `--add-dir` and the project setting source left out, no skill, agent or command is listed). Not shown by the last: hooks, MCP servers, plugin keys, whether a file can be written.
+- One real use exists: the build machine's sessions start in `~/claude-home` with `--add-dir` and all setting sources; they read and edit files of the checkouts and load that folder's `CLAUDE.md` (`design/plan.md`, section 11).
+- This change adds a placing step to the enrolment (change `6-enrolment-machine-half`) and reads its parameter file. Piece 4 adds the reading helper's hook and its lines of instruction text in its own change.
 
 ## Decisions
 
 | # | Decision | Who decided | Reversible |
 |---|---|---|---|
-| 1 | **The checkout is named in `permissions.additionalDirectories`; no `--add-dir`.** The documentation says such a directory grants "file access only" and loads none of what `--add-dir` loads, which includes the two plugin keys `enabledPlugins` and `extraKnownMarketplaces` (`permissions.md`, "Additional directories grant file access, not configuration"). The other way, `--add-dir` with `--setting-sources` without `project`, is documented to keep out skills, commands and agents only; it also leaves out the project source for Claude's home itself, and no probe showed whether that folder's `CLAUDE.md` then loads. | proposal; both ways are named in `design/design.md`, section 1 [S], and probed by the principal (22 P) | yes |
-| 2 | **The settings go into Claude Code's managed settings file**, `/etc/claude-code/managed-settings.json`. It is read however `claude` is started, is owned by root, and needs no trust dialog; `permissions.additionalDirectories` in a folder's own settings waits for that dialog (`settings.md`; open item L4-g, round 100). | proposal; L3-e is the security pass's proposal | yes |
-| 3 | **The instruction text is `CLAUDE.md` in the folder the session starts in**, one assembled file without imports. That such a file loads is the one thing seen in real use. | proposal | yes |
-| 4 | **The repository's rules are copied from upstream's default branch at the enrolment.** This follows answer 23 E and the plan's row. It sets aside a sheet's line (see "Contradictions"). | 23 E | yes |
-| 5 | **Up to date after a merge:** the starter command compares and says; the enrolment, run again from the workstation, places. A session never replaces its own instruction text. | proposal (23 O) | yes |
-| 6 | **The token reaches `claude` from the starter command**, not from `.bashrc` (decision 5 of the seam's change). Without a token the starter stops; it offers no login, since a login typed there is the principal's secret in a machine's window. | D 106: 265 (a trial); 31 E | yes |
-| 7 | **Names:** `/opt/werkstatt/claude-home`, `/usr/local/bin/werkstatt-claude`, `werkstatt-loaded`. | proposal (25 O) | yes, one place each |
+| 1 | The checkout is added with `--add-dir`, and the starter passes `--setting-sources user`, which leaves out `project` and `local`. | the principal, 2026-12-02 ("Yes, checkouts should go in with --add-dir"); D 15, 16; answer 22 P, result C | the flag: no; the list of sources: yes |
+| 2 | The settings go into the managed settings file, `/etc/claude-code/managed-settings.json`: owned by root, read however `claude` is started, and read whatever the setting sources are (see below). | proposal; L3-e is the security pass's proposal | yes |
+| 3 | The instruction text goes to `/etc/claude-code/CLAUDE.md`, one assembled file without imports. The second candidate is the user scope, `~/.claude/CLAUDE.md`, which the machine's user can write without `sudo`. | proposal; test P1 decides | yes |
+| 4 | The starting folder holds nothing that Claude Code reads. It exists so that a session does not start in a repository's root. | rounds 15 and 16 (`design/requirements.md`, 3.2.11); D 15, 16 | yes |
+| 5 | The repository's rules are copied from upstream's default branch at the enrolment; a session never replaces its own instruction text. | 23 E | yes |
+| 6 | The token reaches `claude` from the starter command; without a token the starter stops and offers no login. | D 106: 265 (a trial); 31 E | yes |
+| 7 | Names: `/opt/werkstatt/claude-home`, `/usr/local/bin/werkstatt-claude`, `werkstatt-loaded`. | proposal (25 O) | yes, one place each |
 
-**Left out of the first template, each named in `part-1.md`, section 4, or `part-3.md`, section 9 [S]:** deny rules for `SendMessage` and `ListAgents` (the sheet wants a check first that subagents still work); `strictPluginOnlyCustomization`, `disableSkillShellExecution` and a list of known marketplaces (decision 1 keeps the checkout's skills out without them; they also bind the pinned plugins, which is not tried); `autoMemoryDirectory` (D 44: 117; the folder it names, a machine's private record, comes with piece 8); a stated permission mode and `denyInsteadOfPrompting` (no decision); `switchModelsOnFlag` for "ask each time" (D 70: 157: the setting exists, its values were not read); the command sandbox (24 E). The re-adding of the text after a summary is not built: the documentation gives `compact` as a reason for which instruction files are loaded again.
+## What this way keeps out, by the documentation
 
-## Checked, and not
+| Of the added checkout | Documented | Source |
+|---|---|---|
+| skills, commands, subagents | kept out: they "load through the `project` setting source, so they don't load when you exclude that source with `--setting-sources`" | `permissions.md`, "Additional directories grant file access, not configuration"; seen in result C |
+| `CLAUDE.md`, `.claude/rules/` | kept out while the variable is unset | same section, its table; `memory.md`; seen in round 99 |
+| hooks, MCP servers, other settings keys | not among what `--add-dir` loads: hooks and settings "load from the current working directory's `.claude/` folder", and `--setting-sources user` reads "neither the project's settings files nor its `.mcp.json`" | same page; a probe of 2026-11-30 for hooks and MCP servers |
+| `enabledPlugins`, `extraKnownMarketplaces` | **not settled:** the table says these two keys do load from an added directory, and no page says that the project source governs them | same table; test P2 |
 
-- `claude --help` (2.1.334, 2026-12-02): `--add-dir`, `--setting-sources <user, project, local>`, `--settings <file-or-json>`, `--plugin-dir <path>`.
-- code.claude.com/docs/en, fetched 2026-12-02: `permissions.md` (the section named in decision 1; the table of what loads from `--add-dir`); `managed-settings.md` (`/etc/claude-code/managed-settings.json` on Linux); `settings-reference.md` (`permissions.additionalDirectories`, `crossSessionInbound` with `"refuse"`, `disableClaudeAiConnectors`, `disableRemoteControl`, `autoUpdatesChannel`, each with scope "Any file"; `strictPluginOnlyCustomization` with scope "Managed"); `hooks.md` (`SessionStart` with `additionalContext`; `InstructionsLoaded` with `file_path`, `memory_type`, `load_reason`, no decision control, its output discarded); `memory.md` (the variable; `/etc/claude-code/CLAUDE.md`).
-- **Not verified, and the first tests of `tasks.md`:** that `permissions.additionalDirectories` is honoured from the managed file (the probe does not say which settings file it used; if not, the user settings of the machine's user take the key); that a file of the checkout can be written, and without a question at each edit; that hooks, MCP servers and plugin keys of the checkout stay out (documentation and a probe of 2026-11-30 for hooks and MCP servers only); that `InstructionsLoaded` has fired for the files of the start before the first reply; how `--plugin-dir` sits with the same plugin installed at its pin; the trust dialog of Claude's home at a first start, which stays (L4-g).
-- The probe script of answer 22 is not in this repository. Nothing here was tried by its writer: no session was started.
+**What leaving the project source out does to Claude's home itself.** The starting folder's own `CLAUDE.md`, rules and `.claude/settings.json` are project files and are not read (`agent-sdk/claude-code-features.md`: `<cwd>/CLAUDE.md` loads when the sources include `project`; `memory.md`: "Project rules are skipped if you exclude `project`"). So nothing is placed there, and the build machine's stand-in, a `CLAUDE.md` in the starting folder, does not carry over.
+
+**How the settings and the text then reach a session.** Managed settings are "read regardless" of the setting sources (`agent-sdk/claude-code-features.md`, "What settingSources does not control"; `managed-settings.md` for the path). The user scope is read because `user` stays in the list; the pinned plugins are installed at user scope. For the managed `CLAUDE.md` the documentation names the path and that it "applies to all users on a machine" (`memory.md`), and does not say whether it loads with the project source left out: test P1.
+
+**Left out of the first template,** each named in `part-1.md`, section 4, or `part-3.md`, section 9 [S]: deny rules for `SendMessage` and `ListAgents`; `strictPluginOnlyCustomization`, `disableSkillShellExecution` and a list of known marketplaces; `autoMemoryDirectory` (the folder it names comes with piece 8); a stated permission mode; `switchModelsOnFlag` (D 70: 157; its values were not read); the command sandbox (24 E). None has a decision that names the setting, or it binds something not tried.
+
+## Checked
+
+`claude --help` (2.1.334): `--add-dir`, `--setting-sources <user, project, local>`, `--plugin-dir`. `settings-reference.md`: the four keys of the template with scope "Any file" and the value `"refuse"`. `hooks.md`: `SessionStart` with `additionalContext`; `InstructionsLoaded` with `file_path`, `memory_type` (`Managed` among its values) and `load_reason`, no decision control, its output discarded. Nothing here was tried by its writer: no session was started.
 
 ## Contradictions
 
-- `part-3.md`, section 8: the repository's text reaches a session "at the state of the working branch", and "Not proposed: instruction text only from `main` as merged, which would stop a project from working on its own instructions". The security pass (section 3a) and answer 23 E say the opposite, and the later holds. What is lost is put to the principal as p3-c.
-- The glossary's starter command "starts `claude` … with the checkout added"; `design/design.md`, section 1, says "added with `--add-dir`". With decision 1 the checkout is added by a setting.
+`part-3.md`, section 8, has the repository's text reach a session "at the state of the working branch" and does not propose "instruction text only from `main` as merged, which would stop a project from working on its own instructions". The security pass (section 3a) and answer 23 E say the opposite, and the later holds; what is lost is question p3-c.
 
 ## Questions for the principal
 
-- **p3-a** After a merge that changes a repository's rules: the starter says so at the next start, and you run the enrolment again from the workstation. Lean: yes. The build can start on the lean.
-- **p3-b** The names and paths of decision 7, and the settings in `/etc/claude-code`. Lean: as proposed. The build can start on the lean.
-- **p3-c** A session that works on a repository's own `CLAUDE.md` reads its branch's version as a file, and is steered by `main`'s until you merge. Lean: accept for the first try-out. The build can start on the lean.
-- **p3-d** The exception for a machine that develops a plugin, as one parameter: needed for the first try-out? Lean: yes, since the skills repository is one of the three. The build can start on the lean; the scenario is dropped if you say no.
+The build can start on each lean.
+
+- **p3-a** After a merge that changes a repository's rules: the starter says at the next start that the placed rules are behind, and you run the enrolment again from the workstation. Lean: yes. If you want it later, the last requirement is dropped and the rules are as old as the enrolment.
+- **p3-b** The names and paths of decision 7. Lean: as proposed.
+- **p3-c** A session that works on a repository's own `CLAUDE.md` reads its branch's version as a file and is steered by `main`'s until you merge. Lean: accept for the first try-out.
+- **p3-d** The exception for a machine that develops a plugin, as one parameter: needed for the first try-out? Lean: yes, since the skills repository is one of the three.
 
 ## Who builds, who reviews
 
-`design/plan.md`, section 5: the templates and the starter command keep a checkout's configuration out, so they count as code of a piece that guards: Opus 5.5, reviewed on Fable 5.2. Werkstatt's own lines of the instruction text are text: written with the code, read by the reviewer as a session would read them.
+`design/plan.md`, section 5: the templates and the starter keep a checkout's configuration out, so they count as code of a piece that guards. Opus 5.5 builds; the review is on Fable 5.2.
