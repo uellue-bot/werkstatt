@@ -92,7 +92,33 @@ The questions were put with the tops of the second set of specifications (a comm
 - **57** One `--accept` per commit: "sounds tedious TBH. We should look more closely in which scenarios this will happen. No unnecessary noise, please!" Not taken as written; the scenarios are put to the principal.
 - **58** How a repository's rules are brought up to date: "sounds about right, let's try that!" A trial.
 - **59** A session working on a repository's own `CLAUDE.md` is steered by `main`'s version: "yes let's try your lean, esp in skills we'll see how that goes." A trial.
-- **50, 51, 52, 54, 55** and the rest: asked again with context ("All of these lack context for me").
+- **50, 51, 52, 54, 55** and the rest: asked again with context ("All of these lack context for me"), as `uellue-bot/werkstatt` issue 14.
+
+## The principal's reply on issue 14
+
+All **P**: one comment by the account `uellue` on `uellue-bot/werkstatt` issue 14, 2026-12-02, not edited; the principal said in the chat that they had replied. Their words are quoted; what follows a quote is the build session's reading. Not recorded as rounds.
+
+- **49a** Agent forwarding: "Good idea. Make the state off, refused the default, and say how to enable when refused, and short reference why that is maybe not the best idea." This is later than the chat's "Warning on `-A` would be enough" and holds: a plain `devvm ssh` never forwards; `devvm ssh -A` is refused unless the workstation's settings allow it; the refusal says which line allows it and, in a sentence, why that is seldom a good idea. There is no second option name.
+- **50** The lock: "OK that makes sense. So defaults, not changeable, but user can override, and also make the override the default. I guess we'll have documentation why the default is no sharing?" The size limits stay as documented: "Yes, we let people do what they want to do." **Open:** devvm's default today is a shared checkout (`DEVVM_SHARE_WORKSPACE=1` in `defaults.env`); the principal's sentence takes "no sharing" as the default. Put to the principal.
+- **51** Trusted remotes: "So without the line is the default, and we can enable that to prevent underhanded code? I'm not sure this is even needed, I'm too lazy to maintain sth like that. If I want to add a devvm, I want to add a devvm. Maybe instead add a "do you trust this folder / remote" question like Claude does it? and `-y` to override?" A list kept by hand is not wanted. The question in its place is put as a question and changes d3's approach: **open**, put to the principal with a reading.
+- **52** Copy out of a VM: (a) merge as docker does and stop at a link in the way: "Yes that makes sense!" On the finding: "wow nice catch".
+- **54** A left-over shared-token line stops `setup-dev` for an agent machine: "Ok that sounds good".
+- **55** "One switch sounds good. I don't like these long env vars, I'd prefer sth like `devvm --agent create` -- does that make sense?" One switch is decided; its form is asked as a question: **open**, answered and put back.
+- **57** An accepted branch tip: "yes that sounds alright." Choice (a); (b), the successor at the enrolment, is not taken.
+- **60** The names: "Does tab completion work? If yes that's OK, otherwise too long." Checked on the build machine: bash completes any command on the path (`compgen -c devv` gives `devvm`), so the `werkstatt-…` commands complete once they are on the path. The names stay.
+- **61** The plugin exception: "Yes let's try! IMO a special case, so extra option is OK, if we can point the user towards that." The starter's help and the README point to it.
+- **62** Start from energymanager's two scripts: "Ok sounds good! I think that's where some of the ideas in werkstatt came from."
+- **63** A deleted comment: the reply stands under (c), "That sounds about right." A thread becomes doubtful only when someone other than the principal deleted a comment of theirs.
+- **64** First-seen copies in the VM: "yes!" No wait for the second provider: "Ok let's run with that for now!"
+- **65** The git attribute: "I like it, let's try!" The version-only rule left out: "yes!"
+- **66** Marked files: "ok!"
+- **67** "Yes, that was sometimes a bit annoying when trying dev versions vs released versions. My requirement s are that updating from release to release is a plain `update` without ceremony, like `apt upgrade` (btw, nice name collision there -- what would be more common, I think it is `claude update`, not upgrade?" A new requirement on piece 2: from release to release, a plain `update` without an argument. What a release of Werkstatt or devvm is, is said nowhere: **open**, put to the principal. The word is `update` (`claude --help` lists `update|upgrade`; devvm has `update`).
+- **68** Pieces 1 and 2 built as guards: "Ok!"
+- **69** "No idea, sounds rather detailed. No unnecessary noise, please." The leans stand. For the build session: a question at this level of detail is decided by the agent and listed, not asked.
+- **70** No reply; the lean stands (no piece of the first try-out waits).
+- **71** The token follows the design: "Yes!" The scan: "Sounds like a recursive issue. I think we can hand these to a VM -- at some point we have to check, and better in a VM! In the end its the person's problem that put the info there in the first place." So the scan may run in a VM, with the values handed to it; the lean (on the workstation) is not taken.
+- **72** "No idea -- main thing is that they are closed, no noise. Not important, we fix wrong behavior there in tests." The leans stand.
+- **73** "Review was always helpful, let's do that." The reply stands under choice (b), all fifteen; read as (b).
 
 ## Cost, model, merging
 
