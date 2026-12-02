@@ -4,9 +4,9 @@
 
 **Built:** the script devvm runs in a new agent machine. It sets the bot's git identity, makes a signing key, installs Claude Code with pinned plugins, stores the Claude token, and places two commands: `werkstatt-incoming`, which reports commits that are neither the machine's own nor upstream's, and `werkstatt-done`, which says whether the enrolment is complete.
 
-**Changes for you:** after `devvm setup-dev` you type the bot's GitHub token in the machine, as the runbook has it, then run `werkstatt-done`.
+**Changes for you:** after `devvm setup-dev` you type the bot's GitHub token in the machine, then run `werkstatt-done`.
 
-**To decide:** the signing key before a key list exists (d7-c); how you allow an honest foreign commit (d7-d).
+**Decided by you:** the signing key is made now. You accept a foreign branch once, by naming its tip; later commits are reported again.
 
 ## For agents
 
@@ -14,14 +14,13 @@ Not reviewed by a person. Written 2026-12-02 by an agent (Claude Code, Fable 5.2
 
 **Persona.** The manager (`design/stakeholders.md`); for E53 to E56 the colleague enrolling an agent account.
 
-**What the request named.** The plan's piece 6, "the enrolment, machine half", is one solution to the need of `design/requirements.md`, section 4: "The enrollment is automated now, not later". The answers file settles: the enrolment replaces `setup-dev`'s installs (1 P); no `devvm setup-bot` (3 R); the Claude token as a file from the workstation (2 E, 31 E); the check of incoming commits is a command (30 E); the GitHub token is typed by hand until piece 7 (31 E).
+**What the request named.** The plan's piece 6, "the enrolment, machine half", is one solution to the need of `design/requirements.md`, section 4: "The enrollment is automated now, not later". The answers file settles: the enrolment replaces `setup-dev`'s installs (1 P); no `devvm setup-bot` (3 R); the Claude token as a file from the workstation (2 E, 31 E); the check of incoming commits is a command (30 E); the GitHub token is typed by hand until piece 7 (31 E); the signing key is made now (56 P); a foreign branch is accepted by its tip, once, in one sentence such as "take `origin/build` up to commit abc123" (57 P).
 
 **What changes towards the user.** In the machine: `werkstatt-incoming` and `werkstatt-done`; commits are signed; the last lines of the enrolment say what to do next and what is not proved.
 
 **Premises nobody confirmed** (an agent's proposal unless marked):
 
 - Paths and command names; the placing steps as files of the tree.
-- The signing key is made by the machine half (`part-2.md`, section 8 [S]).
 - The rule the check tries, "Code from upstream, own signature, or on my command e.g. via chat", is "as a start" [D 97: 250].
 - The first list of installs is today's list of `guest/setup-dev.sh`, pinned; a base image is not taken up [W, O].
 - The fork's address is derived from `bot_login`.

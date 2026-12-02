@@ -12,7 +12,7 @@ For a machine that is not an agent machine, devvm stays as F11, N1 and N2 of `~/
 
 | # | Decision | Who decided | Reversible |
 |---|---|---|---|
-| 1 | The token is named on the command, per run. A set `DEVVM_CLAUDE_TOKEN_FILE` is refused for agent machines, whoever set it. | 2 E, 31 E for the file; the refusal is a proposal after I1-d and the pattern of 4 E ("a flag on the one command, never a variable left exported") | yes |
+| 1 | The token is named on the command, per run. A set `DEVVM_CLAUDE_TOKEN_FILE` is refused for agent machines, whoever set it. | 2 E, 31 E for the file; the refusal: the principal, answer 54 P ("Ok that sounds good"), after I1-d and the pattern of 4 E ("a flag on the one command, never a variable left exported") | yes |
 | 2 | A token file readable by others is refused, where today's devvm warns. | proposal; the file is one machine's credential | yes |
 | 3 | Without `--claude-token-file` the enrolment is still run; devvm prints no hint about a login. | D 106: 265 (a trial); 31 E | yes |
 | 4 | An agent machine that shares the workstation's checkout is not enrolled. | E54; D 15, 26 | yes |
@@ -28,9 +28,11 @@ For a machine that is not an agent machine, devvm stays as F11, N1 and N2 of `~/
 - Not in this change: a current `gh` in every VM by default, which the principal answered for devvm on 2026-11-20 (`design/requirements.md`, section 4) and which devvm at `2649ab5` does not do (W10-11). It has no piece in the plan; until it has, the enrolment's list of installs carries `gh`.
 - A machine "that holds nothing" for a reviewer (W09-16) is an agent machine on which `setup-dev` is not run; this change makes that possible and adds no kind of its own.
 
-## Question for the principal
+## Questions for the principal
 
-- **d7-b** A set `DEVVM_CLAUDE_TOKEN_FILE` is refused for agent machines, so that the one shared token cannot reach them by habit. Lean: refuse. The build can start on the lean.
+None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 54): a left-over shared-token line stops `setup-dev` for an agent machine (decision 1).
+
+Not settled, and outside this round: how a machine is marked as an agent machine. `DEVVM_AGENT_MACHINE=1` stands as written until that is.
 
 ## Who builds, who reviews
 

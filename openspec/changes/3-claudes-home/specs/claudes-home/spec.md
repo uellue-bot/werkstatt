@@ -51,10 +51,15 @@ The step SHALL assemble the instruction text from three parts, each under a head
 - **WHEN** the token file is missing
 - **THEN** `werkstatt-claude` starts no session and no login, and names `devvm setup-dev --claude-token-file FILE` on the workstation
 
-#### Scenario: A machine that develops a plugin (D 31: 95; assumed)
+#### Scenario: A machine that develops a plugin (D 31: 95; answer 61 P)
 
 - **WHEN** the parameter file names `plugin_dir`, a folder of the checkout
 - **THEN** `werkstatt-claude` adds `--plugin-dir` with that folder and says so in one line before the session starts
+
+#### Scenario: The user is pointed to the plugin option (answer 61 P: "if we can point the user towards that")
+
+- **WHEN** a user runs `werkstatt-claude --help`, or reads the README's part on starting a session
+- **THEN** both name the parameter `plugin_dir`, say that it is meant for a machine that develops the plugin in its checkout and for no other, and say that the plugin's skills then come from the work branch; the help text is the starter's own and starts no session
 
 ### Requirement: A session says which instruction files it loaded
 
@@ -72,9 +77,14 @@ The settings SHALL hold an `InstructionsLoaded` hook that appends each loaded fi
 
 ### Requirement: The placed rules are brought up to date by running the enrolment again
 
-`werkstatt-claude` SHALL, before the session starts, print one line when upstream's `CLAUDE.md` at the head of its default branch differs from the placed part, or when it could not compare, and SHALL change nothing; the enrolment, run again from the workstation, places the new text (answer 23 O; an agent's proposal, question p3-a).
+`werkstatt-claude` SHALL, before the session starts, print one line when upstream's `CLAUDE.md` at the head of its default branch differs from the placed part, or when it could not compare, and SHALL change nothing; the enrolment, run again from the workstation, places the new text (answer 58 P, taken as a trial: "sounds about right, let's try that!").
 
-#### Scenario: Upstream's rules changed after a merge (answer 23 O)
+#### Scenario: A branch that works on the repository's own rules (answer 59 P, a trial)
+
+- **WHEN** a session changes `CLAUDE.md` on its work branch
+- **THEN** it reads and edits that file as a file of the checkout, and its instruction text stays upstream's until the principal merged and the enrolment ran again
+
+#### Scenario: Upstream's rules changed after a merge (answer 58 P, a trial)
 
 - **WHEN** the principal merged a change to `CLAUDE.md` after the enrolment
 - **THEN** the next `werkstatt-claude` prints that the placed rules are behind, with both commit ids and the command to run on the workstation, and starts the session with the placed text

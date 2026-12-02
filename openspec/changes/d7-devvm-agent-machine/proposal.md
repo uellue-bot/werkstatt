@@ -6,7 +6,7 @@
 
 **Changes for you:** a Claude token per machine, passed with `devvm setup-dev --claude-token-file FILE`. Machines that are not agent machines stay as they are.
 
-**To decide:** whether a shared-token line in `site.env` is refused for agent machines (d7-b).
+**Decided by you:** a left-over shared-token line in `site.env` stops `setup-dev` for an agent machine. **Still open:** how a machine is marked as an agent machine.
 
 ## For agents
 
@@ -14,14 +14,13 @@ Not reviewed by a person. Written 2026-12-02 by an agent (Claude Code, Fable 5.2
 
 **Persona.** The manager (`design/stakeholders.md`); for E54 also the colleague enrolling an agent account.
 
-**What the request named.** Issue 7 names three things devvm puts into a machine and one hook. They are one solution to "the principal's keys and mail stay off agent machines" [D 15; D 37: 99] with "devvm general, Werkstatt specific" (round 27). Answer 1 P adds that the enrolment replaces `setup-dev`'s own installs; answer 3 R that there is no `devvm setup-bot` now.
+**What the request named.** Issue 7 names three things devvm puts into a machine and one hook. They are one solution to "the principal's keys and mail stay off agent machines" [D 15; D 37: 99] with "devvm general, Werkstatt specific" (round 27). Answer 1 P adds that the enrolment replaces `setup-dev`'s own installs; answer 3 R that there is no `devvm setup-bot` now; answer 54 P that a set `DEVVM_CLAUDE_TOKEN_FILE` stops `setup-dev` for an agent machine.
 
 **What changes towards the user.** For an agent machine: no identity copied; `setup-dev --claude-token-file`; `setup-dev` stops where it ran `guest/setup-dev.sh`; `destroy` removes the host key; the hints after `create` and `setup-dev` no longer say "then: claude".
 
 **Premises nobody confirmed.**
 
-- How a VM counts as an agent machine: one site setting, here `DEVVM_AGENT_MACHINE=1`; the name and the lock against a project's `config.env` are piece d2's.
-- A set `DEVVM_CLAUDE_TOKEN_FILE` is refused for agent machines (after open item I1-d, the security pass's proposal).
+- How a VM counts as an agent machine: one site setting, here `DEVVM_AGENT_MACHINE=1`; the name and the lock against a project's `config.env` are piece d2's. This is not settled.
 - `setup-dev` on an agent machine without an enrolment named stops; it does not fall back to its own installs.
 
 **Must-examples.** E54 (should) is a scenario. E53 (must) is met on devvm's side for the Claude token: on standard input, never an argument. E52, E55, E56 and E57 are not devvm's: E55 and E56 are scenarios of the change `6-enrolment-machine-half`, E52 and E57 wait for piece 7.

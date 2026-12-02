@@ -85,25 +85,45 @@ The machine half SHALL read the Claude token only from standard input when `--cl
 
 The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkout it SHALL sort every commit of `HEAD..REF` into from upstream, own, accepted or foreign, print each foreign commit with its id, author, committer and signature state, and end with status 1 if there is one, otherwise 0 (D 97: 250, "as a start"; `design/plan.md`, section 7; round 1 in `design/requirements.md`, 3.2.11: "can we trace its origin somehow?"). It changes nothing in the repository.
 
-#### Scenario: The four kinds (D 97: 250)
+#### Scenario: The four kinds (D 97: 250; answer 57 P)
 
 - **WHEN** the command sorts a commit
-- **THEN** it is "from upstream" if a remote-tracking ref of the remote whose URL is the upstream of `/etc/werkstatt/enrolment` reaches it; else "own" if its signature is good under `/etc/werkstatt/own-key`; else "accepted" if `~/.local/state/werkstatt/accepted-commits` lists its id; else "foreign"
+- **THEN** it is "from upstream" if a remote-tracking ref of the remote whose URL is the upstream of `/etc/werkstatt/enrolment` reaches it; else "own" if its signature is good under `/etc/werkstatt/own-key`; else "accepted" if a branch tip listed in `~/.local/state/werkstatt/accepted-tips` reaches it; else "foreign"
 
 #### Scenario: A foreign commit is reported (D 97: 250; the harmless input)
 
-- **WHEN** `REF` holds a commit signed with a key that is not the machine's, or unsigned, that upstream does not hold
-- **THEN** the command prints that commit as foreign and ends with status 1
+- **WHEN** `REF` holds a commit signed with a key that is not the machine's, or unsigned, that upstream does not hold and no accepted tip reaches
+- **THEN** the command prints that commit as foreign, ends with status 1, and its last line is the one command that would accept `REF` at its present commit, for the session to put to the principal
 
 #### Scenario: Upstream's and the machine's own commits pass (D 97: 250)
 
 - **WHEN** every commit of `HEAD..REF` is reachable from upstream or signed with the machine's key
 - **THEN** the command ends with status 0 and says how many commits of each kind it saw
 
-#### Scenario: The named way for an honest foreign commit (D 97: 250, "or on my command e.g. via chat")
+#### Scenario: The principal accepts a branch tip once (D 97: 250, "or on my command e.g. via chat"; answer 57 P: "No unnecessary noise, please!")
 
-- **WHEN** the principal names a commit at the terminal and the session runs `werkstatt-incoming --accept COMMIT --because TEXT`
-- **THEN** that one commit id, the time and the text are appended to the list, the command prints the line it wrote, and a later check counts that commit, and no ancestor of it, as accepted
+- **WHEN** the principal says in the chat "take `origin/build` up to commit abc123" and the session runs `werkstatt-incoming --accept abc123 --because TEXT` with the principal's sentence as the text
+- **THEN** the full commit id, the time and the text are appended to the list as one line, the command prints that line, and a later check counts everything reachable from that commit as accepted
+
+#### Scenario: A commit that came after the accepted tip is listed again (answer 57 P)
+
+- **WHEN** the accepted branch has gained a foreign commit since the tip was accepted
+- **THEN** the check lists that commit, and only it, as foreign and ends with status 1
+
+#### Scenario: A machine merges the fork's integration branch (answer 57 P; D 115: 294)
+
+- **WHEN** the principal accepted the integration branch at a tip and the session checks that branch at that tip before merging it
+- **THEN** the check ends with status 0 without a question to the principal, however many foreign commits the tip reaches
+
+#### Scenario: A successor continues its predecessor's branch (answer 57 P)
+
+- **WHEN** a new machine is enrolled to continue the branch of an earlier machine
+- **THEN** the enrolment accepts nothing by itself; the predecessor's commits are foreign until the principal accepts the branch's tip, once
+
+#### Scenario: Only the principal's sentence accepts (assumed)
+
+- **WHEN** `--accept` is given an abbreviated id that is not unique, a commit the repository does not hold, or no text
+- **THEN** the command writes nothing and says why
 
 #### Scenario: No upstream to compare with (assumed)
 

@@ -12,9 +12,10 @@ The first try-out has no key list and no host half (pieces 5 and 7 are of the se
 |---|---|---|---|
 | 1 | Placing steps are files in `enrolment/place.d/` of the tree, so that pieces 3 and 4 add theirs without a change here. Three users exist: this change, piece 3, piece 4. | proposal | yes |
 | 2 | The Claude token is stored in a file of mode 600 and given to `claude` by the starter command only, not exported from `.bashrc` as devvm does today. Commands a session runs still inherit it and root reads the file: fewer processes see it by default, and it is no barrier. | proposal; `part-2.md`, section 6 | yes |
-| 3 | The signing key is made now although nothing outside checks it yet: the check of incoming commits needs "own", and the host half later reads this key. | `part-2.md`, sections 3 and 8 [S] | yes |
+| 3 | The signing key is made now although nothing outside checks it yet: the check of incoming commits needs "own", and the host half later reads this key. The first try-out's commits show as unverified on GitHub, and the enrolment says so. | the principal, answer 56 P: "yes!"; `part-2.md`, sections 3 and 8 [S] | yes |
 | 4 | `werkstatt-incoming` is a command that the instruction text tells a session to run before it merges, rebases onto, cherry-picks or pulls a branch that is not its own. No git hook. | 30 E | yes |
-| 5 | "From upstream" is judged by the machine's remote-tracking refs of the recorded upstream URL; the command does not fetch. "Accepted" is one commit id per entry, with the principal's words as the reason. | proposal; D 97: 250 for "on my command" | yes |
+| 5 | "From upstream" is judged by the machine's remote-tracking refs of the recorded upstream URL; the command does not fetch. | proposal | yes |
+| 5a | "On my command" is a branch tip that the principal accepts once, in one sentence in the chat; everything reachable from it is accepted, and a commit that comes later is listed again. One `--accept` per commit was put to the principal and not taken: "sounds tedious TBH … No unnecessary noise, please!" The list holds one line per accepted tip (full commit id, time, the principal's sentence) and is kept in the machine. A successor that accepts its predecessor's branch at the enrolment was offered as a further step and not taken. | the principal, answer 57 P ("yes that sounds alright", choice (a)); D 97: 250 | yes |
 | 6 | The installs list is a file of the tree: what `guest/setup-dev.sh` installs at `2649ab5`, each plugin with a commit, plus `gh` from Debian, which the runbook's steps and `werkstatt-done` need. Nothing else: "no unknown new third party software that we didn't look at yet" (round 74). The principal's answer of 2026-11-20 has devvm install a current `gh` in every VM by default (`design/requirements.md`, section 4); devvm at `2649ab5` installs none (W10-11). Until it does, the list carries it. | 1 P; D 50: 127; D 51: 132; round 74 | yes |
 | 7 | The remotes are the runbook's: `origin` the fork, `upstream` the principal's repository; the fork is gh's default repository. | `design/runbooks/agent-account.md`, step 5 | yes |
 | 8 | Without a Claude token the enrolment completes and says how to hand one over; it never starts a login. | D 106: 265 (a trial); 31 E | yes |
@@ -27,17 +28,14 @@ The first try-out has no key list and no host half (pieces 5 and 7 are of the se
 
 ## Risks
 
-- A turned agent with root changes the check, the own-key file or the list of accepted commits, or a session does not run the check: it is a safeguard, and the proposal names what holds.
-
+- A turned agent with root changes the check, the own-key file or the list of accepted tips, or a session does not run the check: it is a safeguard, and the proposal names what holds.
+- An accepted tip covers everything below it, read or not. That is the price of the quiet the principal asked for; what was accepted, when and with which words stays in the list.
 - A plain `devvm reset` lands at the snapshot "clean", before the enrolment, and a snapshot taken after it brings its credentials back (`wt-10`, step 24; `part-2-check.md`, A14). The reset to the enrolment's snapshot is piece 11; until then the README says that after a reset `setup-dev` runs again.
 - The examples E52 to E57 are worded for one command and one token per bot; a walk asks that they be restated, not deleted (W10-26). This change says which it meets; the restating is proposed as an edit to `design/examples.md`, not made here.
 
 ## Questions for the principal
 
-Neither blocks; the build can start on each lean.
-
-- **d7-c** The machine half makes the signing key now, before a key list exists; the first try-out's commits then show as unverified on GitHub. Lean: yes, and say so.
-- **d7-d** "On my command" for a foreign commit is one `--accept` per commit, with your words as the reason, kept in a file in the machine. Lean: yes, as a start.
+None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 56 and 57): the signing key is made now (decision 3); a foreign branch is accepted by its tip, once (decision 5a).
 
 ## Who builds, who reviews
 

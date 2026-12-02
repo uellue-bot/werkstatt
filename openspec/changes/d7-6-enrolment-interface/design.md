@@ -10,7 +10,7 @@ devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496
 
 | # | Decision, with the row it gives | Who decided | Reversible |
 |---|---|---|---|
-| 1 | I2: the tree reaches the machine as `git archive` of the named commit, made on the workstation and unpacked over SSH; the machine does not fetch it. The workstation chooses what runs ("what runs or allows comes from Werkstatt upstream", D 27, 31, 34). devvm runs nothing of the tree on the workstation. | proposal | yes |
+| 1 | I2: the tree reaches the machine as `git archive` of the named commit, made on the workstation and unpacked over SSH; the machine does not fetch it. The workstation chooses what runs ("what runs or allows comes from Werkstatt upstream", D 27, 31, 34). devvm runs nothing of the tree on the workstation. | the principal, answer 53 P: "As long as it is smooth, I don't mind!" | yes |
 | 2 | I1: a named commit is a full id; a signed tag once Werkstatt settles. | 29 R (a sheet's proposal, made consistent by the step back) | yes |
 | 3 | I1: the settings are the site's alone. | D 27, 31, 34; issue 7 ("that the site names") | no |
 | 4 | I3, I1: parameters travel as one file the site names, with lines `name=value`, copied unread. It is one site's own file on the workstation, set per user of Werkstatt, and never part of Werkstatt's repository: the bot's name, address and login, and the principal's GitHub account (`<principal-id>`, `<principal-login>`) for piece 4. It holds no secret ("My GitHub account is no secret"), and it is not the site file of the design, which the host half places. | 26 E for "a parameter"; the principal, 2026-12-02: "If it is a config value, it should of course be set per user, not global"; the file is a proposal | yes |
@@ -28,9 +28,11 @@ devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496
 
 The host half is to send the bot's GitHub token "into the VM over SSH's standard input" (`part-2.md`, section 2; `wt-10`, step 16: "with standard input free for what the host half sends"). Row I4 gives standard input to the Claude token alone, so piece 7 changes row I4 first; nothing is built for it now.
 
-## Question for the principal
+## Questions for the principal
 
-- **d7-a** The tree is sent from the workstation, not fetched by the machine. Lean: yes. The build can start on the lean.
+None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 53): the tree is sent from the workstation (decision 1), with the condition that it is smooth: `setup-dev` sends it without a further step of the principal's.
+
+Not settled, and outside this round: how a machine is marked as an agent machine. The `DEVVM_ENROL_*` settings of row I1 stand as written until that is.
 
 ## Who builds, who reviews
 
