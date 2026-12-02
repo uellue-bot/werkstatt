@@ -129,6 +129,8 @@ Four follow-ups to the reply on issue 14, answered inline on `uellue-bot/werksta
 - **76** (from 55) `devvm create --agent NAME`, stored with the VM for its life, and one short line in the workstation's settings that makes `--agent` the default there, with `--no-agent` for the other kind: "sounds good!" Choice (a). The enrolment's own values stay in `site.env`.
 - **77** (from 67) A release is the tip of a `stable` branch per repository, moved only by the principal; a plain `update` goes there; `update --candidate` stays: "yes let's do that!" Choice (a).
 
+In the chat, after the reply: "Btw, `devvm setup` would be a good place to settle the defaults with the user, no?" Put as a question; answered yes and taken into d7: `devvm setup` asks whether VMs on this workstation are agent machines by default. Proposals of the directing session, not the principal's: on a second run `setup` keeps the lines it does not ask about (today it overwrites `site.env` whole, which would wipe the `DEVVM_ENROL_*` lines), and the line that allows `-A` is not asked there.
+
 ## Cost, model, merging
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
