@@ -4,7 +4,7 @@
 
 Werkstatt's repository gets one command, `./check.sh`, that every later piece runs before it is called ready. It fails when a `[D …]` mark in `design/design.md` names a round the collection of your words does not have, when a file outside `design.md` carries the heading of a design part, or when a test or the lint of built code fails. Nothing changes at your workstation. On today's tree both checks of the text pass.
 
-To decide: whether the marks `[L …]` and `[P …]` are checked like `[D …]` (c-a), and whether a git hook or CI runs the check (c-b).
+Nothing is left for you to decide: the details you were asked about are settled by the agent, as you said (answer 69), and listed in this change's `design.md`.
 
 ## For agents
 
