@@ -2,9 +2,9 @@
 
 ## For people
 
-Every SSH connection of devvm switches off agent forwarding, X11 and local commands, against `~/.ssh/config` too. `devvm ssh -A` is refused by default; the refusal names the one line in `site.env` that allows it and says why forwarding into a VM is seldom a good idea. With that line, `-A` forwards and prints a one-line warning, except into an agent machine, where it is always refused. `-X` and `-Y` are refused.
+Every SSH connection of devvm switches off agent forwarding, X11 and local commands, against `~/.ssh/config` too. `devvm ssh -A` is refused by default; the refusal names the one line in `site.env` that allows it and says why forwarding into a VM is seldom a good idea. With that line, `-A` forwards with a one-line warning, except into an agent machine, where it is always refused. `-X` and `-Y` are refused.
 
-Decided by the principal (answers 49, 49a, 76); nothing left to decide. Harmless input: `devvm ssh -A true` must be refused; with `ForwardAgent yes` for all hosts, the VM must see no agent socket.
+Decided by the principal (answers 49, 49a, 76). Harmless input: `devvm ssh -A true` must be refused; with `ForwardAgent yes` for all hosts, the VM must see no agent socket.
 
 ## For agents
 

@@ -30,7 +30,7 @@ So setting the three options is not enough for `devvm ssh`, which passes the use
 | 4c | Into a VM marked as an agent machine, `-A` is refused whatever the line in `site.env` says; there is no way out short of an ordinary VM. The mark is read as d7 stores it; this change does not define it. Until d7 is built, no VM carries the mark and this rule has no case. | the principal's switch (answers file, 76 P); that the mark implies no forwarded agent is the build session's statement of it | yes |
 | 5 | Nothing allows X11 or local commands: nobody asked for either. A user who needs X11 from a VM says so, and a line comes then. | agent's proposal | yes |
 | 6 | Port forwardings are not touched. `ClearAllForwardings` would also drop the `-L` the README documents. A `RemoteForward` in the user's configuration still gives a VM a way to a port of the workstation; it is named in the README. | agent's proposal | yes |
-| 7 | The warning when `-A` is allowed is one line on standard error, the sentence of 4b. | the principal ("a one-line warning is fine"); wording the agent's | yes |
+| 7 | The warning when `-A` is allowed is one line on standard error, the sentence of 4b. | the principal: "Warning on `-A` would be enough IMO." (answers file, 49 P); that it is one line, and its wording, are the agent's | yes |
 
 ## Questions
 
