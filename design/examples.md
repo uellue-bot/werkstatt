@@ -1,0 +1,28 @@
+# Acceptance examples
+
+Examples with IDs for what Werkstatt and devvm's enrolment have to do, each as "when ..., then ...". They were written in the repository of the kaizen plugin (`uellue/skills`, `design/examples.md`) while this work began there, and keep the IDs they had; the copy there is removed when that repository's branch is rebuilt. An OpenSpec scenario that covers an example cites its ID. New examples continue the numbering at E67.
+
+Where a line names `design/requirements-workstreams.md`, that file is `requirements.md` here; "ledger" numbers are rows of the plugin's ledger in `uellue/skills`.
+
+From the walk-through of a colleague enrolling an agent account (`walkthroughs/colleague-enroll-agent-account.md`, 2026-11-20). Priorities are the agent's lean.
+
+- **E52** (should, the agent's lean; ledger 325, walk-through `colleague-enroll-agent-account`, step 1): when a colleague runs `devvm setup-bot` without arguments, then before changing anything it names the three variants (a bot with its own forks, a new bot account, an account on an organisation's repository), what each needs before starting and who must be at the browser, and asks which applies.
+- **E53** (must, the agent's lean; same walk, step 4; run 0): when `setup-bot` asks for the token, then it reads it from stdin without echo, never as an argument, writes it only to gh's store in the VM, and says that the VM's later snapshots hold it and that revoking it on GitHub is the remedy.
+- **E54** (should, the agent's lean; same walk, step 6; run 0's decision on shared folders): when `setup-bot` runs in a VM that shares the host's checkout, then it stops before asking for a token and says how to create a VM without a shared folder.
+- **E55** (must, the agent's lean; same walk, step 9; run 0, step 6): when the bot works on its own fork, then `setup-bot` ends with a check that a push to the upstream repository is refused and a push to the fork succeeds, and reports each result; a refused push to the fork or an accepted push upstream fails the enrollment.
+- **E56** (should, the agent's lean; same walk, step 8): when `setup-bot` runs a second time on the same VM, then the remotes, gh's default repository and the git identity are the same as after the first run, and the old token is replaced, not added.
+- **E57** (should, the agent's lean; same walk, steps 3 and 5): when a step has no API (the fork's Issues and interaction limit, the bot's notifications), then `setup-bot` prints the page to open, as which account, and what to set, waits for the colleague's confirmation, and checks the result where an API can read it.
+
+From the walk-through of a LiberTEM release (`design/walkthroughs/libertem-maintainer-release.md`, 2026-11-24, the principal interviewed; topic ledger 326). Priorities are the agent's lean.
+
+- **E58** (should, the agent's lean; walk libertem-maintainer-release, step 3): when a release candidate is tagged, then every box of the checklist's step 2 ends with a result and its evidence (passed, failed, or flagged for a person), none left unticked, and the maintainer's look goes to the flagged ones.
+- **E60** (should, the agent's lean; same walk, step 1): when a release issue is opened, then the open issues and pull requests appear sorted into proposed resolutions (addressed already; clearly not, and recent) and "for review" (old, unclear, detailed, not looked at recently), each with its reason.
+
+From the requirements of topic ledger 326 (`design/requirements-workstreams.md`, section 2.1), proposed by an agent and confirmed by the principal on 2026-11-24.
+
+- **E61** (should; requirements-workstreams U1, N2): when the principal opens the morning view, then every workstream on every machine appears in one list with its name, its state and what is asked of the principal.
+- **E62** (should; U2, N10, N11, N16): when an idea is dropped without naming a project, then a routing proposal comes back, the principal confirms it in a word, and a one-line confirmation says where it went.
+- **E63** (should; U3, N3): when a workstream needs more than a quick answer from the principal, then it waits in the queue and no notification is sent.
+- **E64** (must; U5, N40): when an approved act changes, then the approval is asked for again.
+- **E65** (must; U7, N44; widened by the principal): when a new issue asks to download or open a file, or contains code or text that could be instructions to agents, then a safety check is reported before anything from it runs.
+- **E66** (must; U7, N46; as worded by the principal): when a CI run started by an agent fails, then the agent notifies the operator, perhaps offering actions, and does not rerun it in a loop or hammer the infrastructure.
