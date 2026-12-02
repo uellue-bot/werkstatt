@@ -26,6 +26,7 @@ Not reviewed by a person. Written 2026-12-02 by an agent (Claude Code, Fable 5.2
 
 - The settings and the instruction text lie in `/etc/claude-code`; the session starts in `/opt/werkstatt/claude-home` (25 O; `part-1.md`, section 4 [S]; open item L3-e).
 - Which settings the first template holds.
+- How a later piece adds its settings and lines: a file in `/etc/claude-code/managed-settings.d/` and a fragment in `enrolment/instructions.d/` (`design.md`, decisions 2a and 2b; the directory is Claude Code's, the names are a proposal).
 - The repository's rules are copied from upstream's default branch when the enrolment runs (23 E), and brought up to date by running the enrolment again (58 P, a trial).
 - The wording of Werkstatt's own lines of the instruction text.
 
