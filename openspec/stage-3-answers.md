@@ -72,6 +72,15 @@ The question numbers are those of issue 12. The first specifications, which the 
 - **39 R** The ledger stays with the kaizen plugin (the plan's reading of round 87).
 - **40 R** Draft pull request 2 on `uellue-bot/skills` is withdrawn and a new draft opened from the clean branch; the old branch stays beside it (D 78: 184; L 77).
 
+## Said in the chat of the build session while the specifications were written again
+
+All **P**, the principal's own words, 2026-12-02. Not recorded as rounds.
+
+- **The checkout of a session:** "Yes, checkouts should go in with --add-dir". It confirms `design.md`, section 1 [D 15, 16]. Piece 3 uses the second probed way of answer 22: `--add-dir` with the project setting source left out.
+- **A try-out before the merge upstream:** "we did discuss the merge vs try out question before. IMO a local try-out before merging upstream is good, but the checks we are planning should have run first." It agrees with [D 79: 189] and [D 94: 235]. So the first try-out on the workstation installs a candidate from the bot's fork, after the planned checks ran on it; the update command's rule for merged code stays.
+- **The principal's account ids** (answer 26): "My GitHub account is no secret, if that was the concern. If it is a config value, it should of course be set per user, not global." A value set per user of Werkstatt, never a constant in the repository; a specification shows a placeholder.
+- **The size of a specification:** "They need to be the 'right size' for what they need to do -- right level of detail. I wouldn't get hung up on numbers here." No page limit.
+
 ## Cost, model, merging
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
