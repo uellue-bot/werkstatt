@@ -1,0 +1,93 @@
+# The guards of the design as it stands (private)
+
+Written by the agent in the security pass on 2026-12-02 from `stepback/whole.md`; no. 18 is from the record (the runbook `design/runbooks/agent-account.md` and rows 5 and 9 of the analysis), since `whole.md` has no line on it. Corrected after the independent check (`check.md`). Not reviewed by a person. On paper: "Today" repeats what the record said, mostly on 2026-11-30 and 2026-12-01; nothing was looked at in this pass.
+
+## For people
+
+- **The table has 46 rows. 21 are barriers once built, 12 are safeguards, 4 are detection from outside a VM, 7 are your own acts or practices; one is a review from outside, and one (between VMs on one fork) is by your decision no guard.**
+- **Of the 21 barriers, 4 stand today by the record.** Three are one fact: the bot's account has no rights on your repositories (nos. 9, 28, 30). The fourth is the kind of Claude token a VM holds, which cannot start Remote Control (no. 25). Four stand in part: the VM as a machine of its own, while most VMs share a checkout (no. 1); no full login known in a VM, while a Claude token of your account lies in each (no. 13); the limit on comments, which is set on the bot's three forks and not on your public trackers (no. 18); release and deploy by your hand, which holds for publishing the plugin and not for the deployments agents work on (no. 22). Twelve are not built; for one the record does not say.
+- **The fact that holds has two limits the table now names.** It holds only while no branch a VM wrote is pushed into a repository of yours by anyone (a workflow in such a branch would run there). And the second credential in every VM is a token of your own Claude account, whose reach beyond model requests is not known (issue 7 on `uellue-bot/werkstatt`).
+- **Inside one fork of the bot the design has detection only, by your decision (round 37, 102). Inside one VM it has safeguards only, since the agent is root there (round 26).**
+- **None of the 4 detection guards exists today.** Once built they show what happens on GitHub and what your terminal drew. They do not show an unattended run, a session that goes on after you detach, or what a taken VM chooses not to draw.
+- **Your read of a pull request is the one gate between an agent's work and `main`.** Its strength is your attention on a text the agent wrote and framed.
+- **Your answer to 230 keeps one way in scope that seven rows share:** you, acting on something a VM made (a link, a command, a branch to check out, a flag). The column "Way in" marks them with P.
+
+## For agents
+
+**Way in:** T text that turns an agent (an episode of one session, or a taken VM: round 93, 229); P a person who is tricked; C something carried by a dependency, plugin or tool; E honest error. **Kind:** barrier and safeguard as in `GLOSSARY.md`; a guard that neither limits nor checks inside a VM is named by what it is ("detection, outside" a VM; "the principal's act"). **Mark:** as in `whole.md`. **Today:** yes, part, no, or not known, by the record.
+
+### Layers and boundaries
+
+| No. | Guard | Protects | Way in | Kind | Mark | Today |
+|---|---|---|---|---|---|---|
+| 1 | A VM per piece of work; the agent is root inside. Limit: the VMs' network is open; whether a VM reaches other VMs and services of the workstation there is not checked (check of Part 1, A11, A16) | the workstation and other work from what an agent runs | T C E | barrier (the host holds the wall) | D 15, 26 | part: VMs exist; most share a checkout (round 30; Part 6) |
+| 2 | No shared repository, worktree or host folder. Limit: the principal checking out a bot branch on the workstation by hand | the workstation from code and text written in a VM (F22, F23) | T C P | barrier once devvm stops sharing | D 15, 26, a trial | no: devvm shares by default; its issues 2 to 8 are not built |
+| 3 | Work leaves a VM only by a push to the bot's fork; data named and read-only; files copied on request. Decided exceptions: the host pulls the private records (no. 42) and records the terminal (no. 39) | what the workstation takes in | T E P | barrier on what the workstation takes in, once built; no limit on what leaves a VM | S | no |
+| 4 | Ways in are the terminal and GitHub; no remote editor; no `ssh -A` "if possible" | the principal's keys and editor (F52, F25) | T | the principal's practice; a barrier once devvm refuses forwarding | D 15, 18 | practice; devvm takes its options from the user's SSH settings |
+| 5 | A VM is created from the principal's repository, never the bot's fork; what runs or allows comes from Werkstatt upstream. Limit: the principal names the remote | the workstation at `create`; every VM's settings (F6) | T P | barrier once devvm refuses other remotes | D 27, 31, 34 | no: devvm reads `.devvm/` from the current checkout |
+| 6 | A command sandbox that is left on request; root given and taken from the workstation. Decided exception: a VM that develops a plugin loads it from its checkout (D 31: 95) | the VM's credentials from code the agent runs (rows 2, 17, 51) | T C | safeguard (root can switch it off) | L 31, 33 | not known whether a sandbox is on |
+| 7 | Private notes lie outside the repository tree | private text from a push (F24, F38) | E | safeguard by placement | D 31: 96 | part: an ignored folder of the checkout, its git data outside |
+| 8 | The energymanager work runs in a VM, "otherwise devcontainer" | the principal's laptop from that session | T C E | barrier if a VM that shares nothing; thinner if a container (no. 35); the VM holds the key to the automation PC | D 88: 215, to try | no: Claude runs on the laptop in WSL |
+| 45 | Claude's home lies apart from the checkout, which is added with `--add-dir`; a run started from Claude's home did not load the project's hooks and MCP servers in the probe (Part 1 §5, F27) | a session from code and settings of a checkout (rows 2, 27) | T C | safeguard (a way of starting; a plain `claude` in the checkout loads them) | D 15, 16 | not known how each VM's sessions are started |
+
+### Identity and credentials
+
+| No. | Guard | Protects | Way in | Kind | Mark | Today |
+|---|---|---|---|---|---|---|
+| 9 | A machine account and forks of its own; GitHub refuses its push to the principal's repositories. Limit: holds only while no branch a VM wrote is pushed into a repository of the principal's by anyone (Part 4 §10, first row) | the principal's repositories and name; keeps the "crater" small (S3) | T E | barrier | D 15, 26 | yes |
+| 10 | A GitHub token per VM, for selected repositories, ending after 30 days | other forks; the time a copied token works (F3, F18) | T C | barrier (set in the browser) | D 15; D 37: 99; D 76: 174, a trial | no: one token in all VMs, no end date; its rights were narrowed |
+| 11 | A signing key per VM; a key list that only the workstation writes | knowing which VM made a commit (F49) | T | barrier (the list); the key itself is in the VM | D 37: 100; D 39: 107 | no |
+| 12 | Between VMs on one fork: detection only. Two conditions of the principal's (187): a structure that avoids conflicts; no two instances on one issue. Nothing enforces them | nothing is prevented, by decision | T | none | D 37: 102; D 79: 187 | — |
+| 13 | A Claude token per VM; a full login only when warranted; never an e-mail connector; the principal's keys and mail stay off agent machines. Limit: the Claude token is the principal's own account in the VM; what it reaches beyond model requests is not known (Part 6 §14, first row) | the principal's Claude account and identity (F1, F19, F20) | T C | barrier by absence for the keys, the mail and a full login; for the connector the token's kind, and a setting the agent owns where a full login is used | D 15; D 37: 99 | part: no full login known in a VM since 2026-11-27, not looked at; one Claude token of the principal's in every VM |
+| 14 | A VM is re-created when its token ends. Limits: a copied Claude token lives about a year and ends only by the principal's hand in the account's list; devvm keeps a VM's host key across re-creation | ends whatever settled in a VM (F50) | T C | barrier (the old machine is gone) | D 59: 149 | no |
+| 46 | The roles are kept apart by input, reach and agency; the officer and the Polier are scripts first, without a model | what holds keys reads no foreign text with a model | T | barrier by absence (a script is not turned by a text; a flaw in it is another matter, see no. 36) | D 13 to 15 | no: not built |
+
+### Channels and authority
+
+| No. | Guard | Protects | Way in | Kind | Mark | Today |
+|---|---|---|---|---|---|---|
+| 15 | The terminal sets the scope; authority comes from the channel and the person, not from a text. Limit: a typed line that points at an issue fixes the place, not the content (check of Part 3, A2, A3) | a session from following text it reads (F5, F31, F54) | T | safeguard (a rule the agent applies) | D 42, 44, 46 | part: the standing instructions |
+| 16 | The principal's text on a tracker counts only if every edit is theirs; a changed text never allows or widens; a stop is honoured. Limits: text an agent wrote counts once the principal posts it (the ready link, a quoted part, a paste); a stop or a narrowing can be used to halt or steer a session (check of Part 3, A1, A5) | the principal's word on the bot's trackers (F9, F31) | T P | safeguard in the session; detection by the watcher | D 42: 108, 109; D 44: 111, 117 | no helper, no watcher; a VM's token can edit or delete such a comment (tried 2026-12-01) |
+| 17 | Hidden text is shown and reported | a reader of issues (F60) | T | safeguard | D 44 | no |
+| 18 | On the bot's public forks only collaborators can comment or open issues and pull requests; a setting of each repository, for six months. The principal's public trackers have no such limit: "On the public trackers: nothing refuses it" (analysis, row 9) | sessions that read the forks' trackers (F5) | T | barrier (a setting of each repository, in the browser) | from the record: runbook step 0; the principal, round 81 | part: set on three forks on 2026-11-26, lapses about 2027-05-26; not known for forks made later; the public trackers are open, and stay so by the principal's decision (round 94, 245) |
+| 19 | A list of acts that need the principal's word | acts that cannot be undone or that speak for the principal (F36) | T E | safeguard where the token could do the act; barrier where it cannot | D 46: 118, loosened by D 77: 169, D 88: 213, D 89: 217 | part: the instructions |
+| 20 | A rebase, a rebuilt history and a dropped branch are recorded | the trail of what a VM did to its branches | T E | detection, outside, if the watcher keeps the record; self-report if the VM does | D 77: 169; D 88: 213; who records O | no |
+| 21 | An unattended run is "ideally" walked through dry and its acts approved before; a new act is read by the approval's intent. Limit: the approval a run cites exists only inside the VM | acts nobody approved (F36, F27) | T E | safeguard (the agent's judgement) | D 76: 172 | practice, where it is done |
+| 22 | Release, deploy and publishing are the principal's, by hand | users of the plugin; a deployment (F32, F46) | T E | barrier while the bot's token cannot do them | D 44: 114 | part: the bot cannot publish the plugin, but users follow `main`, so the merge is the release; agents manage and fix the crawler's deployment (round 76, 170); on the automation PC the agent has an account (no. 8) |
+| 23 | No portfolio in use; no VM's token includes it | a text that reaches every VM (F6) | T | barrier once tokens are per VM | D 46: 120 | not known: the shared token's list of repositories |
+| 24 | Upstream the agent is a helper, recognisable as AI; the principal opens pull requests there | other projects; the principal's standing (F5, F31) | T E | safeguard (a role the agent keeps); a barrier for posting there only if the token cannot write to another owner's repository, which is not checked | D 79: 190, 191 | the token's page: "Also includes public repositories (read-only)" (runbook step 0); whether that covers comments is not known |
+| 25 | Remote Control is off by default; memory is not put back after a rebuild | other ways into a session (F8, F21); a memory that steers (F26) | T | barrier in a VM on a token (the token's kind: "can't establish Remote Control sessions", Part 2 §6); safeguard in a VM with a full login; the memory rule is the principal's act | D 44: 117 | yes for a VM on a token (tried 2026-11-27, row 1); no rebuild done yet |
+| 26 | Messaging between sessions is switched off in both layers | sessions of one VM from each other (F28) | T C | safeguard (a setting and the sandbox) | D 13 to 15 | not known; the test is the principal's |
+| 27 | `Refs` and `Closes` name their tracker; a bot closes with a comment after a merged `Closes` | the trail between trackers | E | practice | D 79: 186; D 89: 220 | practice |
+
+### The flow of code
+
+| No. | Guard | Protects | Way in | Kind | Mark | Today |
+|---|---|---|---|---|---|---|
+| 28 | The agent never merges; a pull request's head is on the fork; the principal opens it from a ready link. Limit: a VM chooses what the link names and writes the draft it carries | `main` of the principal's repositories | T E P | barrier for the merge (the bot has no right); the head on the fork and the link are the principal's practice | D 50: 131; D 53: 134 | the right: yes; the head on the fork: a practice since round 50, earlier pull requests had their head upstream (Part 4 §10) |
+| 29 | The principal's read of their own pull request; the merge takes the commit that was read | what reaches `main` (F34) | T E P | the principal's act; out of a VM's reach | D 50: 124; P 76: 168 | the read: practice; the merge command: no |
+| 30 | No bot merges before proper review and test | the same | T E | barrier while no bot holds the right | D 89: 224; D 90: 225 | yes |
+| 31 | Smaller, self-contained steps; a candidate is tried before the merge upstream | the read's strength; defects before `main` (F34, F46) | T E | practice | L 76: 169; D 77: 181; D 79: 189 | to try |
+| 32 | The plugin's release is a branch `stable` that only a release moves; the eval suites are its gate when a skill changes | the plugin's users (F32, F46, F55) | T E | barrier if the rule to try lets only the principal move it; the eval gate is run and reported by agents, a safeguard | D 50: 32; D 80: 188; D 87: 196 | no: users follow `main`, which has no rule |
+| 33 | Rules on `main` | the same; an agent's branch on upstream | T E | barrier if the rule to try holds: it is not tried, and whether it stops a workflow's own token is not checked (check of Part 4, A3) | D 50: 126, a to-do | no |
+| 34 | Plugins pinned by commit in Werkstatt; Claude Code on the `stable` channel; a look before a foreign branch, at each rotation, after suspicion. Decided exception: OpenSpec at its latest, in every VM | every VM from what comes in (F13, F15, F16, F2, F17, F51) | C T | safeguard while the agent is root; the look is a model's | D 50: 127, 128; D 51: 132 | no: the newest of each is installed at `create` |
+| 35 | Tests on hardware in a container without token or agent | the workstation and devices (F22) | T C | barrier, as thin as the container | D 50: 129; D 88: 214, to try | no |
+| 36 | A second provider's review of the identity pieces. Limits: who writes the reviewer's brief is not said; its report returns through the principal's paste (check of Part 7, A2, A3) | flaws in nos. 10, 11, 37, 46 | T C | a review from outside | wanted (round 26); when is O | no |
+
+### Watch, record, recovery
+
+| No. | Guard | Protects | Way in | Kind | Mark | Today |
+|---|---|---|---|---|---|---|
+| 37 | The watcher: one round on a timer, without a model, on the host; checks commits and branch movements against the key list. Limit: one VM can stall the round or use up the account's request limit (checks of Part 5, A5, and Part 2, A7) | notice of what nos. 12 and 16 do not prevent | T E | detection, outside | D 55: 135, 138; D 37: 100; rules S | no |
+| 38 | Flags as a list and a notification on the host, no phone | the principal's attention | T E | detection, outside | D 55: 135; D 88: 216 | no |
+| 39 | A recording of the principal's terminal on the host, output only, kept 90 days. Limits (Part 5 §8, F63): no record of "sessions without the principal's terminal", of "what the tool does not draw", or, after a turn, of anything but "what the VM chose to show" | a record no VM can rewrite | T E | detection, outside | D 57: 141; D 59: 146 | no; it would miss hours detached in `screen` |
+| 40 | A reader VM that holds nothing. Limit: once it is given a recording it holds what the recording shows, with a Claude token and a network | a reader that foreign text turns has nothing to give | T | barrier by absence, until it is given a recording | D 57: 142; D 76: 177 | no |
+| 41 | After a flag: pause the VM and delete its token at once; redo its unmerged work; rebuild, never clean. Limits: "its token" is two tokens, and the Claude token ends only in the account's list; the pause stops the machine, not the credentials (check of Part 6, A2); a flag can be raised to make the principal do this | ends a taken VM's reach | T C P | the principal's act | D 59: 144; D 60: 152; D 1, 24; for a fork with several VMs "pause and review, then decide" (D 94: 240) | part: by hand; deleting the shared token stops every VM |
+| 42 | The private records are pulled by the host into `~/werkstatt/`; a backup. Limit: what is pulled is text and size a VM chooses; "a Claude session on L0 reading notes pulled from a VM" (Part 1 §5) | the only copy of a record (F40) | E T | the principal's act | D 34: 97; D 62: 154 | part: pulled; the backup is a to-do |
+| 43 | A review of access in two parts; a list of what each VM is told | what lapses or stays behind (F43, F29) | T E | the principal's act | D 59: 147, 148 | no |
+| 44 | "Ask each time" at a flagged request, in the template | work answered unmarked by another model | E | safeguard (a setting) | D 70: 157 | in this VM's user settings, not in managed ones |
+
+### No guard
+
+- **Outside the design by decision:** cloud sessions and scheduled tasks (D 62: 153; issue 7 on `uellue-bot/werkstatt`); proof that a login is the principal's (D 76: 173).
+- **Open, no guard yet** (`whole.md` §8; `not-met.md`): what a VM sends and reaches over the network; the spend of unattended runs, which is the principal's requirement of round 25; other people's repositories; machines the layers do not name (the automation PC, shared GPU workstations, a staging server).
