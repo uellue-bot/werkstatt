@@ -49,13 +49,18 @@ The helper SHALL mark as doubtful a text whose author is the principal and that 
 - **WHEN** a comment by the principal has an edit by `uellue-bot` in its history
 - **THEN** the helper prints that a text of the principal's was edited by `uellue-bot`, "a VM, or you while signed in as the bot", with the time, prints no line of the comment, and says to ask the principal at the terminal what holds
 
-### Requirement: A deleted comment of the principal's makes the thread doubtful
-Where the thread's timeline holds the deletion of a comment of the principal's, the helper SHALL say so at the top, with who deleted it and when, and SHALL print the principal's texts of that thread as doubtful. Source: sheet, section 3 ("A deletion") [S]; question 4-c.
+### Requirement: A comment of the principal's deleted by another account makes the thread doubtful
+Where the thread's timeline holds the deletion of a comment of the principal's, the helper SHALL say so at the top, with who deleted it and when. It SHALL print the principal's texts of that thread as doubtful only when the account that deleted the comment is not one of the principal's. Source: the principal's reply on `uellue-bot/werkstatt` issue 14 (answer 63, P), in place of the sheet's section 3 ("A deletion").
 
-#### Scenario: A thread with a deletion event (assumed)
-- **GIVEN** an issue whose timeline says that `uellue-bot` deleted a comment of `uellue`
+#### Scenario: A comment of the principal's deleted by the bot (assumed)
+- **GIVEN** an issue whose timeline says that the bot's account deleted a comment of the principal's
 - **WHEN** the helper prints it
 - **THEN** the first lines name the deletion, the account and the time, and no text of the thread is printed as the principal's
+
+#### Scenario: A comment the principal deleted themselves (assumed)
+- **GIVEN** an issue whose timeline says that the principal's account deleted a comment of the principal's
+- **WHEN** the helper prints it
+- **THEN** the first lines name the deletion, the account and the time, and the principal's unedited texts of the thread are printed as the principal's
 
 ### Requirement: Parts of the principal's text that are not their words are data
 Within a text of the principal's the helper SHALL mark quoted lines and text the browser does not show as data, and SHALL print the whole text as data when it carries the mark of an agent's draft. Source: [D 44: 111] (the three additions).

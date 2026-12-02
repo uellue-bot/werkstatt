@@ -4,23 +4,23 @@ Tests cite E65 and the scenarios of the two specs.
 
 ## 1. Tests, written to fail first
 
-- [ ] 1.1 Recorded answers of GitHub as test data: real ones read from `uellue-bot/werkstatt` (issue 12: a comment of each account; issue 4: the principal's text edited by the principal; issue 5: a deletion event) and `uellue-bot/skills` pull request 2 (an HTML comment); and built after their form, marked as built: the principal's comment edited by the bot, a hidden comment, a missing author, a draft mark, a quote, a question edited after an answer, an incomplete page, an error. Verified by: a note in the test folder says for each file whether it is real or built.
-- [ ] 1.2 One failing test per scenario of `tracker-reading` (seventeen; the first is E65) against the recorded answers. Verified by: seventeen failures before any code of the helper exists.
+- [ ] 1.1 Recorded answers of GitHub as test data: real ones read from `uellue-bot/werkstatt` (issue 12: a comment of each account; issue 4: the principal's text edited by the principal; issue 5: a deletion by the bot) and `uellue-bot/skills` pull request 2 (an HTML comment); and built after their form, marked as built: a deletion by the principal's own account, the principal's comment edited by the bot, a hidden comment, a missing author, a draft mark, a quote, a question edited after an answer, an incomplete page, an error. Verified by: a note in the test folder says for each file whether it is real or built.
+- [ ] 1.2 One failing test per scenario of `tracker-reading` (eighteen; the first is E65) against the recorded answers. Verified by: eighteen failures before any code of the helper exists.
 - [ ] 1.3 One failing test per scenario of `tracker-reading-guard` (eight): the hook's program fed with tool calls as Claude Code sends them. Verified by: eight failures before any code of the hook exists.
 - [ ] 1.4 A test of the registration and the deny rules as text: the settings fragment holds the event, the matcher, `onFailure: "block"` and the four rules. Verified by: the test.
 - [ ] 1.5 Tests of forms that must not be denied by mistake and of forms known to pass the hook (a one-line program, a script file), the second kind as a list of known limits. Verified by: the tests, and the list in the README.
 
 ## 2. The helper and the hook
 
-- [ ] 2.1 `werkstatt-read OWNER/REPO NUMBER`, by the decisions of `design.md`. Verified by: the tests of 1.2 pass.
-- [ ] 2.2 The hook's program and the settings fragment for piece 3. Verified by: the tests of 1.3 and 1.4 pass.
+- [ ] 2.1 `werkstatt-read OWNER/REPO NUMBER`, by the decisions of `design.md`: the form of the output from energymanager's `gh_thread.py`, the rule for whose text counts as new code (decision 15). Verified by: the tests of 1.2 pass; the file says what was taken and from where.
+- [ ] 2.2 The hook's program, started from energymanager's `guard_github_text.py` and its test (decision 15), and the settings fragment for piece 3. Verified by: the tests of 1.3 and 1.4 pass; the file says what was taken and from where.
 - [ ] 2.3 Record the reviews and review comments of `uellue-bot/skills` pull request 2 as test data. Verified by: the recorded file and a test on it.
 - [ ] 2.4 Read the remaining two thirds of Claude Code's hooks page. Verified by: the page, the date and what it changes, written into `design.md`.
 
 ## 3. Live reads, without writing
 
 - [ ] 3.1 The helper on `uellue-bot/werkstatt` issue 12: the comment of `uellue` is printed as the principal's, the bot's as data. Verified by: the output in the pull request's text for agents.
-- [ ] 3.2 The helper on `uellue-bot/werkstatt` issue 5: the deletion is named at the top. Verified by: the output.
+- [ ] 3.2 The helper on `uellue-bot/werkstatt` issue 5: the deletion by the bot is named at the top, and no text there is printed as the principal's. Verified by: the output.
 - [ ] 3.3 Not done, and said so in the hand-over: a live foreign edit of a text of the principal's. It would be the bot editing the principal's text, which needs the principal's word.
 
 ## 4. The test of the whole
