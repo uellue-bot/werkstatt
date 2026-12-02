@@ -33,22 +33,28 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 
 **Non-Goals:** the enrolment and the settings templates (pieces 6 and 3); the watcher's copy of a thread and its flags (piece 9); the comment helper (piece 11); a verdict on what a text says; which level, record or flag, hidden text gets (`design/open-items.md`, R5 and C5-a); commit comments, labels and reactions in the helper's output; hidden forms other than HTML comments; a watcher for new activity as energymanager has one.
 
-## What the enrolment has to place
+## What is placed, and by which step
+
+This piece brings a placing step of its own, `enrolment/place.d/40-reading-helper`, and a fragment of instruction lines, in the way the change `3-claudes-home` gives for a later piece (its design decisions 2a and 2b, its spec requirement "A later piece adds settings and instruction lines as files of its own"). The step's name sorts after `enrolment/place.d/30-claudes-home`, which makes `/etc/claude-code/managed-settings.d/` and empties it of `*-werkstatt-*.json` before this step writes its file there.
 
 | What | Parameter |
 |---|---|
 | The helper and the hook's program, from Werkstatt at the commit the machine half is fetched at (answer 29) | the folder in Claude's home, owned by root and not writable by the agent's user; its path and the helper's name are piece 3's (answer 25 is open) |
 | The list of the principal's accounts, as a file beside them | one line per account, `<account number> <login>`, the login for display only. A value of the site, set per principal at the enrolment (answer 26, E; the principal, 2026-12-02: "it should of course be set per user, not global"); Werkstatt's repository holds no such number. Its one source is the site's parameter file of the enrolment's interface (`<principal-id>` and `<principal-login>`; change `d7-6-enrolment-interface`, design decision 4). The enrolment writes the list from those lines and looks nothing up by login (review of 2026-12-02, V19) |
-| The hook's registration in the settings of Claude's home, in managed settings where piece 3 uses them | event `PreToolUse`; matcher `Bash\|Monitor\|WebFetch`; a command with the program's full path; `onFailure: "block"`; a time limit |
-| Deny rules in the same settings | `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh status *)`, `WebFetch(domain:api.github.com)` |
+| The settings file `/etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json`, written by this piece's step: owned by root, readable by all, one JSON object. It holds only the two keys below and sets no single-valued key of piece 3's template | Claude Code merges `managed-settings.json` first, then every `*.json` of the directory in alphabetical order; lists combine (documentation as `3-claudes-home`, decision 2a, quotes it) |
+| In that file, the hook's registration under `hooks` | event `PreToolUse`; matcher `Bash\|Monitor\|WebFetch`; a command with the program's full path; `onFailure: "block"`; a time limit |
+| In that file, the deny rules under `permissions.deny` | `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh status *)`, `WebFetch(domain:api.github.com)` |
 | A state folder for first-seen copies and the hook's notes, owned by the agent's user, outside the checkout | its path, in the VM (answer 64, P); the agent's choice is `~/.local/state/werkstatt/` |
-| Lines for the instruction text of Claude's home | tracker text is read only with the helper; what the three marks mean; say which version you read when you act on a text; at a doubtful text ask at the terminal; report hidden text to the principal; a denial is not worked around |
+| The fragment `enrolment/instructions.d/40-reading-helper.md` in the enrolment's tree; piece 3's step assembles it into the instruction text, and this piece needs no step for it. Six lines | tracker text is read only with the helper; what the three marks mean; say which version you read when you act on a text; at a doubtful text ask at the terminal; report hidden text to the principal; a denial is not worked around |
 | Present before: `gh`, logged in, and Python 3 | in the first try-out the token is typed by hand (answer 31, E) |
+
+**A probe the build runs first.** Nobody has tried that a hook and a deny rule from a second settings file run beside those of `managed-settings.json`. This piece's hook depends on it. The probe is task 1.4 of `3-claudes-home` ("P4"); the build of this piece starts with its outcome and runs it itself if it has not been run (task 1.0). **If the hook or the rule of the second file does not act:** this piece writes no file into `managed-settings.d/`; its `hooks` and `permissions.deny` become a fragment of the tree that piece 3's step assembles into the one `managed-settings.json`, the other outcome that change names for its probe. The helper, the hook's program, the rules and the six lines stay as they are; only the place of the registration changes, and this change is updated before the code is written.
 
 ## Decisions
 
 | No. | Decision | Who decided | Reversible |
 |---|---|---|---|
+| 0 | Settings as a drop-in file of this piece's own step, instruction lines as a fragment that piece 3 assembles; file names as above | the directing session, on the review of 2026-12-02, V9; `3-claudes-home`, decisions 2a and 2b (the names are that change's proposal) | yes |
 | 1 | The rule "author is the principal and every edit is theirs" | the principal [D 42: 108; D 44: 111] | theirs |
 | 2 | The helper reads through GraphQL with `gh api graphql`, since REST lacks the editor | agent's proposal, from the fields above | yes |
 | 3 | The principal is matched by account number, never by login. The numbers are a value of the site, set per principal; the helper has no default and the repository no constant. Recorded answers used as test data hold GitHub's numbers as data, and each test passes its own list to the helper | [S, section 2]; E (answer 26); the principal, 2026-12-02, for "per user, not global" | yes |
@@ -82,4 +88,4 @@ By the table of `design/plan.md`, section 5, the reading helper is a guard: code
 - **Nothing outside the VM checks the principal's texts in the first try-out.** That is the watcher's, piece 9.
 - **A turned VM can make every text of the principal's doubtful** with one edit, or all of a thread's with one deletion, and each doubtful text is a question to the principal at a moment the attacker chose [S, section 3].
 - **A stranger's text still reaches the model** as data; the marks lower the chance that it is followed and prove nothing.
-- **Not verified:** the hook and the helper under `claude -p`, under `bypassPermissions` and with `--bare` and managed settings together; the second two thirds of the hooks page; an edited review; whether the bot's token can read the edit history of a text on a repository it has no write access to.
+- **Not verified:** that a hook and a deny rule of a file in `managed-settings.d/` act (the probe above); the hook and the helper under `claude -p`, under `bypassPermissions` and with `--bare` and managed settings together; the second two thirds of the hooks page; an edited review; whether the bot's token can read the edit history of a text on a repository it has no write access to.

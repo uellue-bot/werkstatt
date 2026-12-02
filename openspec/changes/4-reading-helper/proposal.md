@@ -26,7 +26,7 @@ Not reviewed by a person. Piece 4 of `design/plan.md`, section 3; lane Werkstatt
 
 - A reading helper in Werkstatt's repository: `werkstatt-read OWNER/REPO NUMBER` prints one issue or pull request by the rules of `specs/tracker-reading/spec.md`.
 - A hook for Claude Code and deny rules that refuse the ordinary other ways of reading such text (`specs/tracker-reading-guard/spec.md`).
-- What the enrolment has to place, as a list in `design.md`. The enrolment itself is piece 6.
+- A placing step of its own in the enrolment's tree, `enrolment/place.d/40-reading-helper`, which writes the settings as a file of its own beside piece 3's, and a fragment of six instruction lines that piece 3's step assembles. The list is in `design.md`. The enrolment itself is piece 6.
 - **Behaviour towards the user:** in a VM enrolled with it, sessions read tracker text only through the helper, state the version they read, and ask at the terminal about a doubtful text of the principal's. Nothing changes on the workstation.
 - **The helper and the hook are two things in one piece.** If the change is ever split, the cut is between the two capabilities.
 
@@ -78,6 +78,7 @@ None.
 ## Impact
 
 - New code in `uellue-bot/werkstatt`: the helper, the hook, their tests, a README section.
-- Piece 6 (the enrolment) places them; piece 3 (settings templates and instruction text) carries the hook's registration, the deny rules and the lines for sessions. The list is in `design.md`.
+- Piece 6 (the enrolment) runs this piece's placing step after piece 3's. The hook's registration and the deny rules lie in `/etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json`; the lines for sessions in `enrolment/instructions.d/40-reading-helper.md` (review of 2026-12-02, V9; change `3-claudes-home`). Piece 3's template is not touched.
+- Not tried by anyone: that a hook of a second settings file runs. The build starts with that probe; `design.md` says what the piece does if it fails.
 - The skills repository and devvm: no change. `uellue-bot/skills` issue 4 stays open; this change says `Refs`.
 - Needs in a VM: `gh`, logged in, and Python 3. No new dependency.
