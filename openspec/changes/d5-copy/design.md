@@ -1,0 +1,59 @@
+# Design: d5, a command to copy files into and out of a VM
+
+Not reviewed by a person. Line numbers are of `~/devvm/devvm` at `2649ab5`, looked up on 2026-12-02.
+
+## `docker cp`, point by point
+
+Source: the page "docker container cp" of Docker's documentation, `https://docs.docker.com/reference/cli/docker/container/cp/`, fetched on 2026-12-02. The fetch tool returned a summary with short quotations, not the page's full text; syntax and options were also read from `docker cp --help` of Docker 26.1.5 on the build machine. Nothing was run with `docker cp`.
+
+| What docker does | Here | Why |
+|---|---|---|
+| `docker cp CONTAINER:SRC_PATH DEST_PATH` and `docker cp SRC_PATH CONTAINER:DEST_PATH`; one source | followed, as `VM:PATH`; added: `:PATH` for the VM of this checkout or of `-n` | every devvm command acts on the checkout's VM unless `-n` names one (`usage`, lines 308 to 313) |
+| a local path with a colon must be absolute or begin with `./` | followed | the same ambiguity |
+| the six rules for a file or folder against a destination that is missing, a file, or a folder; `SRC/.` copies contents | followed into a VM; out of a VM with one departure (next section) | |
+| parent folders are not created | followed | |
+| like `cp -a`: recursive, permissions kept | followed | `tar` does this |
+| a link is copied as a link; `-L` follows it | the default followed; `-L` not offered | nobody asked; it can be added when someone does |
+| ownership: root's in the container, the invoking user's on the local side; `-a` keeps the source's | the local half followed (also under `sudo`: the invoking user, devvm's N4). In the VM the files belong to the VM user, not root. `-a` not offered | devvm logs in as the VM user; keeping numeric owners needs root on both sides |
+| container paths are relative to the container's `/` | **not applicable as it is:** a relative path is relative to the VM user's home folder; an absolute path is absolute | an SSH session starts in the home folder; the trial on issue 5 wrote `~/DEST` |
+| the container may be running or stopped | **not applicable:** a VM must run to be reached over SSH; a VM that is off is refused (acceptance of issue 5) | |
+| `/proc`, `/sys`, `/dev`, tmpfs and mounts cannot be copied | **not applicable:** `tar` in the VM reads whatever the VM user can read, mounts included | the limit comes from how docker reads a container's file system |
+| `-` streams a tar archive from standard input or to standard output | not offered | `devvm ssh 'tar ...'` already does it, both ways (tried, comment on issue 5) |
+| `-q` suppresses progress output | not applicable: `cp` prints nothing when it succeeds | |
+
+## Decisions
+
+| No. | Decision | Who decided | Reversible |
+|---|---|---|---|
+| 1 | docker's syntax and rules as the model. | the principal (answers file, 8 P) | yes |
+| 2 | Transport: a `tar` stream through `vm_ssh`, not `scp`. `scp -r` follows links (`scp(1)`), has no `SRC/.` rule, and the stream was tried both ways with 22 MB in 508 entries (comment on issue 5). | agent's proposal | yes |
+| 3 | Out of a VM: unpack into a new empty folder made beside the destination (same file system), check that it holds exactly the entry asked for, move that entry into place with a rename, remove the folder. Never as root: under `sudo` through `as_user`. | agent's proposal (security) | no |
+| 4 | Out of a VM, no merge into an existing folder. | agent's proposal; question d5-a | yes |
+| 5 | Into a VM: docker's rules in full, merge included; one script on the VM's side decides the case. What it overwrites is the VM's own. | agent's proposal | yes |
+| 6 | `devvm cp NAME:...` without `-n` starts devvm again with `-n NAME`: settings and, after d3, the VM's stored definition are chosen by name at start-up, before the command is known. A NAME that differs from a given `-n` is an error. | agent's proposal | yes |
+| 7 | Extraction passes `--warning=no-timestamp`: just after `start` a VM's clock lagged 0.2 s and `tar` printed a warning per file (comment on issue 5). The option was tried with GNU tar 1.35. | agent's proposal | yes |
+| 8 | No rule on where the destination lies (in a checkout, in `.git/`). The README says in one sentence that a copy out of a VM is data the VM wrote. | the principal for not taking a landing-folder rule (8 P); the sentence is the agent's | yes |
+| 9 | The `sshfs` note that issue 5 asks for in the README is left out: nobody has tried it. | agent's proposal | yes |
+
+## The look at where copies land: what was run
+
+In a scratch folder, GNU tar 1.35: (1) an archive with a member renamed to `../victim/escaped`, and one with an absolute name: "Member name contains '..'", exit 2, nothing written outside. (2) One archive with `d -> ../outside` and then `d/f`: "Cannot open: Not a directory", exit 2. (3) Two extractions into one folder, first `d -> ../outside`, then `d/f`: exit 0, and `outside/f` exists. (4) As (3), but the second archive also holds `d` as a folder: tar replaces the link, nothing outside. Case (3) is why decisions 3 and 4 exist.
+
+## Questions
+
+- **d5-a (the build can start on the lean):** out of a VM, refuse to merge a folder into an existing one, against docker's rule? Lean: yes. The price: `devvm cp VM:results ./results` a second time needs a new name, or the old folder moved away first.
+
+## Seam with d7
+
+- needs from d7: nothing. gives to d7: nothing; a token is not handed over with `cp` (d7 has its own way over standard input).
+
+## Not verified
+
+- `docker cp` itself was not run; its rules are from the page as summarised and from `--help`.
+- How tar treats hard-link and device members from a hostile archive in a new empty folder: not tried; the review tries both (tasks, 4.2).
+- Whether tar's own error messages show a file name's control characters as they are.
+- Whether a project in use has its own `cp` command.
+
+## Who builds and who reviews
+
+The copy out guards: code Opus 5.5, review on Fable 5.2 by an agent that did not write it, hallway test Sonnet 5.5 (`design/plan.md`, section 5).
