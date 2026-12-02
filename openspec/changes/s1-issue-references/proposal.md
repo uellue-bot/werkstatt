@@ -4,7 +4,7 @@
 
 The plugin's check of commit messages learns the full form of a reference. Today `Refs uellue-bot/skills#13` earns a false warning that the reference is missing, and `Closes uellue-bot/skills#13` earns no reminder that it closes the issue on merge; both were tried. After the change the first is accepted and the second is reminded like `Closes #13`. Nothing is ever blocked, as today.
 
-To decide: whether a short `Refs #13` is warned about in a project with two trackers (s1-b). The rest of s1 is text and has its own brief, `openspec/briefs/s1.md`.
+Nothing is left for you to decide here (answer 72); the details are settled by the agent in this change's `design.md`. The rest of s1 is text and has its own brief, `openspec/briefs/s1.md`.
 
 ## For agents
 
