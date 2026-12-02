@@ -4,7 +4,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 
 ## Context
 
-devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496): the script's text travels over SSH and runs as the VM's user, with arguments and, for the Claude token, standard input (lines 1457, 1458). The interface keeps that shape and replaces the fixed script by what a site names. The specifications of pieces d2 and d3 are written at the same time by another agent; rows I1 and I3 read from them the lock that keeps a project from overriding a site setting, the list of trusted remotes, devvm's clone of a remote in its pool, the checkout's path and the remote a machine was created from. Their names have to be matched once both are read.
+devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496): the script's text travels over SSH and runs as the VM's user, with arguments and, for the Claude token, standard input (lines 1457, 1458). The interface keeps that shape and replaces the fixed script by what a site names. The specifications of pieces d2 and d3 are written at the same time by another agent; rows I1 and I3 read from them the lock that keeps a project from overriding a site setting, which remotes the workstation trusts (answer 75 P, a trial, replaces a list by a question at first use), devvm's clone of a remote in its pool, the checkout's path and the remote a machine was created from. Their names have to be matched once both are read.
 
 ## Decisions
 
@@ -18,6 +18,7 @@ devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496
 | 6 | I6: the enrolment's exit status is `setup-dev`'s. | issue 7, acceptance | no |
 | 7 | I5: the enrolment says what comes next; devvm does not know the starter command's name. | issue 7 ("the lines devvm prints … name what the enrolment installed"); round 27 (devvm general) | yes |
 | 8 | I7: a second call is allowed. | E56 | yes |
+| 9 | The interface applies to a VM that carries the mark of an agent machine, set at `devvm create --agent` and defined in the change `d7-devvm-agent-machine`. The `DEVVM_ENROL_*` lines stay in `site.env`: they belong to the workstation, not to one VM. On an ordinary VM they have no effect. | the principal, answer 76 P ("The enrolment's own values stay in `site.env`") | yes |
 
 ## Checked, and not
 
@@ -30,9 +31,7 @@ The host half is to send the bot's GitHub token "into the VM over SSH's standard
 
 ## Questions for the principal
 
-None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 53): the tree is sent from the workstation (decision 1), with the condition that it is smooth: `setup-dev` sends it without a further step of the principal's.
-
-Not settled, and outside this round: how a machine is marked as an agent machine. The `DEVVM_ENROL_*` settings of row I1 stand as written until that is.
+None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 53): the tree is sent from the workstation (decision 1), with the condition that it is smooth: `setup-dev` sends it without a further step of the principal's. Answer 76: how a machine is marked (decision 9).
 
 ## Who builds, who reviews
 

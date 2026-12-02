@@ -6,12 +6,12 @@ devvm and a site's enrolment SHALL meet only through rows I1 to I9 of the table 
 
 #### Scenario: The rows (issue 7; the answers 1, 2, 26, 29 and 31 of `openspec/stage-3-answers.md`)
 
-- **WHEN** `devvm setup-dev` runs on an agent machine of a site that names an enrolment
+- **WHEN** `devvm setup-dev` runs on an agent machine (a VM created with the mark of the change `d7-devvm-agent-machine`) of a site that names an enrolment
 - **THEN** each row of this table holds:
 
 | Row | What | Rule |
 |---|---|---|
-| I1 | What a site sets | In `~/.config/devvm/site.env` only, never from a project's `config.env`: `DEVVM_ENROL_REMOTE` (a remote on the site's list of trusted remotes, piece d3), `DEVVM_ENROL_COMMIT` (a full commit id of 40 hex digits), `DEVVM_ENROL_SCRIPT` (a path inside that commit's tree), and optionally `DEVVM_ENROL_PARAMS` (a file on the workstation). |
+| I1 | What a site sets | In `~/.config/devvm/site.env` only, never from a project's `config.env`: `DEVVM_ENROL_REMOTE` (a remote the workstation trusts, piece d3), `DEVVM_ENROL_COMMIT` (a full commit id of 40 hex digits), `DEVVM_ENROL_SCRIPT` (a path inside that commit's tree), and optionally `DEVVM_ENROL_PARAMS` (a file on the workstation). |
 | I2 | How the tree reaches the machine | devvm fetches exactly that commit on the workstation, runs nothing from it, and unpacks its tree in the machine at `/var/lib/devvm/enrolment/<commit>/`, owned by root and not writable by the machine's user. The parameter file, if set, is copied unread to `/var/lib/devvm/enrolment/params`. The machine fetches neither. |
 | I3 | The call | As the machine's user, in the tree's root: `<script> --vm <name> --commit <id> --checkout <path> --upstream <url>`, with `--params <path>` and `--claude-token-stdin` when they apply. `<path>` is the checkout in the machine and `<url>` the remote the machine was created from (both from piece d3). |
 | I4 | Standard input | With `--claude-token-stdin`: the Claude token, one line. Otherwise empty. Never a terminal; the enrolment never prompts. |
