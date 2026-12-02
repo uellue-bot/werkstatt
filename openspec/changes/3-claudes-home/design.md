@@ -16,11 +16,13 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 | 2 | The settings go into the managed settings file, `/etc/claude-code/managed-settings.json`: owned by root, read whatever the setting sources are (see below), and read however `claude` is started. The check of the sheet found that plain `claude` in the checkout "loads none of Claude's home" (`part-3-check.md`, C9, B1); with the managed file the settings and the list of loaded files hold there too, though the checkout's own configuration then loads beside them. | proposal; L3-e is the security pass's proposal | yes |
 | 3 | The instruction text goes to `/etc/claude-code/CLAUDE.md`, one assembled file without imports. The second candidate is the user scope, `~/.claude/CLAUDE.md`, which the machine's user can write without `sudo`. | proposal; test P1 decides | yes |
 | 4 | The starting folder holds nothing that Claude Code reads. It exists so that a session does not start in a repository's root. | rounds 15 and 16 (`design/requirements.md`, 3.2.11); D 15, 16 | yes |
-| 5 | The repository's rules are copied from upstream's default branch at the enrolment; a session never replaces its own instruction text. | 23 E | yes |
+| 5 | The repository's rules are copied from upstream's default branch at the enrolment; a session never replaces its own instruction text. **A trial:** a session that works on a repository's own `CLAUDE.md` reads its branch's version as a file and is steered by `main`'s until the principal merges; how that goes, in the skills repository above all, is looked at after the first try-out. | 23 E; the trial: the principal, answer 59 P ("yes let's try your lean, esp in skills we'll see how that goes.") | yes |
+| 5a | **A trial:** after a merge that changes a repository's rules, the starter says at the next start that the placed rules are behind, and the principal runs the enrolment again from the workstation. | the principal, answer 58 P ("sounds about right, let's try that!") | yes |
 | 6 | The token reaches `claude` from the starter command; without a token the starter stops and offers no login. | D 106: 265 (a trial); 31 E | yes |
-| 7 | Names: `/opt/werkstatt/claude-home`, `/usr/local/bin/werkstatt-claude`, `werkstatt-loaded`. | proposal (25 O) | yes, one place each |
+| 7 | Names: `/opt/werkstatt/claude-home`, `/usr/local/bin/werkstatt-claude`, `werkstatt-loaded`. | proposal (25 O); the principal, answer 60 P: the names stay, since tab completion works | yes, one place each |
 | 8 | No hook of the template can stop a session: `InstructionsLoaded` has no decision control, and the `SessionStart` hook only adds a line. The way back from a broken settings file is written first, in the README: remove the file with `sudo` and run the enrolment again. A walk found that a template whose hook blocks "blocks the session that would fix it" (`wt-09`, step 12). | proposal; `wt-09`, step 12 | yes |
 | 9 | The kaizen plugin's standing instructions are taken from the plugin at its pinned commit, not by `/kaizen:update` in a session. A walk found the source unsaid (W10-19). | proposal | yes |
+| 10 | The exception for a machine that develops a plugin is built with the first try-out: the parameter `plugin_dir` makes the starter add `--plugin-dir`. The condition is that the user is pointed to it: the starter's help text and the README name the option and when it is meant. Known against it and accepted: a skill of that folder which the principal starts by name arrives as the principal's request, and another machine on the same fork can push to the branch (`part-3-check.md`, A7). | the principal, answer 61 P ("if we can point the user towards that"); D 31: 95 | yes |
 
 ## What this way keeps out, by the documentation
 
@@ -37,7 +39,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 
 **Left out of the first template,** each named in `part-1.md`, section 4, or `part-3.md`, section 9 [S]: deny rules for `SendMessage` and `ListAgents`; `strictPluginOnlyCustomization`, `disableSkillShellExecution` and a list of known marketplaces; `autoMemoryDirectory` (the folder it names comes with piece 8); a stated permission mode; `switchModelsOnFlag` (D 70: 157; its values were not read); the command sandbox (24 E). None has a decision that names the setting, or it binds something not tried.
 
-**Open, and not solved here:** a project's own skills, commands and hooks no longer reach a session, and "need a decided home" (`stepback/changes-to-sheets.md`, row 1.10; open item L4-c). For a plugin the exception of p3-d is that home; for the rest there is none yet.
+**Open, and not solved here:** a project's own skills, commands and hooks no longer reach a session, and "need a decided home" (`stepback/changes-to-sheets.md`, row 1.10; open item L4-c). For a plugin the exception of decision 10 is that home; for the rest there is none yet.
 
 ## Checked
 
@@ -45,16 +47,11 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 
 ## Contradictions
 
-`part-3.md`, section 8, has the repository's text reach a session "at the state of the working branch" and does not propose "instruction text only from `main` as merged, which would stop a project from working on its own instructions". The security pass (section 3a) and answer 23 E say the opposite, and the later holds; what is lost is question p3-c.
+`part-3.md`, section 8, has the repository's text reach a session "at the state of the working branch" and does not propose "instruction text only from `main` as merged, which would stop a project from working on its own instructions". The security pass (section 3a) and answer 23 E say the opposite, and the later holds; what is lost is the trial of decision 5.
 
 ## Questions for the principal
 
-The build can start on each lean.
-
-- **p3-a** After a merge that changes a repository's rules: the starter says at the next start that the placed rules are behind, and you run the enrolment again from the workstation. Lean: yes.
-- **p3-b** The names and paths of decision 7. Lean: as proposed.
-- **p3-c** A session that works on a repository's own `CLAUDE.md` reads its branch's version as a file and is steered by `main`'s until you merge. Lean: accept for the first try-out.
-- **p3-d** The exception for a machine that develops a plugin, as one parameter: needed for the first try-out? Lean: yes, since the skills repository is one of the three. Against it: a skill of that folder which you start by name arrives as your request, and another machine on the same fork can push to the branch (`part-3-check.md`, A7).
+None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 58 to 61): the two leans on the repository's rules are taken as trials (decisions 5 and 5a); the names stay (decision 7); the plugin exception is built with the first try-out (decision 10).
 
 ## Who builds, who reviews
 

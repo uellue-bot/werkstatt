@@ -6,7 +6,7 @@
 
 **Changes for you:** you start with `werkstatt-claude`. A branch's `CLAUDE.md`, skills, agents and commands no longer steer a session; the repository's rules are read from your `main`. Its first reply lists the instruction files it loaded.
 
-**To decide:** how the placed rules are brought up to date after a merge (p3-a), and whether a branch may still work on its own rules (p3-c).
+**Taken by you as trials:** after a merge that changes the rules, you run the enrolment again; a branch working on its rules is steered by `main`'s until merged.
 
 ## For agents
 
@@ -20,13 +20,13 @@ Not reviewed by a person. Written 2026-12-02 by an agent (Claude Code, Fable 5.2
 
 **The way the checkout is given: decided.** `--add-dir`, with the project setting source left out. The principal, in the build session's chat on 2026-12-02, when the choice was put to them: "Yes, checkouts should go in with --add-dir"; it agrees with D 15, 16 and the glossary. It is the second probed way (answer 22 P, result C). What that way is documented to keep out, and what not, is in `design.md`.
 
-**What changes towards the user.** Two new commands in the machine, `werkstatt-claude` and `werkstatt-loaded`. A session's first reply shows the loaded instruction files. Nothing changes on the workstation.
+**What changes towards the user.** Two new commands in the machine, `werkstatt-claude` and `werkstatt-loaded`. A session's first reply shows the loaded instruction files. A machine that develops a plugin gets it from its checkout through the parameter `plugin_dir`, which `werkstatt-claude --help` and the README name (61 P). Nothing changes on the workstation.
 
 **Premises nobody confirmed** (an agent's proposal unless marked):
 
 - The settings and the instruction text lie in `/etc/claude-code`; the session starts in `/opt/werkstatt/claude-home` (25 O; `part-1.md`, section 4 [S]; open item L3-e).
 - Which settings the first template holds.
-- The repository's rules are copied from upstream's default branch when the enrolment runs (23 E), and brought up to date by running the enrolment again (23 O).
+- The repository's rules are copied from upstream's default branch when the enrolment runs (23 E), and brought up to date by running the enrolment again (58 P, a trial).
 - The wording of Werkstatt's own lines of the instruction text.
 
 **Must-examples.** None of E52 to E66 is of this piece; E65 is piece 4's. Every scenario cites a decision, a row of the plan or an answer, or is marked "(assumed)".
