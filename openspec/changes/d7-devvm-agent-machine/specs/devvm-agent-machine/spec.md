@@ -13,7 +13,7 @@ For an agent machine, `create` and `setup-dev` SHALL NOT copy the workstation's 
 
 For an agent machine, `setup-dev` SHALL place a Claude token only when the command names one with `--claude-token-file FILE`, and SHALL hand it to the enrolment on standard input (row I4), never as an argument (answers 2 E and 31 E; E53 for this token).
 
-#### Scenario: The shared token line is refused (assumed; open item I1-d)
+#### Scenario: The shared token line is refused (answer 54 P; open item I1-d)
 
 - **WHEN** `DEVVM_CLAUDE_TOKEN_FILE` is set, by `site.env`, a project or the environment, and `setup-dev` runs on an agent machine
 - **THEN** it stops before anything is sent, says that one token for every machine is not placed in agent machines, and names `--claude-token-file`
