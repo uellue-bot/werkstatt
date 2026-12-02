@@ -2,11 +2,11 @@
 
 ## For people
 
-**Built:** nothing by itself. This is the one table, nine rows, that says how devvm calls a site's enrolment in an agent machine: what you set in `site.env`, how a named commit of Werkstatt reaches the machine, what the call looks like, and what crosses. devvm (piece d7) and Werkstatt's enrolment (piece 6) are each built and reviewed against it.
+**Built:** nothing by itself. One table of nine rows says how devvm calls a site's enrolment in an agent machine: what you set in `site.env`, how a named commit of Werkstatt reaches the machine, what the call looks like, and what crosses. devvm (piece d7) and Werkstatt's enrolment (piece 6) are each built and reviewed against it.
 
 **Changes for you:** four new lines in `site.env`.
 
-**Decided by you:** the workstation sends the tree to the machine; the machine does not fetch it. **Still open:** how a machine is marked as an agent machine.
+**Decided by you:** the workstation sends the tree to the machine; the machine does not fetch it. The four lines stay in `site.env`; which VM is an agent machine is said at `devvm create`.
 
 ## For agents
 
