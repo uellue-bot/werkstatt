@@ -8,7 +8,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 
 **GitHub's fields, read on 2026-12-02 with the build machine's token** (fine-grained, the bot's; read-only GraphQL and REST calls on `uellue-bot/werkstatt` and `uellue-bot/skills`):
 
-- GraphQL gives for an issue text and each comment: `author` with `login` and, on a user, `databaseId` (25689052 for `uellue`, 358674508 for `uellue-bot`); `editor`; `lastEditedAt`; `includesCreatedEdit`; `isMinimized`; and `userContentEdits` with `editor`, `editedAt`, `deletedAt`, `deletedBy` and the version's text in `diff`. Issue 4 there shows a text of `uellue` with two edits by `uellue` and a comment of the bot's with two edits; the edit history is readable with this token.
+- GraphQL gives for an issue text and each comment: `author` with `login` and, on a user, `databaseId` (a number for each of the two accounts, the principal's and the bot's); `editor`; `lastEditedAt`; `includesCreatedEdit`; `isMinimized`; and `userContentEdits` with `editor`, `editedAt`, `deletedAt`, `deletedBy` and the version's text in `diff`. Issue 4 there shows a text of `uellue` with two edits by `uellue` and a comment of the bot's with two edits; the edit history is readable with this token.
 - The timeline gives `CommentDeletedEvent` with `actor` and `deletedCommentAuthor` (issue 5: the bot deleted a comment of `uellue` on 2026-12-01) and `RenamedTitleEvent`.
 - An HTML comment in a text is in `body` and in neither `bodyText` nor `bodyHTML` (`uellue-bot/skills` pull request 2).
 - REST gives for a comment `user`, `created_at`, `updated_at` and no editor and no history. An issue's `updated_at` moves with later activity: issue 4 was last edited on 2026-11-29 and shows 2026-11-30.
@@ -38,7 +38,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 | What | Parameter |
 |---|---|
 | The helper and the hook's program, from Werkstatt at the commit the machine half is fetched at (answer 29) | the folder in Claude's home, owned by root and not writable by the agent's user; its path and the helper's name are piece 3's (answer 25 is open) |
-| The list of the principal's accounts, as a file beside them | GitHub account numbers with the login for display; for the first try-out `25689052 uellue` (answer 26, E) |
+| The list of the principal's accounts, as a file beside them | one line per account, `<account number> <login>`, the login for display only. A value of the site, set per principal at the enrolment (answer 26, E; the principal, 2026-12-02: "it should of course be set per user, not global"); Werkstatt's repository holds no such number. The number is read from GitHub at the enrolment, for example with `gh api users/<login> --jq .id` |
 | The hook's registration in the settings of Claude's home, in managed settings where piece 3 uses them | event `PreToolUse`; matcher `Bash\|Monitor\|WebFetch`; a command with the program's full path; `onFailure: "block"`; a time limit |
 | Deny rules in the same settings | `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh status *)`, `WebFetch(domain:api.github.com)` |
 | A state folder for first-seen copies and the hook's notes, owned by the agent's user, outside the checkout | its path; lean `~/.local/state/werkstatt/` (answer 28 is open) |
@@ -51,7 +51,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 |---|---|---|---|
 | 1 | The rule "author is the principal and every edit is theirs" | the principal [D 42: 108; D 44: 111] | theirs |
 | 2 | The helper reads through GraphQL with `gh api graphql`, since REST lacks the editor | agent's proposal, from the fields above | yes |
-| 3 | The principal is matched by account number, never by login | [S, section 2]; E (answer 26) for where the numbers come from | yes |
+| 3 | The principal is matched by account number, never by login. The numbers are a value of the site, set per principal; the helper has no default and the repository no constant. Recorded answers used as test data hold GitHub's numbers as data, and each test passes its own list to the helper | [S, section 2]; E (answer 26); the principal, 2026-12-02, for "per user, not global" | yes |
 | 4 | A doubtful text's content is not printed | [S], taken by the principal in round 44 [D 44: 111] | theirs |
 | 5 | A deletion makes the thread's texts of the principal doubtful | [S]; question 4-c | yes |
 | 6 | Hidden text means HTML comments in the first version; other forms are named as not covered in the README | agent's proposal, from what was seen | yes |

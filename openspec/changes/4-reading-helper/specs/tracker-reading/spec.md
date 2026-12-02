@@ -23,11 +23,11 @@ The helper SHALL print the title, the text, every comment, review and review com
 - **THEN** it is printed as data
 
 ### Requirement: A text is the principal's only if they wrote it and every edit is theirs
-The helper SHALL mark a text as the principal's only when its author is one of the principal's accounts, given to it as GitHub account numbers, and every entry of its edit history is by one of them. Source: [D 42: 108; D 44: 111]; account numbers: sheet, section 2, and answer 26 (E).
+The helper SHALL mark a text as the principal's only when its author is one of the principal's accounts, given to it as GitHub account numbers in a value of the site, and every entry of its edit history is by one of them. The helper SHALL hold no account of its own as a default. Source: [D 42: 108; D 44: 111]; account numbers: sheet, section 2, and answer 26 (E); per site: the principal, 2026-12-02.
 
 #### Scenario: An unedited comment of the principal's (assumed)
-- **GIVEN** the list holds the account number of `uellue`
-- **WHEN** the helper prints a thread with a comment that `uellue` wrote and nobody edited
+- **GIVEN** the site's list holds the account number of the principal's account
+- **WHEN** the helper prints a thread with a comment that this account wrote and nobody edited
 - **THEN** the comment is printed as the principal's
 
 #### Scenario: The principal's text edited by the principal (assumed)

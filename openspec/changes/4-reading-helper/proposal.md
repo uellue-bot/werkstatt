@@ -28,13 +28,13 @@ Not reviewed by a person. Piece 4 of `design/plan.md`, section 3; lane Werkstatt
 - A hook for Claude Code and deny rules that refuse the ordinary other ways of reading such text (`specs/tracker-reading-guard/spec.md`).
 - What the enrolment has to place, as a list in `design.md`. The enrolment itself is piece 6.
 - **Behaviour towards the user:** in a VM enrolled with it, sessions read tracker text only through the helper, state the version they read, and ask at the terminal about a doubtful text of the principal's. Nothing changes on the workstation.
-- **The helper and the hook are two things in one piece.** The change is longer than the four pages a change should have; if it is split, the cut is between the two capabilities.
+- **The helper and the hook are two things in one piece.** If the change is ever split, the cut is between the two capabilities.
 
 ## Premises nobody confirmed
 
 - Sections 3 and 4 of the sheet beyond the decided rule: that a doubtful text's content is withheld (the sheet's reading of 109, taken in round 44 with "let's run with that"); that a deleted comment makes the principal's texts in the whole thread doubtful; that the helper fails closed; the hook with deny rules beside it [S].
 - That first-seen copies kept inside the VM serve the plan's row (agent's proposal; answer 28 is open).
-- That the principal's accounts reach the helper as a parameter of the enrolment (answer 26, E).
+- That the principal's accounts reach the helper as a parameter of the enrolment (answer 26, E). Since the principal's word of 2026-12-02 it is a value set per user of Werkstatt, never a constant of the repository.
 - The wording of the mark on an agent's draft (the sheet gives a lean; piece s2 writes it).
 
 ## Examples
