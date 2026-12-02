@@ -55,6 +55,20 @@ What comes out of a VM SHALL be unpacked by a process of the invoking user, neve
 - **WHEN** the VM's archive holds a member whose name has `..` or is absolute
 - **THEN** `cp` fails and no file is written outside the new folder
 
+### Requirement: only files, folders and links are taken from a VM
+If what was unpacked holds an entry that is not a regular file, a folder or a link, `cp` SHALL stop, name the entry, and write nothing into the destination.
+
+#### Scenario: A FIFO in the folder (assumed; review of 2026-12-02, finding V14 a, tried with GNU tar 1.35)
+- **WHEN** the VM's folder holds a FIFO at `d/pipe` and `devvm cp VM:out ./x` runs
+- **THEN** `cp` stops and names `d/pipe`, and `./x` does not exist
+
+### Requirement: what a VM sends as text is printed as data
+File names from the VM in `cp`'s messages, and the error output of the VM's side, SHALL be printed with control characters removed.
+
+#### Scenario: A file name with an escape character (assumed; review, finding V14 b)
+- **WHEN** a link in the way, or an entry that is refused, has an escape character in its name
+- **THEN** the character does not reach the terminal
+
 ### Requirement: a folder out of a VM is merged into an existing folder
 Where docker's rules write a folder from a VM into an existing folder on the workstation, `cp` SHALL merge it: files of the same name are replaced, other files in the destination stay.
 
@@ -76,6 +90,10 @@ Before anything is written into the destination, `cp` SHALL look at every place 
 #### Scenario: A link as the last component (assumed; tried in a scratch folder)
 - **WHEN** `./report.md` on the workstation is a link to another file and `devvm cp VM:report.md ./report.md` runs
 - **THEN** `cp` stops and names `./report.md`, and the other file is unchanged
+
+#### Scenario: The destination itself is a link to a folder (assumed; review, finding V14 d)
+- **WHEN** `./x` on the workstation is a link to a folder and `devvm cp VM:out/. ./x` runs
+- **THEN** `cp` stops and names `./x`, nothing is written into the folder it leads to, and the message says to type that folder if it is meant
 
 #### Scenario: A link from the VM over a link (assumed; tried in a scratch folder)
 - **WHEN** `./x/latest` is a link and the VM's folder holds a link `latest` with another target

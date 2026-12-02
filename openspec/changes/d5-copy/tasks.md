@@ -4,16 +4,17 @@ Work in a worktree of `~/devvm`, on a `*-draft` branch. Read `~/devvm/CLAUDE.md`
 
 ## 1. Tests, written to fail first
 
+- [ ] 1.0 Before the tests: run `docker cp` on the build machine (Docker 26.1.5) once per rule of the design's table (a file and a folder against a destination that is missing, a file, a folder; `SRC/.`; a missing parent; a link), with a throwaway container, and write the commands and results into the hand-over. Verified by: each result matches the spec, or the spec is corrected first and the hand-over says where.
 - [ ] 1.1 A new file `tests/unit/cp.sh` (ending with `run_tests`): the arguments (one side a VM, `:PATH`, `NAME:PATH`, a local path with a colon, too many paths, a NAME against another `-n`), and a VM that is shut off, saved or paused. Verified by: every test fails before the code exists (`Unknown command: cp`).
-- [ ] 1.2 In the same file, with `ssh` stubbed by a function that runs the far side's script in a scratch folder: one test per row of docker's rules, for each direction; the scenarios of "a copy out of a VM is unpacked apart and then moved", the stub answering with the archives of the design's "what was run"; and the five rows of the design's table "The merge of decision 4a", each with `outside/victim` compared before and after. Verified by: fail first.
+- [ ] 1.2 In the same file, with `ssh` stubbed by a function that runs the far side's script in a scratch folder: one test per row of docker's rules, for each direction; the scenarios of "a copy out of a VM is unpacked apart and then moved", the stub answering with the archives of the design's "what was run"; and the five rows of the design's table "The merge of decision 4a", each with `outside/victim` compared before and after; a DEST that is itself a link to a folder; a FIFO in the VM's folder; a name with an escape character in a message. Verified by: fail first.
 - [ ] 1.3 In `tests/e2e/lifecycle.sh`: a file and a folder (a name with a space, an executable, a link, an empty folder) in and out, compared; and the harmless input of the proposal. Verified by: `DEVVM_E2E_REQUIRED=1 tests/run.sh e2e` fails at this step first.
 
 ## 2. Code
 
 - [ ] 2.1 `cmd_cp` and its dispatch line; the restart with `-n NAME` (design, decision 6). Verified by: 1.1.
 - [ ] 2.2 Into a VM: the local `tar`, the script on the VM's side with docker's rules. Verified by: 1.2, 1.3.
-- [ ] 2.3 Out of a VM: the new empty folder beside the destination, the check of its one entry, the check of the destination for links in the way and the merge (design, decisions 4a to 4c: `find`, then `cp -a --remove-destination -T`), the message that names the link; every removal through a path that cannot be empty (`"${dir:?}"`), as devvm's `CLAUDE.md` asks. Verified by: 1.2, 1.3.
-- [ ] 2.4 `usage`, and a README section "Copying files" with the table of what differs from `docker cp` and the sentence of decision 8. Verified by: `tests/unit/cli.sh` (the usage lists every command); a read as a first user.
+- [ ] 2.3 Out of a VM: the new empty folder beside the destination, the check of its one entry, the check of the destination for links in the way and the merge (design, decisions 4a to 4f: `find`, then `cp -a --remove-destination -T`), the refusal of entries that are no file, folder or link, the messages with control characters removed; every removal through a path that cannot be empty (`"${dir:?}"`), as devvm's `CLAUDE.md` asks. Verified by: 1.2, 1.3.
+- [ ] 2.4 `usage`, and a README section "Copying files" with the table of what differs from `docker cp` the sentence of decision 8, and that one does not copy out of a VM into a folder that VM shares (decision 4d). Verified by: `tests/unit/cli.sh` (the usage lists every command); a read as a first user.
 
 ## 3. devvm's own documents, in the same commit as the code
 
