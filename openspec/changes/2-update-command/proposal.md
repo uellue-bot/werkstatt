@@ -6,7 +6,7 @@
 
 **For you:** it replaces `devvm update`; you make a `stable` branch in both repositories.
 
-**Harmless test:** a fork-only commit given to the plain command is refused.
+**Harmless test:** `--candidate` with a commit on no branch of your repository or the fork is refused.
 
 **To decide:** nothing.
 
@@ -30,11 +30,11 @@ Not reviewed by a person. Piece 2 of `design/plan.md`, section 3; lane Werkstatt
 - A second, named way for a commit that is not a release: `werkstatt-update --candidate NAME COMMIT`, with NAME `werkstatt` or `devvm`, by the commit's full id, after the principal's typed yes to the list of planned checks.
 - `werkstatt-update --status` moves nothing and says for each clone whether it is at a release or at a candidate.
 - The first install by hand, written down (below, and in the README).
-- **Behaviour towards the user:** new command. `devvm update` is not changed; on a clone this command moved it fails with git's message.
+- **Behaviour towards the user:** new command. `devvm update` is not changed by this piece, and this piece does not rest on what it does: a clone this command moved is detached, and on a detached clone `devvm update` either fails with git's message, as today, or skips its pull, as brief `openspec/briefs/d10.md` proposes. In neither case does it move the clone. The README says to update with `werkstatt-update`.
 
 ## What the plain update checks
 
-It asks nothing. **Done without a word:** it fetches only the branch `stable` of the remote `origin`; it switches git's hooks off for the checkout; it tests that the new tip contains the commit the clone is at. **What stops it, per clone, with the reason and a status other than 0:** tracked files changed in the clone; no branch `stable` on the remote; a fetch that fails; a clone at a release whose commit the new tip of `stable` no longer contains. **What it never takes:** a commit, a branch or another name as an argument. A commit that is not a release goes by `--candidate`, and that includes the harmless input, a commit of the bot's fork.
+It asks nothing. **Done without a word:** it fetches only the branch `stable` of the remote `origin`; it switches git's hooks off for the checkout; it tests that the new tip contains the commit the clone is at. **What stops it, per clone, with the reason and a status other than 0:** tracked files changed in the clone; no branch `stable` on the remote; a fetch that fails; a clone at a release whose commit the new tip of `stable` no longer contains. **What it never takes:** a commit, a branch or another name as an argument. A commit that is not a release goes by `--candidate`.
 
 **On a candidate, a plain update goes back to the release** and says so in that clone's line, with the candidate's full id, so that `--candidate` with that id is the way to it again. It does not ask. Why this way round: the release is the state the principal moved `stable` to, and a candidate beside the principal's keys should not stay by oversight. Its cost: a try-out of one clone ends when the principal updates for the other. The agent's decision, listed (answer 69 for questions of this detail).
 
@@ -45,7 +45,7 @@ The plan gives "a first install by hand" as what this piece needs first. It is, 
 1. `git clone https://github.com/uellue/werkstatt ~/.local/share/werkstatt`
 2. `git -C ~/.local/share/werkstatt checkout --detach origin/stable`, the release.
 3. A link to the command in `~/.local/bin` (agent's proposal, after devvm's `install.sh`).
-4. devvm, where it is not yet a clone under `~/.local/share/devvm`: `git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm` and its `install.sh` (the head of that file gives these two commands).
+4. devvm, where it is not yet a clone under `~/.local/share/devvm`: `git clone https://github.com/modama-rdm/devvm ~/.local/share/devvm`, then `git -C ~/.local/share/devvm checkout --detach origin/stable`, then the link by hand: `mkdir -p ~/.local/bin && ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm`. devvm's `install.sh` is left out on purpose: it runs `git pull --ff-only` before it links (its line 25, at `2649ab5`), which puts a fresh clone on `main` and today ends the script on a detached clone; the link is all it would add (its line 33). Where devvm is already installed there on a branch, nothing is done by hand: the clone reads as a candidate, and the first plain `werkstatt-update` takes it to the release.
 
 Never `~/werkstatt/`: that name is the private records the host pulls (answer 21; D 34: 97). No installer is built in this piece.
 
@@ -74,14 +74,14 @@ No example of `design/examples.md` (E52 to E66) is about this piece; every scena
 
 ## The guard
 
-**Harmless input the real flow must refuse:** the id of a commit that is on the bot's fork only, given to the plain command; on the build machine a commit on `uellue-bot/sandbox` that `werkstatt-sandbox/sandbox` lacks. **Where the outcome is noted:** the command's message and exit status; in tests, the report of the test of the whole (the agent's decision, as in piece 1). **What holds when a read misses:** GitHub: no VM's token can write to the principal's repository, so the tip of its `stable` was put there by a person with write access. The command adds that by the plain way nothing but that tip reaches a clone, and that a `stable` which moved backwards is not taken. **For a candidate no barrier holds:** it is code from the bot's fork beside the principal's keys, on the principal's word that the checks ran; what limits it is that the way is named, asks each time, and shows in every later run.
+**Harmless input the real flow must refuse:** `--candidate` with the full id of a commit that is on no branch of the remotes `origin` and `candidate`; on the build machine, for a clone of the sandbox, the id of a commit of another repository on GitHub (review of 2026-12-02, V17: this tests the check and not the reading of arguments). The commit of the bot's fork given to the plain command stays a scenario. **Where the outcome is noted:** the command's message and exit status; in tests, the report of the test of the whole (the agent's decision, as in piece 1). **What holds when a read misses:** GitHub: no VM's token can write to the principal's repository, so the tip of its `stable` was put there by a person with write access. The command adds that by the plain way nothing but that tip reaches a clone, and that a `stable` which moved backwards is not taken. **For a candidate no barrier holds:** it is code from the bot's fork beside the principal's keys, on the principal's word that the checks ran; what limits it is that the way is named, asks each time, and shows in every later run.
 
 ## Questions, as answered
 
 Source: `openspec/stage-3-answers.md`, the principal's words of 2026-12-02 (P), not recorded as rounds. No question is open.
 
 - **2-a** A candidate is tried locally before the merge upstream, after the planned checks (the chat, as the answers file's section on the build session's chat has it). From release to release a plain `update` (answer 67); a release is the tip of `stable`, and `--candidate` stays (answer 77). The piece is built as a guard: "Ok!" (answer 68).
-- **Decided by the agent and listed,** as the answers file has it for a question of detail (answer 69): the command does not show the fork's CI result; `devvm update` stays as it is and fails on a clone this command moved ("You are not currently on a branch"), so that the old way cannot move a clone past a release unseen (was 2-b); the command says when the `devvm` on the path is not the clone it moved (was 2-c); a plain update leaves a candidate without asking.
+- **Decided by the agent and listed,** as the answers file has it for a question of detail (answer 69): the command does not show the fork's CI result; this piece changes nothing in devvm, and holds whether `devvm update` fails on a detached clone or skips its pull there (was 2-b; brief d10 decides which); the command says when the `devvm` on the path is not the clone it moved (was 2-c); a plain update leaves a candidate without asking.
 
 ## Capabilities
 
@@ -96,5 +96,5 @@ None.
 ## Impact
 
 - New code in `uellue-bot/werkstatt`: one command, its tests, a README section with the first install.
-- devvm: no change. Its README's line on `devvm update` stays true for a clone on a branch.
+- devvm: no change by this piece. Brief d10 may change `install.sh` and `devvm update` on a detached clone; this piece holds either way.
 - The "try this" page of the first try-out (`design/plan.md`, section 4) takes the first install from here.
