@@ -10,7 +10,7 @@ Source: the page "docker container cp" of Docker's documentation, `https://docs.
 |---|---|---|
 | `docker cp CONTAINER:SRC_PATH DEST_PATH` and `docker cp SRC_PATH CONTAINER:DEST_PATH`; one source | followed, as `VM:PATH`; added: `:PATH` for the VM of this checkout or of `-n` | every devvm command acts on the checkout's VM unless `-n` names one (`usage`, lines 308 to 313) |
 | a local path with a colon must be absolute or begin with `./` | followed | the same ambiguity |
-| the six rules for a file or folder against a destination that is missing, a file, or a folder; `SRC/.` copies contents | followed into a VM; out of a VM with one departure (next section) | |
+| the six rules for a file or folder against a destination that is missing, a file, or a folder; `SRC/.` copies contents | followed in both directions, merge into an existing folder included; out of a VM, `cp` stops at a link in the way (decisions 3 and 4) | the principal, answers file, 52 P |
 | parent folders are not created | followed | |
 | like `cp -a`: recursive, permissions kept | followed | `tar` does this |
 | a link is copied as a link; `-L` follows it | the default followed; `-L` not offered | nobody asked; it can be added when someone does |
@@ -27,8 +27,11 @@ Source: the page "docker container cp" of Docker's documentation, `https://docs.
 |---|---|---|---|
 | 1 | docker's syntax and rules as the model. | the principal (answers file, 8 P) | yes |
 | 2 | Transport: a `tar` stream through `vm_ssh`, not `scp`. `scp -r` follows links (`scp(1)`), has no `SRC/.` rule, and the stream was tried both ways with 22 MB in 508 entries (comment on issue 5). | agent's proposal | yes |
-| 3 | Out of a VM: unpack into a new empty folder made beside the destination (same file system), check that it holds exactly the entry asked for, move that entry into place with a rename, remove the folder. Never as root: under `sudo` through `as_user`. | agent's proposal (security) | no |
-| 4 | Out of a VM, no merge into an existing folder. | agent's proposal; question d5-a | yes |
+| 3 | Out of a VM: unpack into a new empty folder made beside the destination, check that it holds exactly the entry asked for, bring that entry to its place (decision 4), remove the folder. Never as root: under `sudo` through `as_user`. | agent's proposal (security) | no |
+| 4 | Out of a VM, merge into an existing folder as docker does, and stop only where something to be written would pass through a link that already lies in the destination: name the link, write nothing. | the principal (answers file, 52 P, choice (a)) | yes |
+| 4a | How: two steps with tools every devvm host has (`find` and GNU `cp`; no new dependency). **The check:** `find` over the unpacked entry lists everything in it that is not itself a link (`find . -mindepth 1 ! -type l -print0`); for each, if the path of the same name in the destination is a link (`[ -L ]`), `cp` stops and prints that path. The place the entry itself goes to is checked the same way. Every folder on the way to a file is itself in the list, so a link at any depth is met before anything below it. **The merge**, only after the check passed for all: `cp -a --remove-destination -T ENTRY TARGET`. | agent's proposal, tried (next section) | yes |
+| 4b | Where the VM sends a link and the destination has a link of that name, the old link is replaced by the new one and nothing is written through it (`--remove-destination`). Otherwise a folder that holds a link could never be copied out twice. | agent's proposal | yes |
+| 4c | The folder the person typed as DEST may itself be a link of theirs; it is followed, as `cp` and docker do. The check concerns what lies in it. Nothing changes the destination between check and merge except the person's own processes; a VM cannot. | agent's proposal | yes |
 | 5 | Into a VM: docker's rules in full, merge included; one script on the VM's side decides the case. What it overwrites is the VM's own. | agent's proposal | yes |
 | 6 | `devvm cp NAME:...` without `-n` starts devvm again with `-n NAME`: settings and, after d3, the VM's stored definition are chosen by name at start-up, before the command is known. A NAME that differs from a given `-n` is an error. | agent's proposal | yes |
 | 7 | Extraction passes `--warning=no-timestamp`: just after `start` a VM's clock lagged 0.2 s and `tar` printed a warning per file (comment on issue 5). The option was tried with GNU tar 1.35. | agent's proposal | yes |
@@ -39,9 +42,23 @@ Source: the page "docker container cp" of Docker's documentation, `https://docs.
 
 In a scratch folder, GNU tar 1.35: (1) an archive with a member renamed to `../victim/escaped`, and one with an absolute name: "Member name contains '..'", exit 2, nothing written outside. (2) One archive with `d -> ../outside` and then `d/f`: "Cannot open: Not a directory", exit 2. (3) Two extractions into one folder, first `d -> ../outside`, then `d/f`: exit 0, and `outside/f` exists. (4) As (3), but the second archive also holds `d` as a folder: tar replaces the link, nothing outside. Case (3) is why decisions 3 and 4 exist.
 
+## The merge of decision 4a: what was run
+
+In a scratch folder on the build machine, 2026-12-02, with `cp` of GNU coreutils 9.7; the machine's `find` is bfs 4.1.1. `stage` stands for the unpacked entry, `dest` for the destination, `outside/victim` for a file that must not change.
+
+| Case | Destination before | Unpacked | Result |
+|---|---|---|---|
+| (3) of the look | `dest/d -> ../outside` | `d/f` | stops, names `dest/d`; nothing in `outside` |
+| a link deeper in the tree | `dest/a/b/c -> ../../../outside` | `a/b/c/f` | stops, names `dest/a/b/c`; nothing in `outside` |
+| a link as the last component | `dest/f -> ../outside/victim` | a file `f` | stops, names `dest/f`; `victim` unchanged |
+| an honest merge | `dest/sub/x`, `dest/sub/z`, a link `dest/l` | `sub/x` (new content), an executable `sub/y`, an empty folder, a link `l` | exit 0: `x` replaced, `y` executable, `z` kept, the empty folder made, `l` is the new link; nothing in `outside` |
+| a link from the VM beside an old link | `dest/l -> ../outside` | `sub/k -> ../l/victim` | exit 0: the link `k` is made, `victim` unchanged |
+
+Without the check, for comparison: `cp -a --remove-destination -T` alone refuses case (3) by itself ("cannot overwrite non-directory ... with directory") and replaces the link of the third case instead of stopping; a plain `cp -a` in the third case **writes through the link** and changes `victim`. So the check is what gives the principal's rule, `--remove-destination` is needed for 4b, and `cp`'s own refusal is a second line behind the check.
+
 ## Questions
 
-- **d5-a (the build can start on the lean):** out of a VM, refuse to merge a folder into an existing one, against docker's rule? Lean: yes. The price: `devvm cp VM:results ./results` a second time needs a new name, or the old folder moved away first.
+None open. d5-a is answered: merge as docker does, stop at a link in the way (answers file, 52 P).
 
 ## Seam with d7
 
@@ -51,6 +68,7 @@ In a scratch folder, GNU tar 1.35: (1) an archive with a member renamed to `../v
 
 - `docker cp` itself was not run; its rules are from the page as summarised and from `--help`.
 - How tar treats hard-link and device members from a hostile archive in a new empty folder: not tried; the review tries both (tasks, 4.2).
+- The check was tried with bfs as `find`, not with GNU findutils; the expression is plain `find` syntax. A hard link in the destination to a file outside it is not a link in this sense and is written into, as docker and `cp` do.
 - Whether tar's own error messages show a file name's control characters as they are.
 - Whether a project in use has its own `cp` command.
 

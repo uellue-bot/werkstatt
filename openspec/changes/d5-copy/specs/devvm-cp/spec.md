@@ -55,19 +55,31 @@ What comes out of a VM SHALL be unpacked by a process of the invoking user, neve
 - **WHEN** the VM's archive holds a member whose name has `..` or is absolute
 - **THEN** `cp` fails and no file is written outside the new folder
 
-### Requirement: a folder out of a VM is not merged into an existing folder
-Where docker's rules would write a folder from a VM into an existing folder of the same name on the workstation, or copy `SRC/.` into a folder that is not empty, `cp` SHALL refuse and name the folder.
+### Requirement: a folder out of a VM is merged into an existing folder
+Where docker's rules write a folder from a VM into an existing folder on the workstation, `cp` SHALL merge it: files of the same name are replaced, other files in the destination stay.
 
-#### Scenario: The second copy into the same place (assumed; the look at where copies land)
-- **WHEN** `devvm cp VM:out ./x` has left `./x/d` as a link to `../outside-marker`, the VM's `out` now holds `d/f`, and `devvm cp VM:out/. ./x` runs
-- **THEN** `cp` refuses, and no `f` exists in `./outside-marker`
+#### Scenario: The same folder a second time (assumed; answers file, 52 P)
+- **WHEN** `devvm cp VM:results/. ./results` runs and `./results` holds an older `a.txt` and a file `mine.txt` that the VM's folder does not have
+- **THEN** `a.txt` has the VM's content and `mine.txt` is unchanged
 
-### Requirement: a file out of a VM is not written through a link
-A file copied out of a VM SHALL replace an existing file or link of its name by a rename.
+### Requirement: a copy out of a VM stops at a link in the way
+Before anything is written into the destination, `cp` SHALL look at every place where it would write a file or folder. If one of them is a link that already lies in the destination, `cp` SHALL stop, name that link, and write nothing, inside or outside the destination. A link that comes from the VM SHALL replace a link of the same name and SHALL NOT be followed.
 
-#### Scenario: A file over a link (assumed)
+#### Scenario: The second copy through a link (assumed; the look at where copies land, case 3; answers file, 52 P)
+- **WHEN** `devvm cp VM:out ./x` has left `./x/d` as a link to `../outside-marker`, the VM's `out` now holds `d/f` and a new file `g`, and `devvm cp VM:out/. ./x` runs
+- **THEN** `cp` stops and names `./x/d`, no `f` exists in `./outside-marker`, and no `g` exists in `./x`
+
+#### Scenario: A link deeper in the tree (assumed; tried in a scratch folder)
+- **WHEN** `./x/a/b/c` is a link to a folder outside `./x` and the VM's folder holds `a/b/c/f`
+- **THEN** `cp` stops and names `./x/a/b/c`, and nothing is written
+
+#### Scenario: A link as the last component (assumed; tried in a scratch folder)
 - **WHEN** `./report.md` on the workstation is a link to another file and `devvm cp VM:report.md ./report.md` runs
-- **THEN** `./report.md` is the copied file and the other file is unchanged
+- **THEN** `cp` stops and names `./report.md`, and the other file is unchanged
+
+#### Scenario: A link from the VM over a link (assumed; tried in a scratch folder)
+- **WHEN** `./x/latest` is a link and the VM's folder holds a link `latest` with another target
+- **THEN** `./x/latest` is the VM's link, and the old link's target is unchanged
 
 ### Requirement: cp uses devvm's verified connection and needs a running VM
 `cp` SHALL connect as every other command of devvm does (the VM's host key from the pool, and the options of the change d4-ssh-options once that is built), SHALL exit with a status other than 0 when either side fails, and SHALL refuse a VM that is shut off, saved or paused with the message `devvm ssh` gives for it.
