@@ -37,4 +37,4 @@ Not reviewed by a person. Written 2026-12-02 by an agent (Claude Code, Fable 5.2
 
 **What the machine half cannot prove without pieces 5 and 7** is said once, in `specs/enrolment-machine-half/spec.md`, requirement "The limits are said".
 
-**Size.** Three capabilities, about five pages. They are specified as one change, as the plan asks, and built as two pull requests (devvm; Werkstatt) by two agents against the one table. If the principal wants smaller reads, the cut is at the table: `devvm-agent-machine` and `enrolment-machine-half` each become a change that cites `enrolment-interface`.
+**Size.** Three capabilities, about ten pages: too large to build and review as one. It is specified as one change because the plan asks for the interface under one change; it is built as two pull requests (devvm; Werkstatt) by two agents against the one table, each with its own review. The proposed cut for the archive is at the table: `enrolment-interface` stays the one statement, and `devvm-agent-machine` and `enrolment-machine-half` each become a change that cites it.
