@@ -58,7 +58,7 @@ From the walk-through "Werkstatt builds what guards it" (`record/debriefs/synthe
 | d5 | a command to copy files into and out of a VM | devvm 5 | where copies land on the workstation is looked at first | 1 |
 | 0 | the review brief for a second provider: what each identity piece must hold against, and which pieces wait for that review | Werkstatt; text | nothing; first, since it says what waits | 1 |
 | c | `check.sh` for this repository, with the first code: every [D] mark in `design.md` names a round; no file outside `design.md` carries the heading of a design part; the lint and tests of what is built | Werkstatt | nothing | 1 |
-| g | a list of Werkstatt's own words and the "what is what" list; "record" and "flag" stay a proposal [D 96] | Werkstatt; text | nothing | 1 |
+| g | a list of Werkstatt's own words and the "what is what" list; "record" and "flag" stay a proposal [D 96]. Made as `GLOSSARY.md` at the root of this repository with the domain-modeling skill of Matt Pocock's skills; `claude plugin list` on the build machine, 2026-12-02, showed `mattpocock-skills@mattpocock` 1.3.2 installed, user scope, enabled. First version written the same day from the README's table of words; not reviewed by a person | Werkstatt; text | nothing | 1 |
 | r | the runbook for a new repository, with the steps the first runs missed | Werkstatt; skills 3; text | nothing | 1 |
 | 1 | the list of files that run code | Werkstatt | git on a bare repository | 1 |
 | 2 | the update command for the workstation, to a named commit | Werkstatt | a first install by hand | 1 |
