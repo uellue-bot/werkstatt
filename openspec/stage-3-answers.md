@@ -81,6 +81,19 @@ All **P**, the principal's own words, 2026-12-02. Not recorded as rounds.
 - **The principal's account ids** (answer 26): "My GitHub account is no secret, if that was the concern. If it is a config value, it should of course be set per user, not global." A value set per user of Werkstatt, never a constant in the repository; a specification shows a placeholder.
 - **The size of a specification:** "They need to be the 'right size' for what they need to do -- right level of detail. I wouldn't get hung up on numbers here." No page limit.
 
+## Answers to the second round of questions (48 to 73)
+
+The questions were put with the tops of the second set of specifications (a comment on issue 12) and again, with context, as an issue of their own. All **P**, the principal's words in the chat of the build session, 2026-12-02. Not recorded as rounds. The specifications are revised when the remaining answers are in.
+
+- **48** `reset` and `test` ask for every user of devvm: "yes your lean makes sense!"
+- **49** Agent forwarding: "I don't understand what difference that makes, as long as a plain `devvm ssh` doesn't forward an agent. Warning on `-A` would be enough IMO. If people want to forward, they will forward, no matter what we call it". So: a plain `devvm ssh` never forwards, also against `~/.ssh/config`; `-A` forwards with a warning; no second option name. Whether a site may refuse `-A` is asked again.
+- **53** The tree is sent from the workstation: "As long as it is smooth, I don't mind!"
+- **56** The signing key is made now: "yes!"
+- **57** One `--accept` per commit: "sounds tedious TBH. We should look more closely in which scenarios this will happen. No unnecessary noise, please!" Not taken as written; the scenarios are put to the principal.
+- **58** How a repository's rules are brought up to date: "sounds about right, let's try that!" A trial.
+- **59** A session working on a repository's own `CLAUDE.md` is steered by `main`'s version: "yes let's try your lean, esp in skills we'll see how that goes." A trial.
+- **50, 51, 52, 54, 55** and the rest: asked again with context ("All of these lack context for me").
+
 ## Cost, model, merging
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
