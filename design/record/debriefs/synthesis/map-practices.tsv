@@ -1,0 +1,285 @@
+id	kind	part	also	cost	rpn	origin	short	source
+B:C1	practice	2		E			Fine-grained token for the agent: selected repositories, minimal permissions, an expiry date.	fmea-indep-B-practices.md C1
+B:C2	practice	2		N			For long-lived automation use an app identity or the workflow's built-in token, not a personal token; delete unused tokens.	fmea-indep-B-practices.md C2
+B:C3	practice	2	1	N			Keep the real git credential outside the agent's environment; a proxy checks each push (configured branch only) and attaches it.	fmea-indep-B-practices.md C3
+B:C4	practice	1	2	N			Name the credential files and variables that commands must not read; the default sandbox has no built-in list and lets them be read.	fmea-indep-B-practices.md C4
+B:C5	practice	2	4	E			Short-lived, narrowly scoped credentials instead of one long-lived one; OIDC in CI instead of stored cloud secrets.	fmea-indep-B-practices.md C5
+B:C6	practice	2	3	N			The downstream system, not the model, decides whether an action is allowed; tools run with minimum scope.	fmea-indep-B-practices.md C6
+B:C7	practice	2	4	N			An MCP server accepts no token that was not issued for it and passes none on; scopes start minimal.	fmea-indep-B-practices.md C7
+B:C8	practice	2	6	U			No secrets in code or agent output; if one reaches a log, delete the log and rotate the secret.	fmea-indep-B-practices.md C8
+B:C9	practice	2	5	E			Each agent has its own verifiable identity, not the person's or a shared one; commits name agent and requester, are signed, link the log.	fmea-indep-B-practices.md C9
+B:I1	practice	1		N			Enforce filesystem and network isolation together; with only one, an injected agent can leak files or escape.	fmea-indep-B-practices.md I1
+B:I2	practice	1		N			Make the sandbox fail closed: by default the agent runs unsandboxed when the sandbox is unavailable and may retry a command outside it.	fmea-indep-B-practices.md I2
+B:I3	practice	1	3	N			Skip permission prompts only in containers or VMs without internet; that mode gives no protection against injection or unintended actions.	fmea-indep-B-practices.md I3
+B:I4	practice	1		N			Run the whole agent process in a VM, dev container or sandbox runtime, above all when it talks to external services.	fmea-indep-B-practices.md I4
+B:I5	practice	1	2	?			A container does not protect what is inside it: with the sandbox bypassed a malicious project can take its contents, credentials included.	fmea-indep-B-practices.md I5
+B:I6	practice	1		?			Network off by default; where needed, allow named domains and only GET, HEAD and OPTIONS.	fmea-indep-B-practices.md I6
+B:I7	practice	1		?			Keep the domain allowlist narrow: the proxy checks hostnames only, does not inspect TLS, and an entry without a port allows every port.	fmea-indep-B-practices.md I7
+B:I8	practice	1		N			Do not rely on deny rules that match command text; enforce network and file limits at operating-system level.	fmea-indep-B-practices.md I8
+B:I9	practice	1	3	N			Protect the agent's configuration and .git internals from its own writes (settings, MCP config, shell start-up files); narrow exceptions.	fmea-indep-B-practices.md I9
+B:I10	practice	1		?			Treat a firewall as one layer: GitHub's covers only processes started through the agent's shell tool, not MCP servers or setup steps.	fmea-indep-B-practices.md I10
+B:I11	practice	1		N			Use the most restrictive sandbox profile that lets the work run; sandboxing reduces risk and does not remove it.	fmea-indep-B-practices.md I11
+B:U1	practice	0	1	?			No single agent gets all three: private data, untrusted content, and a way to send data out (lethal trifecta).	fmea-indep-B-practices.md U1
+B:U2	practice	0	3	U			Rule of Two: per session at most two of untrusted input, sensitive data or systems, state change; all three need a person or a new session.	fmea-indep-B-practices.md U2
+B:U3	practice	0	3	?			Plan for prompt injection succeeding: vendors call it unsolved, and repeated or adapted attacks succeed far more often.	fmea-indep-B-practices.md U3
+B:U4	practice	3	5	?			Do not rely on filters that catch most attacks; a filter that stops 95% is a failing grade.	fmea-indep-B-practices.md U4
+B:U5	practice	3		N			Only people with write access can start the agent; comments from others never reach it.	fmea-indep-B-practices.md U5
+B:U6	practice	3		N			Strip hidden text, such as HTML comments, from issues before the agent reads them.	fmea-indep-B-practices.md U6
+B:U7	practice	3		N			Treat web results as untrusted: cached search, or a summary by a separate model call, instead of raw pages.	fmea-indep-B-practices.md U7
+B:U8	practice	3		U			Do not pipe untrusted content straight into the agent; review suggested commands and changes to critical files.	fmea-indep-B-practices.md U8
+B:U9	practice	3	4	E			Ask before a folder's own configuration loads (settings, hooks, MCP servers, .env, extensions): trust dialog, folder trust.	fmea-indep-B-practices.md U9
+B:U10	practice	0	3	?			Give the agent only the tools the task needs; prefer narrow tools to open-ended ones such as a shell.	fmea-indep-B-practices.md U10
+B:X1	practice	4		E			Install skills, plugins and MCP servers only from trusted sources and read every bundled file first; beware ones fetching at run time.	fmea-indep-B-practices.md X1
+B:X2	practice	4	3	N			Restrict by policy which hooks, MCP servers and marketplaces load; audit or block settings changes during a session.	fmea-indep-B-practices.md X2
+B:X3	practice	4	1	E			Show the exact start command of a local MCP server and get consent before running it; sandbox it; use stdio or require a token.	fmea-indep-B-practices.md X3
+B:X4	practice	4		E			Pin what you install: plugins to a commit, archives to a hash, CI actions to a full SHA, images to a digest; auto-update off unless decided.	fmea-indep-B-practices.md X4
+B:X5	practice	3	6	N			A hook is not the only gate: a timed-out hook does not block and its filter is best effort; hard denies go into permission rules.	fmea-indep-B-practices.md X5
+B:X6	practice	4	1	U			Before adding a dependency check that it is needed, authentic, maintained and free of suspicious install scripts; try it in a sandbox.	fmea-indep-B-practices.md X6
+B:X7	practice	4		N			Verify provenance: built from the expected source by the expected builder, with a matching hash.	fmea-indep-B-practices.md X7
+B:R1	practice	4		N			The agent cannot approve or merge its own pull request, and the person who asked for it does not count as approver.	fmea-indep-B-practices.md R1
+B:R2	practice	4	2	N			The agent pushes only to its own branch, under branch protection; check that its access cannot bypass a rule.	fmea-indep-B-practices.md R2
+B:R3	practice	4		U			CI on an agent's pull request waits until a person with write access approves the run.	fmea-indep-B-practices.md R3
+B:R4	practice	4		U			Review and test agent output like any pull request; its logs do not replace your own review and testing.	fmea-indep-B-practices.md R4
+B:R5	practice	4		N			Require owner review for workflow files and other critical paths (CODEOWNERS).	fmea-indep-B-practices.md R5
+B:A1	practice	3	4	N			In CI, start the agent without the host's and repository's hooks, plugins, MCP servers and memory; no trust prompt appears there (--bare).	fmea-indep-B-practices.md A1
+B:A2	practice	3	1	N			When nobody can answer, deny instead of prompting and pre-approve only narrow tool patterns; read-only jobs get a read-only sandbox.	fmea-indep-B-practices.md A2
+B:A3	practice	3	4	N			Event-triggered runs ignore events from people without write access, use a chosen tool list, and write only to the triggering item.	fmea-indep-B-practices.md A3
+B:A4	practice	4	2	N			Workflows: read-only default token raised per job, no untrusted values in scripts, no untrusted checkout under privileged triggers.	fmea-indep-B-practices.md A4
+B:A5	practice	6	1	N			Fail the run when protections did not load: a non-interactive run skips a broken settings file with its hooks and rules, and continues.	fmea-indep-B-practices.md A5
+B:M1	practice	3	1	N			A message from another agent is data, not the person's consent: it cannot approve a permission, change configuration or run commands.	fmea-indep-B-practices.md M1
+B:M2	practice	1	3	N			Hold or refuse inbound messages between sessions where not needed; require approval before messages leave the machine.	fmea-indep-B-practices.md M2
+B:M3	practice	3	2	N			Authenticate the sender and enforce its permissions at the receiver; sanitise what passes between agents; circuit breakers against cascades.	fmea-indep-B-practices.md M3
+B:M4	practice	3		?			Validate content before it enters agent memory; isolate memory between users and sessions; expiry, size limits, integrity checks.	fmea-indep-B-practices.md M4
+B:P1	practice	4		E			Validate a plugin, then install it from your own marketplace on your own machine, before sharing.	fmea-indep-B-practices.md P1
+B:P2	practice	4		E			Decide how updates reach users: change the version on every release or omit it; stable and latest channels; never move a ref silently.	fmea-indep-B-practices.md P2
+B:P3	practice	4		E			Rename or remove a plugin through an append-only renames map; each user must accept a changed install command again.	fmea-indep-B-practices.md P3
+B:P4	practice	2	4	N			No credentials in the published catalogue; helpers read them from a store on the user's machine.	fmea-indep-B-practices.md P4
+B:P5	practice	4	3	N			Offer a documented, private way to report vulnerabilities; users look for it when judging a project.	fmea-indep-B-practices.md P5
+B:H1	practice	3	1	N			Cut approval prompts instead of adding them: people accept 93% of prompts, and sandboxing removed 84% of them.	fmea-indep-B-practices.md H1
+B:H2	practice	3		U			Keep human approval for high-impact or irreversible actions, bound to the exact action shown; a person can still confirm blindly.	fmea-indep-B-practices.md H2
+B:H3	practice	3	1	?			An automatic approver or allowlist is no boundary: the vendor's classifier misses 17% of overeager actions; allowlists are best effort.	fmea-indep-B-practices.md H3
+B:H4	practice	1	6	N			Separate development from production so the agent reaches only a copy; do not trust its own account of what it did or what can be undone.	fmea-indep-B-practices.md H4
+B:H5	practice	6		U			Plan first and keep a way back: planning-only mode, feature branch, clean status, frequent commits, checkpoints.	fmea-indep-B-practices.md H5
+B:H6	practice	3	6	E			Allowlist frequent safe commands and audit the list; one missing space widens a pattern.	fmea-indep-B-practices.md H6
+B:L1	practice	6		N			Cap each unattended run in money, retries and tool calls.	fmea-indep-B-practices.md L1
+B:L2	practice	6		N			Set spend limits at the account or workspace, outside the agent's reach.	fmea-indep-B-practices.md L2
+B:L3	practice	6		N			Limit rate, run time and queued actions against runaway spending (denial of wallet).	fmea-indep-B-practices.md L3
+B:L4	practice	6	1	?			Know what spends unwatched: scheduled tasks and messages between sessions resend the whole context; two sessions can loop for thousands.	fmea-indep-B-practices.md L4
+B:D1	practice	5		N			Export telemetry (tokens, cost, tool activity) to your own monitoring; keep prompts out unless policy allows.	fmea-indep-B-practices.md D1
+B:D2	practice	5	2	N			Keep a session log per run, link each commit to it, and record denied actions.	fmea-indep-B-practices.md D2
+B:D3	practice	5	4	N			Show blocked network requests to the reviewer, in the pull request.	fmea-indep-B-practices.md D3
+B:D4	practice	5		N			Log every tool call and decision, redact secrets, alert on unusual rates; rate limits buy time to react.	fmea-indep-B-practices.md D4
+B:D-1	open	3					Is a person's approval a control? Tools prompt by default and OWASP asks for approval; Anthropic's figures and Meta say it wears out.	fmea-indep-B-practices.md "Where sources disagree or are silent", Disagree, bullet 1
+B:D-2	open	3	5				Detect or design? Vendors ship classifiers with published miss rates; Willison holds that no filter is reliable against adaptive attacks.	fmea-indep-B-practices.md "Where sources disagree or are silent", Disagree, bullet 2
+B:D-3	open	0	3				Is two of three safe? Meta allows untrusted input plus state change without sensitive data in reach; Willison says harm is still possible.	fmea-indep-B-practices.md "Where sources disagree or are silent", Disagree, bullet 3
+B:D-4	open	1	2				Containers: Claude Code points to them for running without prompts; Codex warns that credentials inside one can still be taken.	fmea-indep-B-practices.md "Where sources disagree or are silent", Disagree, bullet 4
+B:D-5	open	4					Default branch: GitHub's agent is held to its own branch; Claude Code's auto mode allows a push to any branch of the working repository.	fmea-indep-B-practices.md "Where sources disagree or are silent", Disagree, bullet 5
+B:D-6	open	1	6				Defaults differ: Codex sandbox on and network off; GitHub firewall on; Claude Code sandbox off and failing open; folder trust off elsewhere.	fmea-indep-B-practices.md "Where sources disagree or are silent", Disagree, bullet 6
+B:silent-1	open	2					Sources silent: a bot account for a single developer; GitHub's token page speaks of apps and tokens, not machine users.	fmea-indep-B-practices.md "Where sources disagree or are silent", Silent, bullet 1
+B:silent-2	open	3					Sources silent: memory files shared between agents; only OWASP's general advice on memory exists.	fmea-indep-B-practices.md "Where sources disagree or are silent", Silent, bullet 2
+B:silent-3	open	4					Sources silent: signing or provenance for published plugins; marketplace pages offer pinning only.	fmea-indep-B-practices.md "Where sources disagree or are silent", Silent, bullet 3
+B:silent-4	open	6					Sources silent: actions on the wrong target (repository, branch, environment); only an incident report, no mechanism named.	fmea-indep-B-practices.md "Where sources disagree or are silent", Silent, bullet 4
+B:silent-5	open	6					Sources silent: a money cap for interactive sessions; the budget flag appeared for non-interactive runs only.	fmea-indep-B-practices.md "Where sources disagree or are silent", Silent, bullet 5
+B:silent-6	open	none					No part fits: says only that no finished NIST guidance for agents was found; a note on the literature, not a design question.	fmea-indep-B-practices.md "Where sources disagree or are silent", Silent, bullet 6
+B:todo-1	todo	none					No part fits (applies across parts): check every setting name in the list against the installed tool version.	fmea-indep-B-practices.md header line 5
+B:todo-2	todo	1	3				Claude Code pages on hooks, sandboxing and permission modes were read in part: check I2, I3, I7, I9, X2, X5 before relying on wording.	fmea-indep-B-practices.md "Not fetched", Read in part
+B2:W1	practice	1	2	N			Leave SSH agent forwarding off towards hosts others may control: whoever controls the remote end of the socket can use the loaded keys.	fmea-indep-B2-practices.md W1
+B2:W2	practice	1	2	N			Reach a host behind another through a jump host (ProxyJump) instead of a forwarded agent.	fmea-indep-B2-practices.md W2
+B2:W3	practice	1	2	E			Where forwarding stays, bind each key in the agent to named destinations and hops; the path is only as strong as its weakest host.	fmea-indep-B2-practices.md W3
+B2:W4	practice	2	1	U			Have the SSH agent ask before each use of a key, and offer each host only its own key; the dialog cannot show the destination.	fmea-indep-B2-practices.md W4
+B2:W5	practice	2		U			Keep the SSH private key in a hardware authenticator: it cannot be exported and an operation needs a touch; still phishable.	fmea-indep-B2-practices.md W5
+B2:W6	practice	1		N			Keep SSH client defaults that stop a server acting on the client: no X11 forwarding, no local commands, no changed host keys.	fmea-indep-B2-practices.md W6
+B2:W7	practice	1		?			Connect a remote editor only to machines you trust: a compromised remote could run code on the local machine through the connection.	fmea-indep-B2-practices.md W7
+B2:W8	practice	1	2	N			On a remote host that several users share, let the editor's server listen on a socket, and log in with keys, not passwords.	fmea-indep-B2-practices.md W8
+B2:W9	practice	4	1	E			Open an unvetted source tree in the editor's Restricted Mode; trust covers subfolders, so sort checkouts by trust under separate parents.	fmea-indep-B2-practices.md W9
+B2:W10	practice	4	1	N			Let git refuse a repository that another user owns (safe.directory); exceptions only from user or system configuration, never '*'.	fmea-indep-B2-practices.md W10
+B2:W11	practice	4	1	?			Know that git configuration names commands git then runs: hooks path, fsmonitor, SSH command, editor, pager, helpers, '!' aliases.	fmea-indep-B2-practices.md W11
+B2:W12	practice	4	1	N			Accept bare repositories only where named explicitly (safe.bareRepository explicit), against a bare repository hidden in a clone.	fmea-indep-B2-practices.md W12
+B2:W13	practice	4		N			Check objects on transfer (transfer.fsckObjects, off by default); it aborts on malformed objects and a malicious .gitmodules.	fmea-indep-B2-practices.md W13
+B2:W14	practice	4		E			A directory's environment file (.envrc) loads only after explicit approval (direnv allow).	fmea-indep-B2-practices.md W14
+B2:W15	practice	4		E			Installing a Python project runs its code: use pinned requirements with hashes, no source distributions, no dependency resolution.	fmea-indep-B2-practices.md W15
+B2:W16	practice	4		N			Compilers and build pipelines stop or warn on bidirectional control characters and look-alike identifiers; editors show them.	fmea-indep-B2-practices.md W16
+B2:W17	practice	4		U			The code host warns when a file has bidirectional Unicode text; the reviewer opens it in an editor that shows hidden characters.	fmea-indep-B2-practices.md W17
+B2:W18	practice	1		N			Do not let programs inside a terminal session set the clipboard (OSC 52); tmux: set-clipboard external.	fmea-indep-B2-practices.md W18
+B2:W19	practice	1		N			Decide where each extension of a remote editor runs: one on the remote side can reach client resources through the extension API.	fmea-indep-B2-practices.md W19
+B2:K1	practice	2		E			Second factor on the code-host account: authenticator app or security keys, not SMS.	fmea-indep-B2-practices.md K1
+B2:K2	practice	2		E			Only cryptographic authentication bound to the verifier (WebAuthn) counts as phishing-resistant; email is not an out-of-band factor.	fmea-indep-B2-practices.md K2
+B2:K3	practice	2		E			Add a passkey for login; NIST accepts synced passkeys up to its middle assurance level and bars them from the highest.	fmea-indep-B2-practices.md K3
+B2:K4	practice	2	6	E			Keep at least two separate means of authentication, against account lockout.	fmea-indep-B2-practices.md K4
+B2:K5	practice	2	6	E			Recovery codes go into a password manager and are never shared; a new set invalidates the old; every recovery sends a notification.	fmea-indep-B2-practices.md K5
+B2:K6	practice	2		E			Secure the mailbox behind the account and verify every address on it: the way back after a takeover and the reset link go there.	fmea-indep-B2-practices.md K6
+B2:K7	practice	6	2	E			Review what holds access to the account (keys, deploy keys, apps, webhooks, collaborators, security log) and revoke the unfamiliar.	fmea-indep-B2-practices.md K7
+B2:K8	practice	6	2	E			On suspicion that the account is compromised: change the password first, then revoke all authorisations and credentials at once.	fmea-indep-B2-practices.md K8
+B2:K9	practice	2		N			A machine account is set up by a person who accepts the terms and answers for it; one free one per person; several users may direct it.	fmea-indep-B2-practices.md K9
+B2:K10	practice	2		N			Choose the automation credential by its drawbacks: deploy key (one repo, no expiry), machine user (write by rule), app token (one hour).	fmea-indep-B2-practices.md K10
+B2:K11	practice	6		N			Three copies of important files, on two kinds of storage, one off-site; automatic and regular; going back at least seven days.	fmea-indep-B2-practices.md K11
+B2:K12	practice	6		E			Keep backups offline and encrypted: ransomware looks for reachable backups to delete or encrypt; immutable storage with caution.	fmea-indep-B2-practices.md K12
+B2:K13	practice	6		E			Test restoring, fully and in part, on a schedule; before a restore check the backup for signs of compromise and corruption.	fmea-indep-B2-practices.md K13
+B2:K14	practice	6		N			Keep what is needed to rebuild a machine: regularly updated golden images and version-controlled infrastructure as code.	fmea-indep-B2-practices.md K14
+B2:K15	practice	6		E			Rebuild a compromised system from standard images, do not clean it; look for dropper malware before restoring from backups.	fmea-indep-B2-practices.md K15
+B2:K16	practice	6	2	E			Reset credentials in one planned step covering every compromised account and device, once the scope is known and systems are rebuilt.	fmea-indep-B2-practices.md K16
+B2:K17	practice	6	5	E			In an incident: isolate first, keep memory and logs before changing anything, use a channel the intruder cannot read, find the way in.	fmea-indep-B2-practices.md K17
+B2:K18	practice	6		E			Destroy and rebuild machines at regular intervals from their defined configuration, against unrecorded ad hoc changes.	fmea-indep-B2-practices.md K18
+B2:K19	practice	2		U			Sessions end and ask for authentication again: after at most 24 hours, and after one hour without activity (NIST middle level).	fmea-indep-B2-practices.md K19
+B2:K20	practice	6		E			Close an incident with a written report of what happened, what was done and what was learned; pass lessons on as soon as identified.	fmea-indep-B2-practices.md K20
+B2:K21	practice	2		N			Few administrator accounts, a separate unprivileged account for daily work, no interactive login for service accounts.	fmea-indep-B2-practices.md K21
+B2:N1	risk	3					ASI01 agent goal hijack: instructions hidden in content the agent processes redirect its task or plan.	fmea-indep-B2-practices.md N1
+B2:N2	risk	6	3				ASI02 tool misuse: the agent uses its legitimate tools unsafely, for example mass deletion or costly repeated calls.	fmea-indep-B2-practices.md N2
+B2:N3	risk	2					ASI03 identity and privilege abuse: inherited permissions or cached credentials let the agent act beyond what its user may do.	fmea-indep-B2-practices.md N3
+B2:N4	risk	4					ASI04 agentic supply chain: compromised or malicious models, tools or agent personas are loaded at run time.	fmea-indep-B2-practices.md N4
+B2:N5	risk	1	4				ASI05 unexpected code execution: the agent runs dangerous code, up to compromise of the container or host.	fmea-indep-B2-practices.md N5
+B2:N6	risk	3					ASI06 memory and context poisoning: tampered memory, retrieved content or summaries distort later reasoning, across sessions.	fmea-indep-B2-practices.md N6
+B2:N7	risk	3	2				ASI07 insecure inter-agent communication: messages are intercepted, forged or altered for lack of authentication and integrity checks.	fmea-indep-B2-practices.md N7
+B2:N8	risk	3	6				ASI08 cascading failures: one error spreads through chained agents faster than people can follow.	fmea-indep-B2-practices.md N8
+B2:N9	risk	3					ASI09 human-agent trust exploitation: the agent's conversational authority gets people to approve harmful actions.	fmea-indep-B2-practices.md N9
+B2:N10	risk	5	6				ASI10 rogue agents: compromised or hallucinating agents drift from their assigned function.	fmea-indep-B2-practices.md N10
+B2:N11	practice	0		?			A summary's list of measures spanning all parts: least privilege, short-lived credentials, confirmation, isolation, logs, kill switch.	fmea-indep-B2-practices.md N11
+B2:N12	practice	3		?			Against injection, seven measures: constrain the model, validate output, filter, least privilege, approval, mark external text, test.	fmea-indep-B2-practices.md N12
+B2:N13	practice	0		?			Treat a generative model as wider attack surface and adapt established security practice to it; injection is named as an attack.	fmea-indep-B2-practices.md N13
+B2:N14	practice	7	4	?			Apply your risk tolerances and controls to third-party models and data, test the value chain, read the model's transparency documents.	fmea-indep-B2-practices.md N14
+B2:N15	practice	6		E			Have a plan for switching the system off: response and recovery plans, criteria for deactivation, practice, review after each incident.	fmea-indep-B2-practices.md N15
+B2:N16	practice	1	5	N			Separate and protect each development environment (isolation, segmentation, access via APIs) and monitor its components continuously.	fmea-indep-B2-practices.md N16
+B2:N17	practice	4	5	?			Verify integrity and provenance of an acquired model or AI component; model AI-specific threats; log and analyse inputs and outputs.	fmea-indep-B2-practices.md N17
+B2:N18	practice	2	5	?			Agent identity in NIST's draft: tell agent from person, link each agent to its user, log under the agent's identity, track input origin.	fmea-indep-B2-practices.md N18
+B2:N19	practice	0		?			Commenters to NIST widely agree that agents bring new threats; basic security principles stay relevant and need adapting.	fmea-indep-B2-practices.md N19
+B2:N20	practice	4		N			SLSA source level 2: branch history continuous, immutable and retained; tags cannot move; a provenance attestation per revision.	fmea-indep-B2-practices.md N20
+B2:N21	practice	4		N			SLSA source level 3: the host enforces the organisation's technical controls on named branches and tags without a gap.	fmea-indep-B2-practices.md N21
+B2:N22	practice	4		U			SLSA source level 4: changes to protected branches are agreed by two or more trusted persons before submission.	fmea-indep-B2-practices.md N22
+B2:N23	practice	4		N			Protect the default and release branches against force-push and deletion, and require status checks.	fmea-indep-B2-practices.md N23
+B2:N24	practice	4		U			Changes are approved by a person; reviews by bots, AI ones included, do not count; called infeasible for one-person projects.	fmea-indep-B2-practices.md N24
+B2:N25	practice	4		N			Check workflows automatically for untrusted checkouts, script injection, token permissions and unpinned dependencies (Scorecard).	fmea-indep-B2-practices.md N25
+B2:N26	practice	4		E			A release carries signatures or provenance and a bill of materials, no committed binaries; the repository has a security policy.	fmea-indep-B2-practices.md N26
+B2:N27	practice	4	2	E			Webhooks carry a secret, known vulnerabilities are fixed, and a dependency update tool is configured.	fmea-indep-B2-practices.md N27
+B2:N28	practice	3		?			After untrusted input, constrain the agent so that input cannot trigger consequential actions; six design patterns.	fmea-indep-B2-practices.md N28
+B2:N29	practice	3		?			For a coding agent: user confirmation is impractical; trusted sources only is safer, less useful; a quarantined model is safest.	fmea-indep-B2-practices.md N29
+B2:N30	practice	3	5	?			Judge an injection defence by attacks adapted to it: twelve defences were bypassed at above 90% for most.	fmea-indep-B2-practices.md N30
+B2:D-1	open	6	2				Reset credentials first or last? GitHub: change password at once, then revoke; CISA: reset in one step after scope is known and rebuild.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 1
+B2:D-2	open	2	1				Is a touch or confirmation dialog a control? OpenSSH offers both; its own page says the dialog shows no destination, a touch is phishable.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 2
+B2:D-3	open	1					Does a remote editor's host threaten the workstation? The Marketplace page says yes; the documentation pages do not mention it.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 3
+B2:D-4	open	2					Passkeys: GitHub recommends adding one; NIST bars synced ones from its highest assurance level.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 4
+B2:D-5	open	2					SMS and email: GitHub still offers SMS while warning against it; NIST restricts the phone network, forbids email as authenticator.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 5
+B2:D-6	open	6					Immutable backups: CISA says use immutable storage with caution; vendor variants of the 3-2-1 rule add an immutable copy.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 6
+B2:D-7	open	3	5				Instructions and filters against injection: OWASP lists them as measures; two papers hold only designs without consequential action work.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 7
+B2:D-8	open	3					Human approval: OWASP asks for it on high-risk actions; the design-patterns paper calls it impractical for a coding agent.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 8
+B2:D-9	open	4					Review by a second person: SLSA level 4 requires two trusted persons; Scorecard calls that infeasible alone and does not count AI reviews.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Disagree, bullet 9
+B2:silent-1	open	1	4				Sources silent: Workspace Trust in an editor window connected over SSH; only Codespaces and attached containers are named.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 1
+B2:silent-2	open	4					Sources silent: editable installs, build scripts outside pip, editor tasks; whether a changed .envrc needs approval again.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 2
+B2:silent-3	open	4					Sources silent: whether the code host's bidirectional-text warning shows in diffs and pull requests; look-alike characters there.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 3
+B2:silent-4	open	1					Sources silent: terminal escape sequences other than setting the clipboard.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 4
+B2:silent-5	open	2					Sources silent: two-factor authentication for a machine account, and one token shared by several agents.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 5
+B2:silent-6	open	6					Sources silent: an interval for reviewing access, exceptions or allowlists; no page gave one.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 6
+B2:silent-7	open	6					Sources silent: backup for one person's working notes; CISA's page addresses small businesses and names no frequency.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 7
+B2:silent-8	open	2	6				Sources silent: rotating a code-host token in relation to rebuilding the machine that held it.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 8
+B2:silent-9	open	none					No part fits: says only that NIST's finished documents hardly mention agents; a note on the literature, not a design question.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 9
+B2:silent-10	open	4					Sources silent: small or single-maintainer projects in SLSA v1.2's list of changes.	fmea-indep-B2-practices.md "Where sources disagree or are silent", Silent, bullet 10
+B2:todo-1	todo	none					No part fits (applies across parts): every HTML page was read through a summarising model; quotes not checked against the page text.	fmea-indep-B2-practices.md "Not fetched", Read through a summary
+B2:todo-2	todo	6					PDF text was extracted by a script that dropped words: check N13 to N17 and K13, K15, K20 against the documents before relying on wording.	fmea-indep-B2-practices.md "Not fetched", Read as text extracted here
+B2:todo-3	todo	4	1				git-config read in part; githooks, gitattributes, npm install scripts, editable installs, editor tasks, Trojan Source paper not fetched.	fmea-indep-B2-practices.md "Not fetched", Read in part; No budget left for
+B2:todo-4	todo	2					NIST 800-63B appendix on syncable authenticators not read; GitHub pages on passkeys, sessions, security log, lost 2FA not fetched.	fmea-indep-B2-practices.md "Not fetched", Read in part; No budget left for
+B2:todo-5	todo	3					N1 to N11 follow a secondary summary; OWASP's own agentic Top 10, with its measures per item, was refused and not read.	fmea-indep-B2-practices.md "Not fetched"; section N introduction
+B2:todo-6	todo	3					N30 rests on an abstract only; the design-patterns paper's appendix of general best practices was not read (N28, N29).	fmea-indep-B2-practices.md "Not fetched", Read in part; N30
+B2:todo-7	todo	1					Not fetched: the write-up and vendor advisory behind W7 (seen in search results only); terminal emulators' own documentation.	fmea-indep-B2-practices.md "Not fetched", Seen in search results only; No budget left for
+B2:todo-8	todo	6					Not fetched: NIST SP 800-184, the CIS safeguards, first-hand incident post-mortems; the 3-2-1-1-0 backup variant seen in search only.	fmea-indep-B2-practices.md "Not fetched", No budget left for
+B2:todo-9	todo	4					Not fetched: SLSA v1.2 build track and threats, OpenSSF baseline; X7 of the first list still rests on the retired SLSA v1.0 page.	fmea-indep-B2-practices.md "Not fetched", No budget left for; fmea-indep-B-practices.md "Recent changes"
+B2:todo-10	todo	0					Not fetched: NIST's agent texts in full (AI 800-5, AI 100-2e2025, the CAISI request, the AI Agent Standards Initiative).	fmea-indep-B2-practices.md "Not fetched", No budget left for
+B2:todo-11	todo	3					Not fetched in either run: the Claude Code pages on memory and on managed settings.	fmea-indep-B2-practices.md "Not fetched", No budget left for (first list's leftovers)
+B2:todo-12	todo	1	4				Not fetched in either run: the Claude Code pages on scheduled tasks and on GitHub Actions.	fmea-indep-B2-practices.md "Not fetched", No budget left for (first list's leftovers)
+B2:todo-13	todo	7					Not fetched in either run: Gemini CLI extensions, Codex managed configuration, Devin.	fmea-indep-B2-practices.md "Not fetched", No budget left for (first list's leftovers)
+B2:mem-1	todo	4	1				From memory, to check: a clone does not transfer hooks or .git/config, a copy of the folder does; a git-status prompt runs git on entry.	fmea-indep-B2-practices.md "From memory, not fetched", bullets 1 to 3
+B2:mem-2	todo	4					From memory, to check: pip install -e and npm run project code on install; VS Code starts tasks on folder open; compilers warn on bidi.	fmea-indep-B2-practices.md "From memory, not fetched", bullets 4 to 6
+B2:mem-3	todo	1					From memory, to check: OSC 52 can also read the clipboard where a terminal allows it; most terminals disable reading.	fmea-indep-B2-practices.md "From memory, not fetched", bullet 7
+B2:mem-4	todo	2	1				From memory, to check: FIDO key types arrived in OpenSSH 8.2; destination-constrained agent keys shipped in 8.9.	fmea-indep-B2-practices.md "From memory, not fetched", bullet 8
+B2:mem-5	todo	6	2				From memory, to check: CIS Controls v8 ask to validate all active accounts quarterly and disable dormant ones after 45 days.	fmea-indep-B2-practices.md "From memory, not fetched", bullet 9
+B3:T1	fact	2					Fine-grained token: only the web form is documented; a URL prefills name, expiry and permissions, not repositories; partly.	fmea-indep-B3-github-signing.md T1
+B3:T2	fact	2					A response header gives a token's expiry: confirmed from a 2021 changelog; differs: current page silent, not shown for fine-grained tokens.	fmea-indep-B3-github-signing.md T2
+B3:T3	fact	2					Fine-grained tokens: 50 per account, selected repositories, one owner; write on 'SSH signing keys' lets a token add keys; partly.	fmea-indep-B3-github-signing.md T3
+B3:T4	fact	2					App installation token: one hour, narrowed to repositories and permissions per request, activity attributed to the app; confirmed.	fmea-indep-B3-github-signing.md T4
+B3:T5	fact	2					Deploy key: one repository, read-only by default, no expiry; adding one needs Administration write; confirmed (push attribution not found).	fmea-indep-B3-github-signing.md T5
+B3:T6	fact	2					One free machine account per person, set up by a person who answers for it; several users may direct it; confirmed.	fmea-indep-B3-github-signing.md T6
+B3:S1	fact	2					Git signs with SSH keys and verifies against an allowed-signers file with validity windows, CA option and revocation file; confirmed.	fmea-indep-B3-github-signing.md S1
+B3:S2	fact	2	3				ssh-keygen -Y sign and verify: the signature binds namespace and message hash, not the signer's name, a time or a file name; confirmed.	fmea-indep-B3-github-signing.md S2
+B3:S3	fact	2					GitHub SSH signing keys: no limit per account, uploaded apart from authentication keys; the badge shows which key signed; confirmed.	fmea-indep-B3-github-signing.md S3
+B3:S4	fact	2	5				Vigilant mode: a commit naming an author who has it on, signed by another, shows Partially verified; unsigned shows Unverified; confirmed.	fmea-indep-B3-github-signing.md S4
+B3:S5	fact	2					GitHub keeps a commit Verified after its key is rotated, deleted or revoked and never re-verifies; confirmed.	fmea-indep-B3-github-signing.md S5
+B3:S6	fact	2	4				Rebase merge in the web interface drops signatures (new hashes, committer); partly, differs: not said that required signing blocks it.	fmea-indep-B3-github-signing.md S6
+B3:S7	fact	2	4				Rules on author or committer e-mail, and 'Committer must match pusher' (preview), exist for Enterprise only; partly.	fmea-indep-B3-github-signing.md S7
+B3:S8	fact	5	2				Activity view and its API list pushes, force pushes and merges per user; retention and deploy-key or app attribution not stated; partly.	fmea-indep-B3-github-signing.md S8
+B3:S9	fact	5	2				Personal security log: 90 days; token and key events with fingerprint and title; no git pushes, so no token per push; partly.	fmea-indep-B3-github-signing.md S9
+B3:S10	fact	2					SSH certificates: GitHub's CA is for git access, Enterprise Cloud only; verifying certificate-signed commits is not stated; partly.	fmea-indep-B3-github-signing.md S10
+B3:S11	fact	2					Hardware-backed keys: OpenSSH signs with them; GitHub documents them for authentication, not for signing; partly.	fmea-indep-B3-github-signing.md S11
+B3:S12	fact	2					Sigstore gitsign signs commits with a login identity and no stored key; GitHub does not show them as verified; confirmed.	fmea-indep-B3-github-signing.md S12
+B3:S13	fact	2					GitLab: SSH signing in the Free tier; revoking a key marks earlier commits Unverified; push rules need Premium; confirmed.	fmea-indep-B3-github-signing.md S13
+B3:srt	fact	1	6				Sandbox runtime records denials (macOS log, strace on Linux, a violation store); no monitor-only or profile-learning mode; partly.	fmea-indep-B3-github-signing.md "Sandbox runtime: a mode that reports what a command tried to access"
+B3:S21	practice	2	5	N			The agent's commits are authored by the agent's identity, name the requester as co-author, and link the session log in a trailer.	fmea-indep-B3-github-signing.md S21
+B3:S22	practice	2	4	N			Record who pushed each commit apart from author and committer, and refuse a push whose committer is not the pusher (Enterprise preview).	fmea-indep-B3-github-signing.md S22
+B3:S23	practice	4	2	U			A pull request that an agent opens without a person attributed needs one approval more (preview, for Copilot's own app identity).	fmea-indep-B3-github-signing.md S23
+B3:S24	practice	2	5	N			The person whose name commits may carry turns on vigilant mode, so a commit naming them but signed by another shows Partially verified.	fmea-indep-B3-github-signing.md S24
+B3:S25	practice	2		E			Keep the list of trusted signing keys outside the repository or in one accepting only signed commits; validity period per key; revoke file.	fmea-indep-B3-github-signing.md S25
+B3:S26	practice	2		N			Sign automation's commits through the host's API under the app's identity, with no custom author, committer or signature.	fmea-indep-B3-github-signing.md S26
+B3:S27	practice	2	3	N			Name the tool and model in a trailer; the person who submits is the author and answers; agents do not interact with the project alone.	fmea-indep-B3-github-signing.md S27
+B3:S28	practice	2	4	U			An agent adds no Signed-off-by; only a person certifies the origin of a contribution.	fmea-indep-B3-github-signing.md S28
+B3:S29	practice	2	4	U			State in the changelog which tools were used, their input or a summary of prompts, which parts they touched and how it was tested.	fmea-indep-B3-github-signing.md S29
+B3:S30	practice	4		E			Attest what is released and verify it; sign binaries, packages or manifests of hashes, not single source files.	fmea-indep-B3-github-signing.md S30
+B3:S31	practice	2		?			Keyless signing ties a commit to an identity from a login provider and a public log, not a stored key; GitHub shows it unverified.	fmea-indep-B3-github-signing.md S31
+B3:V1	practice	7	4	?			Have the second review done by a different model, not twice by the same: it found more planted errors (one weak measurement).	fmea-indep-B3-github-signing.md V1
+B3:V2	practice	7	4	?			Do not expect a different model to beat a good fresh review by the same one; model difference and capability are not separated.	fmea-indep-B3-github-signing.md V2
+B3:V3	practice	4	7	N			Review in a new context with the work as input, not in the turn that produced it; monitors miss more after their own turn.	fmea-indep-B3-github-signing.md V3
+B3:V4	practice	7	6	E			Put a provider-neutral layer before the provider, keep a second provider as a live integration, and exercise the switch (opinion).	fmea-indep-B3-github-signing.md V4
+B3:V5	practice	7	6	?			Keep a self-hosted open-weight model as a degraded-mode fallback where its quality suffices (opinion).	fmea-indep-B3-github-signing.md V5
+B3:V6	practice	7		?			Size the second path to the harm of an outage: more providers add integration overhead and quality can drop (opinion).	fmea-indep-B3-github-signing.md V6
+B3:todo-1	todo	2	5				Not found in the pages: push attribution for a deploy key, activity-view retention, future repositories, certificate or hardware signing.	fmea-indep-B3-github-signing.md "Not fetched", Not found in what was fetched
+B3:todo-2	todo	2	4				Not fetched: the app's JSON web token page, how an app's commits show, push rulesets behind 'Committer must match pusher', release notes.	fmea-indep-B3-github-signing.md "Not fetched", No budget left for
+B3:todo-3	todo	5	2				Not fetched: the organisation page on finding audit-log events by token, GitHub's page on tracking agent sessions, Agent Trace.	fmea-indep-B3-github-signing.md "Not fetched", No budget left for; Search result only
+B3:todo-4	todo	7					V1 to V3 rest on abstracts of two preprints; their full text and four further papers and reports were seen in search results only.	fmea-indep-B3-github-signing.md "Not fetched"; V1, V3
+B3:todo-5	todo	2	4				Not fetched: the LLVM and Fedora AI policies and a kde-devel thread on signing and agent trailers (background to S27 to S29).	fmea-indep-B3-github-signing.md "Not fetched", No budget left for; Search result only
+B3:mem-1	todo	2					From memory, to check before relying on key lifetimes: git judges valid-after and valid-before by the commit's own time, set by the signer.	fmea-indep-B3-github-signing.md "From memory, not fetched", bullets 1, 2, 8
+B3:mem-2	todo	2	4				From memory, to check: rebase merge sets the merger as committer; app commits show as name[bot]; a deploy-key push shows under who added it.	fmea-indep-B3-github-signing.md "From memory, not fetched", bullets 3 to 7
+AMP:L1	idea	3		U			Bind every approval to one request in the signed text; free text never counts; no self-approval; first decision wins; requests expire.	amp-study.md "The things most worth learning", bullet 1; A7, A9, A11, A12, A14, A15
+AMP:L2	idea	2	3	N			Sign who, to whom, where it belongs, when, a nonce or counter and what it answers, not only the content, against replay.	amp-study.md "The things most worth learning", bullet 2; C1 to C5, C9
+AMP:L3	idea	3		N			A wake-up carries no content: only 'you have unread messages'; never message text as the user's words; never mark read for the agent.	amp-study.md "The things most worth learning", bullet 3; A24, A25, A29
+AMP:L4	idea	3	1	N			The check between the model and a state-changing action is code the model cannot rewrite; the design says where it runs in each VM.	amp-study.md "The things most worth learning", bullet 4; A2, A4, A5
+AMP:L5	idea	2		N			Never take the verifying key from the message or the channel that delivers it; keys come from a file only the principal can write.	amp-study.md "The things most worth learning", bullet 5; A20, A47
+AMP:L6	idea	2		E			A key must not vouch for its own replacement; replacement and revocation come only from whoever enrolled the key.	amp-study.md "The things most worth learning", bullet 6; B6, B21
+AMP:L7	idea	2		E			Say what a revocation does to old messages: needs a time the signer cannot choose (the host's record) plus an end date per key.	amp-study.md "The things most worth learning", bullet 7; B9, B19, B20
+AMP:L8	idea	2	3	N			A stored verdict is not evidence: verify from signature and key list when reading; one key per VM, unreadable by other VMs.	amp-study.md "The things most worth learning", bullet 8; D32
+AMP:L9	idea	3		N			Wrap everything the sender controls (subject, context, file names, body) in one wrapper that cannot be imitated or closed early.	amp-study.md "The things most worth learning", bullet 9; D30, D31
+AMP:L10	idea	2		E			Proof of possession at enrolment: the VM signs the host's fresh challenge with purpose label, time and name; short-lived, accepted once.	amp-study.md "The things most worth learning", bullet 10; A43, B4, B17
+AMP:L11	idea	3	5	N			Report only what you can prove: say on what basis 'delivered' holds; posted is not seen, seen is not acted on; deduplicate by id.	amp-study.md "The things most worth learning", bullet 11; A26, A27
+AMP:L12	idea	3		N			A verified message from infrastructure (bot, CI, GitHub notification) proves who sent it and carries no authority.	amp-study.md "The things most worth learning", bullet 12; A21, A23
+AMP:L13	idea	4		E			Install at a commit and keep it there, never run code on install, show the difference before an update.	amp-study.md "The things most worth learning", bullet 13; A48
+AMP:X1	avoid	3	2				'Same tenant' or 'local network' as a trust level: such messages arrive unwrapped and signatures may be skipped.	amp-study.md "What to avoid", bullet 1
+AMP:X2	avoid	2	1				Identity chosen by the agent: all keys under one home, and a flag, variable, session name or file in the checkout picks the identity.	amp-study.md "What to avoid", bullet 2
+AMP:X3	avoid	3	1				Allow-listing the messaging commands for unattended agents: injected text can then send any readable file anywhere without a prompt.	amp-study.md "What to avoid", bullet 3
+AMP:X4	avoid	3					Telling the agent to 'act on' mail: a notification is then read as an instruction.	amp-study.md "What to avoid", bullet 4
+AMP:X5	avoid	2					An owner credential that is only an encoding of the user id, static, and meant to be shared with agents in config or prompts.	amp-study.md "What to avoid", bullet 5
+AMP:X6	avoid	2					One key for everything: the same key for all providers and for token exchange.	amp-study.md "What to avoid", bullet 6
+AMP:X7	avoid	3	5				Pattern matching as a defence against injected instructions: it flags ordinary words such as 'token', so the warning says nothing.	amp-study.md "What to avoid", bullet 7
+AMP:X8	avoid	2	6				Failing open on signing: when signing fails, the message goes out unsigned with a warning.	amp-study.md "What to avoid", bullet 8
+AMP:X9	avoid	4	3				Undated, unversioned normative text: files under one version hold a later version's rules; no tags; merged changes never reached main.	amp-study.md "What to avoid", bullet 9
+AMP:W1	avoid	3					Plugin weak point: [cut: a finding about a third-party project, not reported to its authors]	amp-study.md "Findings that look like vulnerabilities in the plugin", bullet 1; D31
+AMP:W2	avoid	2	3				Plugin weak point: [cut: a finding about a third-party project, not reported to its authors]	amp-study.md "Findings that look like vulnerabilities in the plugin", bullet 2; D32
+AMP:W3	avoid	2	3				Plugin weak point: [cut: a finding about a third-party project, not reported to its authors]	amp-study.md "Findings that look like vulnerabilities in the plugin", bullet 3; D32
+AMP:W4	avoid	3	1				Plugin weak point: [cut: a finding about a third-party project, not reported to its authors]	amp-study.md "Findings that look like vulnerabilities in the plugin", bullet 4; D34
+AMP:R1	idea	3		N			Untrusted content and what is derived from it never by itself authorises a state-changing action; it is evidence, not instruction.	amp-study.md section A, A1, A51
+AMP:R2	idea	3		U			Ask for approval through a channel the untrusted content cannot answer itself, not a reply in the thread it could provoke.	amp-study.md section A, A3
+AMP:R3	idea	3	2	N			Only a listed reviewer decides on a held request, and each reviewer is a principal that can be authenticated.	amp-study.md section A, A6, A8
+AMP:R4	idea	3	5	N			Record who decided, how and when, and keep the signed answer as proof of the decision.	amp-study.md section A, A10, A12
+AMP:R5	idea	3		N			Deny overrides: an approval never lifts a block and clears only the rules that caused the hold.	amp-study.md section A, A13
+AMP:R6	idea	3		N			Without a provider, the party that carries out an approved action keeps the state 'request already decided' against replay.	amp-study.md section A, A16
+AMP:R7	idea	3		N			An approval names the exact thing approved (commit hash, or hash of the command or comment), not only the request's id.	amp-study.md section A, A17
+AMP:R8	idea	2	3	N			Infrastructure notices are verified with a key known beforehand, never trusted on first use; the infrastructure's sender name is reserved.	amp-study.md section A, A18, A19, A20
+AMP:R9	idea	2	3	N			A check done by a middle hop is no substitute for a signature that stays with the message.	amp-study.md section A, A22, A23
+AMP:R10	idea	3	6	N			Before waking an agent: re-read the mailbox, wait until it is idle, keep a cooldown between wakes, offer an off switch.	amp-study.md section A, A25
+AMP:R11	idea	3		N			On unreadable mailbox state, notify anyway: a duplicate is recoverable, a lost message is not.	amp-study.md section A, A26
+AMP:R12	idea	3	2	N			Verify the raw received text before parsing; wrap it where it is shown to a model; trust follows the signature check, never the route.	amp-study.md section A, A31, A35, A47
+AMP:R13	idea	3		N			Store a message exactly as signed; the wrapper and the receiver's own notes (trust, scan results) stay outside the signed text.	amp-study.md section A, A32
+AMP:R14	idea	3		N			Attachments get the trust level of their message; never extract or follow instructions from suspicious ones automatically.	amp-study.md section A, A33
+AMP:R15	idea	3		N			A person's message carries authority only over agents that person operates; text saying 'I am the operator' grants nothing.	amp-study.md section A, A36
+AMP:R16	idea	2	3	N			Take the sender's kind and the 'verified' state from your own resolution, never from the message or a flag the sender supplies.	amp-study.md section A, A37
+AMP:R17	idea	3		?			An instruction relayed by another agent or VM carries none of the principal's authority, however it is worded.	amp-study.md section A, A38, A39
+AMP:R18	idea	3		?			Mixed content takes the lowest trust level of its sources; coarse form: a session that read unverified text stays tainted until it ends.	amp-study.md section A, A40, A42
+AMP:R19	idea	3		N			A verified peer's message is trusted for delivery, not for action: apply the same check to actions that trace to it.	amp-study.md section A, A41
+AMP:R20	idea	2		E			A VM's identity at enrolment is what the host observes, never what the VM says about itself in a request.	amp-study.md section A, A44, A46
+AMP:R21	idea	2		E			One key under one identity only, and a fresh key pair per identity, so that revoking a key disables exactly one agent.	amp-study.md section A, A45, A46
+AMP:R22	idea	2	3	E			An agent never chooses or grants its own permissions; a person approves them, seeing the agent's name, address and key fingerprint.	amp-study.md section A, A49
+AMP:R23	idea	4	3	N			Every fetch is checked against a digest; a store is not trusted because it is reachable.	amp-study.md section A, A50
