@@ -24,6 +24,10 @@ Before the revert, `devvm reset` SHALL look into the running VM over SSH at ever
 - **WHEN** devvm runs outside a host repository
 - **THEN** `reset` prints every branch of that repository as "cannot be compared"
 
+#### Scenario: A branch head that is no commit id (assumed; review of 2026-12-02, finding V15)
+- **WHEN** the VM reports as a branch head a string that is not 40 hexadecimal digits, such as one that begins with `-`
+- **THEN** the string is given to no git command on the workstation, the branch is listed as "could not be read", and `reset` asks
+
 ### Requirement: reset asks before it deletes work
 If the look finds anything, `devvm reset` SHALL print the list, one line that everything else changed in the VM since the snapshot is lost as well, and ask for confirmation. Without the answer `y` it SHALL revert nothing and exit with a status other than 0. With `-y` it SHALL print the list and revert without asking.
 

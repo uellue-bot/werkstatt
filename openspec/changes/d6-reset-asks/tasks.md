@@ -4,7 +4,7 @@ Work in a worktree of `~/devvm`, on a `*-draft` branch. Read `~/devvm/CLAUDE.md`
 
 ## 1. Tests, written to fail first
 
-- [ ] 1.1 A new file `tests/unit/unpushed.sh` (ending with `run_tests`), with `virsh` and `ssh` stubbed as in `tests/unit/save.sh`: one test per scenario of `specs/devvm-reset/spec.md`. Verified by: `tests/run.sh tests/unit/unpushed.sh` fails on every test before the code changes.
+- [ ] 1.1 A new file `tests/unit/unpushed.sh` (ending with `run_tests`), with `virsh` and `ssh` stubbed as in `tests/unit/save.sh`: one test per scenario of `specs/devvm-reset/spec.md`; for "A branch head that is no commit id", `git` on the test's `PATH` is a wrapper that logs its arguments, and the log does not hold the string. Verified by: `tests/run.sh tests/unit/unpushed.sh` fails on every test before the code changes.
 - [ ] 1.2 In `tests/unit/test_command.sh`: `test` asks before its reset; `test --no-reset` does not; `test -y` reverts. Verified by: the three tests fail first.
 - [ ] 1.3 In `tests/e2e/lifecycle.sh` (its one VM shares the checkout, so the input is a repository of its own): `git init ~/scratch` in the VM with one empty commit, `devvm reset </dev/null` exits with a status other than 0 and the commit is still there; then `devvm reset -y` removes it. This is the harmless input of the proposal. Verified by: `DEVVM_E2E_REQUIRED=1 tests/run.sh e2e` fails at this step before the code changes.
 
