@@ -11,44 +11,46 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 
 ## Goals / Non-Goals
 
-**Goals:** the behaviour of `specs/workstation-update/spec.md`, with the two ways (a merged commit; a candidate); the first install written down in both forms.
+**Goals:** the behaviour of `specs/workstation-update/spec.md`, with the two ways (a release; a candidate); the first install written down in both forms.
 
-**Non-Goals:** an installer for Werkstatt; a signed tag and its verification ([S]: "once they settle"); a check that the named commit is the one that was read (answer 20, E: the merge command's); the commit a VM's definition is read at (`security-pass/items-B.md`, M6-c: devvm's piece d3); any change to devvm; a call of the list of files that run code ("in these repositories nearly every file runs code" [S]).
+**Non-Goals:** an installer for Werkstatt; a signed tag and its verification ([S]: "once they settle"); how a release is made and what is checked before `stable` moves (the principal's act; the kaizen plugin's release procedure is the model the answer names); a check that a commit is the one that was read (answer 20, E: the merge command's); the commit a VM's definition is read at (`security-pass/items-B.md`, M6-c: devvm's piece d3); any change to devvm; a call of the list of files that run code ("in these repositories nearly every file runs code" [S]).
 
 ## Decisions
 
 | No. | Decision | Who decided | Reversible |
 |---|---|---|---|
 | 1 | The clones lie at `${XDG_DATA_HOME:-~/.local/share}/werkstatt` and `…/devvm`; never `~/werkstatt/` | E (answer 21); the variable as devvm's `install.sh` reads it | yes |
-| 2 | One call moves one clone to one commit; the two repositories have different commits | agent's proposal, from `part-4.md`, section 11 ("Update Werkstatt or devvm on L0 … one update command with a named commit") | yes |
-| 3 | The command fetches the branch `main` of the remote `origin` and never fetches a commit by its id. Why: by memory, GitHub answers a fetch by id on a repository with commits that exist only in its forks; not verified (task 1.6 tries it in the sandbox) | agent's proposal (security) | no reason to reverse |
-| 4 | "Merged by the principal" is tested as: the commit is `origin/main` or its ancestor after the fetch. The remote's address is the one the first install set; the command prints it and does not compare it with a list | agent's proposal | yes |
+| 2 | A plain `werkstatt-update` without an argument moves both clones, each to the tip of `stable` of its remote `origin`, and asks nothing. This replaces the sheet's "named commit" as the ordinary target | the principal: "a plain `update` without ceremony, like `apt upgrade`" (answer 67, P); "yes let's do that!" (answer 77, P) | theirs |
+| 3 | The plain way fetches the branch `stable` of the remote `origin`; the candidate way fetches the branches of `origin` and `candidate`. No way fetches a commit by its id. Why: by memory, GitHub answers a fetch by id on a repository with commits that exist only in its forks; not verified (task 1.6 tries it in the sandbox) | agent's proposal (security) | no reason to reverse |
+| 4 | A release is tested as: the commit is `origin/stable` or its ancestor after the fetch. That only the principal moves `stable` is GitHub's to hold, not the command's to see. The remote's address is the one the first install set; the command prints it and does not compare it with a list | answer 77 (P) for what a release is; the test is the agent's | yes |
+| 4a | The plain way stops for a clone, with the reason, when tracked files are changed, the remote has no `stable`, the fetch fails, or the clone is at a release that the new tip of `stable` does not contain. Each clone is handled by itself; one stop makes the status other than 0. `devvm` is moved before `werkstatt`, so that the command changes its own files last | agent's proposal (security; decision 6) | yes |
 | 5 | The checkout is detached, with no hooks path in effect (`-c core.hooksPath=/dev/null`); whether a hooks path is set on the principal's machines is open (`part-4.md`, section 6) | agent's proposal (security) | no reason to reverse |
 | 6 | The command reads its own code completely before it changes any file of its clone | agent's proposal, for `wt-09`, step 11 | yes |
 | 7 | Only changes to tracked files stop a move; untracked files are left and not named | agent's proposal | yes |
 | 8 | The name `werkstatt-update`, in `bin/` of Werkstatt's repository, linked into `~/.local/bin` by hand at the first install. The name is free to change with the names of piece 3 (answer 25 is open) | agent's proposal | yes |
 | 9 | Python with the standard library, and git; no other package | [S] (`part-4.md`, section 7), an agent's proposal | yes |
-| 10 | devvm's `update` and `install.sh` are left as they are | agent's proposal; question 2-b | yes |
-| 11 | A candidate from the bot's fork may be tried on the workstation before the merge upstream, after the planned checks have run on it. The ordinary rule (decision 4) stays the rule of the ordinary command | the principal, in the chat on 2026-12-02, with [D 79: 189; D 94: 235]; not yet recorded as a round | theirs |
-| 12 | The candidate way is the option `--candidate` of the same command. It needs the full 40-character id, fetches the branches of a remote named `candidate` (the bot's fork, added by hand at the first install) and takes only a commit that lies on one of them | agent's proposal | yes |
-| 13 | Which way a clone is in is worked out from git at each run (is the clone's commit `origin/main` or an ancestor, after a fetch of `main`); no marker file is kept. Why: a marker can go stale after a merge or a checkout by hand, and the test also covers a first install by hand | agent's proposal | yes |
-| 14 | The command sees nothing of the planned checks. It prints them, says so, and asks for a typed "yes" at a terminal; without a terminal it refuses. Why: every record of a check is written in a VM, and CI on the fork runs the commit's own workflow, so reading one would dress a VM's word as the command's finding | agent's proposal; question 2-a | yes |
-| 15 | The way back is the ordinary command with a commit on `main`; each candidate run prints it with the commit the clone was at | agent's proposal | yes |
+| 10 | devvm's `update` and `install.sh` are left as they are | the agent, listed and not asked (answer 69) | yes |
+| 11 | A candidate may be tried on the workstation before the merge upstream, after the planned checks have run on it; `--candidate` stays beside the plain update | the principal, in the chat on 2026-12-02, with [D 79: 189; D 94: 235], and answer 77 (P); not yet recorded as rounds | theirs |
+| 12 | The candidate way is `werkstatt-update --candidate NAME COMMIT`. It needs the full 40-character id and takes only a commit that lies on a branch of `origin` (merged and not released) or of a remote named `candidate` (the bot's fork, added by hand) | agent's proposal | yes |
+| 13 | Whether a clone is at a release or at a candidate is worked out from git at each run (is the clone's commit `origin/stable` or an ancestor, after a fetch of `stable`); no marker file is kept. Why: a marker can go stale after a release or a checkout by hand, and the test also covers a first install by hand. `--status` prints it without moving anything | agent's proposal | yes |
+| 14 | The command sees nothing of the planned checks, and does not show the fork's CI result. It prints the checks, says so, and asks for a typed "yes" at a terminal; without a terminal it refuses. Why: every record of a check is written in a VM, and CI on the fork runs the commit's own workflow, so reading one would dress a VM's word as the command's finding | the agent, listed and not asked (answer 69) | yes |
+| 15 | A plain update takes a clone from a candidate back to the release without asking, and names the candidate's full id in its line. Why: the release is what the principal moved `stable` to, and a candidate should not stay beside the keys by oversight. Against it: a try-out of one clone ends when the principal updates for the other; the id in the line is the way to it again | the agent, listed and not asked (answer 69) | yes |
+| 16 | The piece is built as a guard | the principal: "Ok!" (answer 68, P) | theirs |
 
 ## Questions that block, and assumptions to start on
 
-Nothing blocks the build. It may start on: the checks are told to the command and not read by it (2-a); devvm's `update` is left alone (2-b); the command says when the `devvm` on the path is another copy (2-c). The "try this" page no longer waits for an answer: it gives the first install in its candidate form. On the build machine the tests use scratch repositories and the sandbox pair.
+Nothing blocks the build and no question is open. "Answer N, P" in this file is the principal's word as `openspec/stage-3-answers.md` gives it; none is recorded as a round yet. One act of the principal's comes before the first plain update on the workstation: a branch `stable` in `uellue/werkstatt` and `modama-rdm/devvm`; neither has one (seen 2026-12-02). Until then the "try this" page gives the first install in its candidate form. On the build machine the tests use scratch repositories and the sandbox pair.
 
 ## Who builds and who reviews
 
-The piece is not on the list of guards in `design/plan.md`, section 5. It refuses, and it runs beside the principal's keys, so by the agent's reading it is built as a guard: code on Opus 5.5, review on Fable 5.2 by an agent that did not write it, hallway test on Sonnet 5.5.
+The piece is not on the list of guards in `design/plan.md`, section 5. It refuses, and it runs beside the principal's keys, so it is built as a guard (decision 16): code on Opus 5.5, review on Fable 5.2 by an agent that did not write it, hallway test on Sonnet 5.5.
 
 ## Risks / Trade-offs
 
-- **The command arrives through the path it guards** [S]: its first version is installed by hand, and a harmful version, once merged and named, updates itself. What holds is the principal's read of the pull request that changes it; the script is short on purpose.
-- **A commit on `main` is not a commit the principal read under that id** after a merge by the button's rebase (`wt-09`, W09-7). Left to the merge command (answer 20).
-- **For devvm, `main` also takes colleagues' merges** [P 76: 171]; the named commit is what limits it.
-- **Two ways to update devvm exist side by side** until question 2-b is answered; the old one fails on a moved clone and still works on a clone on a branch.
+- **The command arrives through the path it guards** [S]: its first version is installed by hand, and a harmful version, once released, updates itself. What holds is the principal's read of the pull request that changes it and their move of `stable`; the script is short on purpose.
+- **Without ceremony means without a look at the moment of the update.** The look is at the release: the principal's move of `stable`. A plain update takes whatever that tip is; the command's own checks only catch a `stable` that went backwards and a changed clone.
+- **`stable` is a barrier only as far as GitHub holds it.** The rules on `main` and `stable` are the principal's act and are to be tried before they are relied on (`design/plan.md`, sections 7 and 9). In `modama-rdm/devvm` colleagues can write as well [P 76: 171].
+- **Two ways to update devvm exist side by side;** the old one fails on a moved clone and still works on a clone on a branch.
 - **A candidate is code from the bot's fork beside the principal's keys,** and no barrier stands before it: the checks are the principal's word, and they were run by agents. The preferred place for a try-out stays a VM [D 94: 235].
-- **A candidate of Werkstatt brings its own update command.** From then on the statement "merged state" or "candidate" is printed by candidate code. The test that does not depend on it is git's own, which the README gives: `git -C <clone> merge-base --is-ancestor HEAD origin/main` after `git -C <clone> fetch origin main`; and the way back by hand is `git -C <clone> checkout --detach <commit on main>`.
+- **A candidate of Werkstatt brings its own update command.** From then on the statement "release" or "candidate" is printed by candidate code. The test that does not depend on it is git's own, which the README gives: `git -C <clone> merge-base --is-ancestor HEAD origin/stable` after `git -C <clone> fetch origin stable`; and the way back by hand is `git -C <clone> checkout --detach origin/stable`.
 - **Not verified:** decision 3's claim about GitHub; where devvm lies on the principal's workstation; whether a hooks path is set there.
