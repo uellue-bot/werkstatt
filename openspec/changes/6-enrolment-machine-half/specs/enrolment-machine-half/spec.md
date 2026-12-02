@@ -41,8 +41,8 @@ The machine half SHALL set the git name and e-mail of the machine's user from `b
 
 #### Scenario: A site's values are set per user, not in Werkstatt (answer 26 E; the principal, 2026-12-02: "set per user, not global")
 
-- **WHEN** the tree of the enrolment is searched for the bot's name, address and login and for the principal's account id and login
-- **THEN** it holds placeholders such as `<principal-id>` and `<principal-login>` only; every such value a step uses comes from the parameter file of row I1, and a step that needs one that is missing stops and names it
+- **WHEN** the machine half runs with a parameter file that holds `bot_name=Egg Bot`, `bot_email=egg@example.org` and `bot_login=egg-bot`
+- **THEN** the git identity is `Egg Bot <egg@example.org>` and `origin` is a repository of `egg-bot`; in Werkstatt's templates and documents such values and the principal's account stand as placeholders (`<principal-id>`, `<principal-login>`)
 
 ### Requirement: The checkout's remotes are the runbook's
 
@@ -52,6 +52,16 @@ The machine half SHALL leave the checkout with the remote `upstream` at the upst
 
 - **WHEN** the machine was created from the principal's repository and the enrolment has run
 - **THEN** `git remote -v` in the checkout shows `origin` as the fork and `upstream` as the principal's repository
+
+#### Scenario: No checkout yet (assumed; review finding V12)
+
+- **WHEN** the path given with `--checkout` does not exist, as after `create` could not clone a private work repository without credentials
+- **THEN** the steps that need no checkout complete; each step that needs one is skipped and named; the machine half ends with a status that is not 0, and its last lines give the order: type the GitHub token, clone with the command it prints, run `devvm setup-dev` again
+
+#### Scenario: Upstream is the fork (pending the principal's answer to question d7-e of `d7-6-enrolment-interface`; review finding V4)
+
+- **WHEN** the URL given with `--upstream` is the address the machine half derives for the bot's fork
+- **THEN** pending: whether the machine half stops, warns or goes on is not decided. As specified today it checks nothing, `origin` and `upstream` are one repository, and the fork's default branch counts as upstream for the placed rules and for `werkstatt-incoming`
 
 ### Requirement: What a machine gets is Werkstatt's list, pinned
 
@@ -93,7 +103,7 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 #### Scenario: A foreign commit is reported (D 97: 250; the harmless input)
 
 - **WHEN** `REF` holds a commit signed with a key that is not the machine's, or unsigned, that upstream does not hold and no accepted tip reaches
-- **THEN** the command prints that commit as foreign, ends with status 1, and its last line is the one command that would accept `REF` at its present commit, for the session to put to the principal
+- **THEN** the command prints that commit as foreign, ends with status 1, and its last line is the one command that would accept `REF` at its present commit, with the full commit id, for the session to put to the principal
 
 #### Scenario: Upstream's and the machine's own commits pass (D 97: 250)
 
@@ -102,8 +112,13 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 
 #### Scenario: The principal accepts a branch tip once (D 97: 250, "or on my command e.g. via chat"; answer 57 P: "No unnecessary noise, please!")
 
-- **WHEN** the principal says in the chat "take `origin/build` up to commit abc123" and the session runs `werkstatt-incoming --accept abc123 --because TEXT` with the principal's sentence as the text
+- **WHEN** the check's last line named the tip of `origin/build` with its full id, the principal says in the chat "take `origin/build` up to commit abc123", and the session runs `werkstatt-incoming --accept FULL-ID --because TEXT` with the 40 digits from the check and the principal's sentence as the text
 - **THEN** the full commit id, the time and the text are appended to the list as one line, the command prints that line, and a later check counts everything reachable from that commit as accepted
+
+#### Scenario: An abbreviated id is refused (review finding V16)
+
+- **WHEN** `--accept` is given an id of fewer than 40 hexadecimal digits, unique in the repository or not
+- **THEN** the command writes nothing and says that the full id is needed and where the check printed it; another machine with the bot's token could push a commit whose id starts with the same digits
 
 #### Scenario: A commit that came after the accepted tip is listed again (answer 57 P)
 
@@ -120,10 +135,10 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 - **WHEN** a new machine is enrolled to continue the branch of an earlier machine
 - **THEN** the enrolment accepts nothing by itself; the predecessor's commits are foreign until the principal accepts the branch's tip, once
 
-#### Scenario: Only the principal's sentence accepts (assumed)
+#### Scenario: A bad accept writes nothing (assumed)
 
-- **WHEN** `--accept` is given an abbreviated id that is not unique, a commit the repository does not hold, or no text
-- **THEN** the command writes nothing and says why
+- **WHEN** `--accept` is given a commit the repository does not hold, or no text
+- **THEN** the command writes nothing and says why; that the text is the principal's sentence is the session's word, which the command cannot check
 
 #### Scenario: No upstream to compare with (assumed)
 
