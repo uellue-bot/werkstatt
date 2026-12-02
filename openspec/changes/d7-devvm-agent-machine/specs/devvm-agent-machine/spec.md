@@ -24,6 +24,25 @@
 - **WHEN** a VM has no mark in its metadata
 - **THEN** it is an ordinary VM
 
+### Requirement: devvm setup settles the default kind of VM with the user
+
+`devvm setup` SHALL ask, after the pool directory and the public key, whether VMs on this workstation are agent machines by default, with "no" as the default answer, and SHALL write `DEVVM_AGENT_DEFAULT` with a comment line to `site.env`. When `site.env` exists, `setup` SHALL offer its values as the defaults of its questions and SHALL keep every line it does not ask about.
+
+#### Scenario: A first run (the principal, in the chat on 2026-12-02: "`devvm setup` would be a good place to settle the defaults with the user, no?")
+
+- **WHEN** no `site.env` exists and the user answers the three questions, the third with "yes"
+- **THEN** `site.env` holds `DEVVM_AGENT_DEFAULT=1` under a comment line that says what it does and names `--no-agent`; with "no" or an empty answer it holds `DEVVM_AGENT_DEFAULT=0`
+
+#### Scenario: A second run keeps the lines it does not ask about (the directing session's proposal)
+
+- **WHEN** `site.env` holds `DEVVM_ENROL_REMOTE=https://example.org/site.git` and `DEVVM_AGENT_DEFAULT=0`, and the user runs `devvm setup`, accepts the offered pool directory and key, and answers the third question with "yes"
+- **THEN** the pool directory and the key were offered as they stood, `site.env` holds `DEVVM_AGENT_DEFAULT=1`, and the `DEVVM_ENROL_REMOTE` line and every other line are as before
+
+#### Scenario: Agent forwarding is not asked (the directing session's proposal)
+
+- **WHEN** `devvm setup` runs
+- **THEN** it asks nothing about `DEVVM_SSH_FORWARD_AGENT` and writes no such line; a line that is there is kept
+
 ### Requirement: An agent machine shares nothing with the workstation
 
 For an agent machine, `create` SHALL share no folder of the workstation, whatever `DEVVM_SHARE_WORKSPACE` says, and `devvm ssh` SHALL forward no SSH agent, whatever `DEVVM_SSH_FORWARD_AGENT` says. For an ordinary VM both stay as they are (answers 74 P and 76 P; E54; D 15, 26).
