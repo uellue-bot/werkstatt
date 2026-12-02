@@ -1,50 +1,56 @@
-# d2: a site can lock "no shared checkout", and mounts can be read-only unless stated
+# d2: `create` says what a VM shares; the lock is replaced by the agent switch
 
 ## For people
 
-A workstation's `site.env` can list settings that are the site's alone: a project's `config.env` and the environment no longer change them. With `DEVVM_SHARE_WORKSPACE=0` listed, no VM shares its checkout. A second setting makes host folders read-only unless the mount says `readwrite`. One way out per command: `devvm --unlock NAME create`.
+Little is left of this piece. You chose one switch: `devvm create --agent NAME` marks a VM as an agent machine, and the mark means nothing shared (specified in the change `d7-devvm-agent-machine`). So the site's list of locked settings, `--unlock`, and the read-only default for mounts are dropped. What remains: `create` prints, before it creates anything, each folder the VM will share and whether it is writable, or that it shares nothing.
 
-Decided (answer 50): the size limits stay as documented. Still open with the principal, and not revised here: what the lock is for an agent machine, and whether "no sharing" becomes devvm's default. Harmless input: a project that sets `DEVVM_SHARE_WORKSPACE=1` on a locked site; `create` must say so and share nothing.
+Nothing to decide, unless you want this one remaining line built as part of d7 instead of as a change of its own (lean: fold it into d7).
 
 ## For agents
 
-Not reviewed by a person. Serves piece d2 of `design/plan.md`, section 3. Refs uellue-bot/devvm#2. Piece d3 builds on it.
+Not reviewed by a person. Serves piece d2 of `design/plan.md`, section 3. Refs uellue-bot/devvm#2. The folder and the capability keep their first names (`d2-site-lock`, `devvm-site-lock`) so that references to them hold; no lock is specified here any more.
 
 ### Why
 
 "No shared repository, worktree or host folder between an agent's machine and the workstation, as a trial" (`design/design.md`, section 1; D 15, 26), and "the unsafe way needs a specific action" (D 8). At `2649ab5` the shared checkout is the default (`defaults.env`, line 44), a project's `config.env` overrides whatever the site sets (`README.md`, "Configuration"), and a mount is writable unless `readonly` is written. A `DEVVM_SHARE_WORKSPACE=0` in `site.env` "is not a lock" (open item V2-b).
 
+The principal answered this with one switch instead of a lock: `devvm create --agent NAME`, the mark stored with the VM for its life, `DEVVM_AGENT_DEFAULT=1` in `site.env` to make it the workstation's default, `--no-agent` for the other kind ("sounds good!", answers file, 76 P; "One switch sounds good", 55 P). devvm's default for sharing stays as it is for ordinary VMs; only the agent switch turns sharing off (74 P).
+
 ### What changes
 
-- `DEVVM_SITE_LOCKED` in `site.env`: names of settings whose value the site keeps, against the project and against the environment (issue 2, first proposal; answers file, 4 E).
-- The global option `--unlock NAME`: the one named way out, per command (answers file, 4 E; D 8).
-- `DEVVM_MOUNTS_READONLY` (default 0, today's behaviour) and the mount word `readwrite` (issue 2, second proposal; design sheet `part-1.md`, D5).
-- `create` prints each shared folder with "read-only" or "writable" before it creates anything (issue 2, third proposal). Today it prints them after the VM exists and marks only the read-only ones (lines 914 to 916).
+- `create` prints each shared folder with "read-only" or "writable" before it creates anything, or one line that nothing is shared (issue 2, third proposal). Today it prints them after the VM exists and marks only the read-only ones (lines 914 to 916).
+
+### What was dropped from the first version, and why
+
+| Part | Kept or dropped | Why |
+|---|---|---|
+| `DEVVM_SITE_LOCKED`, the site's list of settings a project and the environment cannot change | dropped | Its one requirement was "no shared checkout for an agent machine that a project cannot override" (issue 2, first proposal). That now follows from the VM's mark, which d7 specifies. Its other users are gone too: d3 has no list of trusted remotes any more (75 P), d4 reads its one line from `site.env` by itself, and the size limits stay as documented (50 P). |
+| `--unlock NAME` | dropped | Nothing is locked. The deliberate step for an ordinary VM on a workstation whose default is `--agent` is `--no-agent` (76 P). |
+| `DEVVM_MOUNTS_READONLY` and the mount word `readwrite` | dropped | Issue 2 and the sheet (D5) asked for it so that an agent machine gets host folders read-only. An agent machine now shares nothing. For ordinary VMs nobody asked, and `readonly` exists as a word today. The second proposal of issue 2 stays open on the issue. |
+| `create` says what it shares before it creates | kept | Issue 2, third proposal. It is also where a person sees that a VM marked as an agent machine shares nothing. |
 
 ### Persona, request, premises
 
 - **Persona:** the manager (`design/stakeholders.md`) as owner of the workstation; in devvm's own terms the "Host owner" (`~/devvm/design/requirements.md`, users).
-- **What the request named:** issue 2 named two settings. I read them as examples of a rule ("a site can keep a setting for itself"), because d3 and d4 need the same for their settings; the rule is the agent's proposal.
-- **Premises nobody confirmed:** every name in this change; that a locked value is applied with a message instead of refusing `create`; that under a locked `DEVVM_MOUNTS_READONLY=1` the word `readwrite` counts only with `--unlock`.
+- **What the request named:** issue 2 named two settings and a line of output. The principal's switch replaces the two settings; the line of output is what is left.
+- **Premises nobody confirmed:** the wording of the lines.
 
 ### Behaviour towards the user
 
-For a site that sets nothing: `create` prints its list of shares earlier and marks writable ones; the word `readwrite` is accepted. Nothing else changes. For a site that locks: a project's or the environment's value is not applied, and `create` says which and how to lift it.
+For every user: `create` prints its list of shares before the VM exists and marks writable ones as well as read-only ones. Nothing else changes.
 
 ### Examples
 
-No example in `design/examples.md` names this piece. Scenarios come from the acceptance line of issue 2 and are marked "(assumed)".
+No example in `design/examples.md` names this piece. Scenarios come from issue 2 and are marked "(assumed)".
 
 ### The guard
 
-- **Harmless input:** on a site with `DEVVM_SHARE_WORKSPACE=0` locked, a project `config.env` with `DEVVM_SHARE_WORKSPACE=1`. `create` must print that the value is not applied, and `status` must show no shared workspace. Noted in the log of `tests/e2e/lifecycle.sh` and as a command on the page "try this".
-- **What holds when a read misses:** the VM's libvirt definition has no shared folder; a VM cannot add one, and mounts are fixed at `create`.
-- **What it does not hold against:** `config.env` is sourced as shell code on the workstation and can change anything in the running devvm, this lock included (N9 of devvm's requirements says so for `.devvm/` in general). The lock holds against a project's settings; against a project's code only d3 holds.
+This change no longer guards. That an agent machine shares nothing, the harmless input for it, and what holds when a read misses belong to `d7-devvm-agent-machine`. One point is handed to it: the acceptance of issue 2 asks that a project's `config.env` cannot give an agent machine a shared checkout or a mount (design, seam).
 
 ### Capabilities
 
-- New: `devvm-site-lock`.
+- New: `devvm-site-lock` (the name is kept; it holds one requirement, on what `create` prints).
 
 ### Impact
 
-`~/devvm/devvm` (the option loop at lines 159 to 166, the settings at 198 to 220, `plan_mounts`, `cmd_create`, `cmd_setup`, `usage`), `defaults.env`, `README.md`, `design/requirements.md`, `design/spec.md`, `tests/unit/settings.sh`, `tests/unit/mounts.sh`, `tests/e2e/lifecycle.sh`. No new dependency.
+`~/devvm/devvm` (`cmd_create`, lines 847 and 914 to 919), `README.md`, `design/spec.md`, `tests/unit/mounts.sh`. No new dependency.

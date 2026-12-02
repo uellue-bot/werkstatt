@@ -12,13 +12,20 @@ Not reviewed by a person. Line numbers are of `~/devvm/devvm` at `2649ab5`, look
 
 | No. | Decision | Who decided | Reversible |
 |---|---|---|---|
-| 1 | The definition comes only from a remote on the site's list, at a commit on its main branch; the work branch is a separate argument, cloned in the VM only. | the principal for the rule (D 27, 31, 34); issue 3 and sheet D2 for the split | no, it is the piece |
+| 1 | The definition comes only from the remote named with `--from`, after the person has said that they trust its content; the work branch is a separate argument, cloned in the VM only. No list of trusted remotes. | the principal (answers file, 51 P and 75 P, a trial; D 27, 31, 34 for "never the bot's fork"); issue 3 and sheet D2 for the split | yes: a trial |
+| 1a | What an answer is tied to: the remote as typed (a trailing `/` or `.git` ignored) together with git's id of the tree `.devvm/` at the commit used (`git rev-parse REV:.devvm`). The id changes with any file's content, name or mode. The same content from another remote asks again. A commit without `.devvm/` has nothing to trust and asks nothing. | agent's proposal, tried in a scratch repository | yes |
+| 1b | Where the answers live: `~/.config/devvm/trusted-definitions` of the invoking user, beside `site.env`, one line per answer (remote, tree id, commit, date, and "read" or "unread"). A VM cannot write it: an agent machine shares nothing, and for an ordinary VM that folder is shared only if someone mounts it. Each trusted tree is also kept by a ref in the pool's bare repository, so that it can be compared later. | agent's proposal | yes |
+| 1c | The question shows: the remote, the commit, the files of `.devvm/` with their sizes, and the command that prints them. For changed content it shows instead the difference to the tree last trusted for this remote (`git diff OLD-TREE NEW-TREE`, with control characters removed, since the text comes from a remote not yet trusted). Then: `Trust this definition and run it on this workstation? [y/N]`. | the principal for "shows what changed" (75 P); the rest agent's proposal | yes |
+| 1d | `-y` never answers the question. For content already trusted there is no question, with or without `-y`; for content not yet trusted `create -y` stops as it does without a terminal. This is how I read "`-y` skips the question only for content already trusted". | agent's reading of 75 P | yes |
+| 1e | `--trust-unread-definition` is the longer option for "trust whatever is there": no question, and the answer is remembered as "unread". The name says what the person did not do. | the principal for the option (75 P); the name is the agent's | yes |
+| 1f | Without a terminal and without trust, `create` stops before anything is sourced or made and prints the two ways on: the same command in a terminal, or with `--trust-unread-definition`. | the principal (75 P, as put by the build session) | yes |
+| 1g | A "no" leaves nothing behind but the fetched objects in the pool's bare repository. | agent's proposal | yes |
 | 2 | A VM keeps its definition for life: a copy of `.devvm/` per VM (`<pool>/<vm>.definition/`, with a file that names remote, commit and date). So no command moves a definition to a newer commit, which issue 3 had left to design. A changed `.devvm/` reaches a VM by making a new VM. | endorsed lean (answers file, 6 E); the copy per VM is the agent's proposal | yes |
-| 3 | One bare repository in the pool (`<pool>/definitions.git`) receives the fetches; it never has a working tree and no configured remote. Steps: `git ls-remote --symref REMOTE HEAD` for the default branch, fetch of that branch, `git merge-base --is-ancestor REV HEAD-OF-MAIN`, then `git archive REV .devvm` unpacked into the VM's definition folder. | agent's proposal (open item M6-c: "written only by the workstation") | yes |
-| 4 | "Main branch" is the remote's default branch. The owner of the repository sets it. | agent's proposal | yes |
-| 5 | The list is compared first, as a string, before any git command gets the remote: git has transports that run commands, so an unlisted string must not reach git. | agent's proposal (security) | no |
+| 3 | One bare repository in the pool (`<pool>/definitions.git`) receives the fetches; it never has a working tree and no configured remote. Steps: fetch of REV (by default the head of the remote's default branch, from `git ls-remote --symref REMOTE HEAD`), the tree id of `.devvm/`, the question, and only after a "yes" `git archive REV .devvm` unpacked into the VM's definition folder. | agent's proposal (open item M6-c: "written only by the workstation") | yes |
+| 4 | REV may be any commit, branch or tag the remote gives out; the check against the main branch of the first version is gone, since trust is tied to the content and not to where the commit lies. | follows from 75 P | yes |
+| 5 | The remote reaches git without a list in front of it now, and git has transports that run commands. So `--from` and `--work` accept only `https://`, `ssh://`, `USER@HOST:PATH` and an absolute path; anything else is refused before git sees it. | agent's proposal (security) | no |
 | 6 | Order at start-up: after `site.env`, the name from `-n`, the environment or `use`; if the pool has a definition for that name, it is the project and the current folder's `.devvm/` is not read. The pool is the site's `DEVVM_POOL_DIR`. | agent's proposal | yes |
-| 7 | On a site with trusted remotes the current folder's `.devvm/` is never read without `--unlock DEVVM_TRUSTED_REMOTES` (the option of d2). Refusing only `create` would leave `devvm ls` in a checkout running that checkout's `commands.sh`. | endorsed lean for the refusal of `create` (answers file, 5 E); the rest agent's proposal; question d3-a | yes |
+| 7 | (dropped with the list: a site that reads no `.devvm/` from the current folder, and `--unlock`.) | | |
 | 8 | `-n VM` is required with `--from`: without a checkout there is no branch to name the VM after (line 266), and a branch is to carry its VM's name (`design/design.md`, section 2, a sheet's proposal). | agent's proposal | yes |
 | 9 | The work repository is cloned by one command over SSH after `wait`, as the VM user, without credentials, before the snapshot `clean`. `--work` and `--branch` are checked against a set of plain characters and quoted. A private work remote fails at this step: `create` says so and prints the command for after the enrolment. | agent's proposal | yes |
 | 10 | `test` with a reset is refused for such a VM: after the reset the checkout is the snapshot's, and the push from a host repository that makes it current today does not exist here. A test VM that fetches the branch itself is the rest of issue 6 and is not built (answers file, 9 R). | agent's proposal | yes |
@@ -27,23 +34,24 @@ Not reviewed by a person. Line numbers are of `~/devvm/devvm` at `2649ab5`, look
 
 ## Not solved here, and said so in the README
 
-- A project whose `.devvm/` is being changed on a branch gets the change only after the merge into main (open items M6-b, M5-g; `design/design.md`, section 4, last line: open). Developing devvm in a VM made this way has the same limit (M7-f).
-- What the trusted remote is for a project that the bot forks directly, such as LiberTEM (changes to sheets, row 1.17: open).
+- "A VM is created from the principal's repository, never the bot's fork" (D 27, 31, 34) is no longer enforced by devvm: `--from` takes any remote the person says "yes" to, a fork included. The question shows the remote; nothing stops the answer.
+- A definition on a branch can now be used (`--commit` takes it, and the question shows it), which the first version could not (open items M6-b, M5-g). A VM still keeps the definition it was made with.
 
 ## Questions
 
-- **d3-a (the build can start on the lean):** on a site with trusted remotes, does the refusal also hold for the principal's own VMs made from a checkout? The answers file marks it open. Lean: yes, with `--unlock DEVVM_TRUSTED_REMOTES` typed per command as the deliberate step. Cost: every command for a VM made the old way needs the option on such a site.
-- **d3-b (the build can start on the lean):** the option names `--from`, `--commit`, `--work`, `--branch`. The sheet wrote positional arguments (`create <trusted remote> <commit> [work branch]`); named options are the lean, since two remotes in a row are easy to swap.
+- **d3-a is gone** with the list (answers file, 75 P).
+- **d3-b (the build can start on the lean):** the option names `--from`, `--commit`, `--work`, `--branch`, `--trust-unread-definition`.
+- **d3-c (the build can start on the lean):** the principal's words were "this folder / remote". Is the question also asked for the `.devvm/` of a checkout, where every command of devvm sources it today? Lean: not in this change; it would alter devvm for every user and deserves its own issue. Until then a checkout's `.devvm/` runs unasked, as N9 of devvm's requirements says.
 
 ## Seam with d7
 
-- needs from d7: that the host's git identity is no longer written into such a VM (lines 733 to 743) and that the next steps name the site's enrolment; until d7 lands, both stay as today.
-- gives to d7: `DEVVM_TRUSTED_REMOTES` in `site.env` as the list a site's enrolment hook can check its own source against; the definition folder's file with remote and commit; in the VM, `~/<repository name>` as a clone whose `origin` is the work remote, with every further remote left to the enrolment (example E56).
+- needs from d7: the agent mark (`create --agent NAME`, `--no-agent`, `DEVVM_AGENT_DEFAULT=1`), which is defined in `d7-devvm-agent-machine` and not here; whether `create --agent` without `--from` is refused (the endorsed lean of answers file, 5 E, was that an agent machine is not made from a checkout); that the host's git identity is no longer written into an agent machine (lines 733 to 743). **d7's spec still names "the site's list of trusted remotes" for the enrolment's own remote; that list no longer exists.**
+- gives to d7: the definition folder's file with remote and commit; the answers file and its form, if the enrolment wants to ask the same question for its own source; in the VM, `~/<repository name>` as a clone whose `origin` is the work remote, with every further remote left to the enrolment (example E56).
 
 ## Not verified
 
-- Whether GitHub serves a commit that exists only on a fork through the parent repository's address (from memory: yes, by id). The check against the main branch makes the design independent of it.
-- The fetch of a private trusted remote with the workstation's credentials.
+- Tried in a scratch repository with git 2.47.3: the tree id of `.devvm/`, a ref that points to a tree, `git diff` between two tree ids, and that `git rev-parse REV:.devvm` fails for a commit without the folder. Not tried: the fetch of a commit by id from GitHub when no branch holds it.
+- The fetch of a private remote with the workstation's credentials.
 - Nothing was run on a VM.
 
 ## Who builds and who reviews
