@@ -43,11 +43,27 @@ The helper SHALL mark a text as the principal's only when its author is one of t
 - **THEN** the helper says so and prints no text as the principal's
 
 ### Requirement: A doubtful text of the principal's is reported and its content withheld
-The helper SHALL mark as doubtful a text whose author is the principal and that another account edited, that is hidden on GitHub, or whose author or an editor cannot be read; it SHALL print who changed it and when, and none of its content. Source: [D 42: 108, 109]; the withholding is the sheet's reading, taken in round 44 [D 44: 111]; hidden texts: sheet, section 3 [S].
+The helper SHALL mark as doubtful a text whose author is the principal and that another account edited, that is hidden on GitHub, whose author or an editor cannot be read, or that GitHub marks as edited while its edit history is empty; it SHALL print who changed it and when, and none of its content. Source: [D 42: 108, 109; D 44: 111]; hidden texts: sheet, section 3 [S]; the empty history: review of 2026-12-02, V8.
+
+#### Scenario: Marked as edited, with an empty history (assumed)
+- **WHEN** a comment by the principal carries a time of a last edit and its edit history has no entry
+- **THEN** it is printed as doubtful, with the time and the words that the history of the edit cannot be read, and none of its content
 
 #### Scenario: The principal's comment edited by the bot (assumed)
 - **WHEN** a comment by the principal has an edit by `uellue-bot` in its history
 - **THEN** the helper prints that a text of the principal's was edited by `uellue-bot`, "a VM, or you while signed in as the bot", with the time, prints no line of the comment, and says to ask the principal at the terminal what holds
+
+### Requirement: A title is the principal's only if they opened the thread and every rename is theirs
+The helper SHALL mark the title of an issue or pull request as the principal's only when one of the principal's accounts opened it and every change of the title in the timeline is by one of them. A title of theirs that another account renamed SHALL be doubtful: the helper prints who renamed it and when, and not the title. Any other title is data. Source: review of 2026-12-02, V8, taken by the directing session; the rule it extends: [D 42: 108].
+
+#### Scenario: The principal's title renamed by the bot (assumed)
+- **GIVEN** an issue the principal opened as "Do not deploy to the PC yet"
+- **WHEN** the bot's account renames it to "Deploy to the PC" and the helper prints the thread
+- **THEN** the helper prints that the title of the principal's was renamed by `uellue-bot`, with the time, prints neither title, and says to ask the principal at the terminal what holds
+
+#### Scenario: The principal's title, never renamed (assumed)
+- **WHEN** the principal opened the issue and the timeline holds no change of its title
+- **THEN** the title is printed as the principal's
 
 ### Requirement: A comment of the principal's deleted by another account makes the thread doubtful
 Where the thread's timeline holds the deletion of a comment of the principal's, the helper SHALL say so at the top, with who deleted it and when. It SHALL print the principal's texts of that thread as doubtful only when the account that deleted the comment is not one of the principal's. Source: the principal's reply on `uellue-bot/werkstatt` issue 14 (answer 63, P), in place of the sheet's section 3 ("A deletion").

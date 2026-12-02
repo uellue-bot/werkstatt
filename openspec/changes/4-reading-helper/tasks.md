@@ -4,16 +4,18 @@ Tests cite E65 and the scenarios of the two specs.
 
 ## 1. Tests, written to fail first
 
-- [ ] 1.1 Recorded answers of GitHub as test data: real ones read from `uellue-bot/werkstatt` (issue 12: a comment of each account; issue 4: the principal's text edited by the principal; issue 5: a deletion by the bot) and `uellue-bot/skills` pull request 2 (an HTML comment); and built after their form, marked as built: a deletion by the principal's own account, the principal's comment edited by the bot, a hidden comment, a missing author, a draft mark, a quote, a question edited after an answer, an incomplete page, an error. Verified by: a note in the test folder says for each file whether it is real or built.
-- [ ] 1.2 One failing test per scenario of `tracker-reading` (eighteen; the first is E65) against the recorded answers. Verified by: eighteen failures before any code of the helper exists.
-- [ ] 1.3 One failing test per scenario of `tracker-reading-guard` (eight): the hook's program fed with tool calls as Claude Code sends them. Verified by: eight failures before any code of the hook exists.
-- [ ] 1.4 A test of the registration and the deny rules as text: the settings fragment holds the event, the matcher, `onFailure: "block"` and the four rules. Verified by: the test.
+- [ ] 1.0 Before anything else: the outcome of the probe "P4" of `3-claudes-home` (its task 1.4), that a `PreToolUse` hook and a deny rule of a second file in `/etc/claude-code/managed-settings.d/` act in a session. If it has not been run, run it as that task describes. If either does not act, stop, update this change to the other outcome (`design.md`, "A probe the build runs first") and only then go on. Verified by: the probe's record, named in the hand-over.
+
+- [ ] 1.1 Recorded answers of GitHub as test data: real ones read from `uellue-bot/werkstatt` (issue 12: a comment of each account; issue 4: the principal's text edited by the principal; issue 5: a deletion by the bot) and `uellue-bot/skills` pull request 2 (an HTML comment); and built after their form, marked as built: a deletion by the principal's own account, the principal's comment edited by the bot, a hidden comment, a missing author, a title of the principal's renamed by the bot, a text marked as edited with an empty history, a draft mark, a quote, a question edited after an answer, an incomplete page, an error. Verified by: a note in the test folder says for each file whether it is real or built.
+- [ ] 1.2 One failing test per scenario of `tracker-reading` (twenty-one; the first is E65) against the recorded answers. Verified by: twenty-one failures before any code of the helper exists.
+- [ ] 1.3 One failing test per scenario of `tracker-reading-guard` (fifteen): the hook's program fed with tool calls as Claude Code sends them; the two scenarios of the placing step run the step against a temporary root folder. Verified by: fifteen failures before any code of the hook exists.
+- [ ] 1.4 A test of the settings file as text: it is one JSON object with only `hooks` and `permissions.deny`, and holds the event, the matcher, `onFailure: "block"` and the four rules. A test that `enrolment/instructions.d/40-reading-helper.md` holds the six lines of `design.md`. Verified by: the tests.
 - [ ] 1.5 Tests of forms that must not be denied by mistake and of forms known to pass the hook (a one-line program, a script file), the second kind as a list of known limits. Verified by: the tests, and the list in the README.
 
 ## 2. The helper and the hook
 
 - [ ] 2.1 `werkstatt-read OWNER/REPO NUMBER`, by the decisions of `design.md`: the form of the output from energymanager's `gh_thread.py`, the rule for whose text counts as new code (decision 15). Verified by: the tests of 1.2 pass; the file says what was taken and from where.
-- [ ] 2.2 The hook's program, started from energymanager's `guard_github_text.py` and its test (decision 15), and the settings fragment for piece 3. Verified by: the tests of 1.3 and 1.4 pass; the file says what was taken and from where.
+- [ ] 2.2 The hook's program, started from energymanager's `guard_github_text.py` and its test (decision 15), the placing step `enrolment/place.d/40-reading-helper`, which writes the programs, the list of accounts, the state folder and the settings file, and the fragment `enrolment/instructions.d/40-reading-helper.md`. Verified by: the tests of 1.3 and 1.4 pass; the file says what was taken and from where.
 - [ ] 2.3 Record the reviews and review comments of `uellue-bot/skills` pull request 2 as test data. Verified by: the recorded file and a test on it.
 - [ ] 2.4 Read the remaining two thirds of Claude Code's hooks page. Verified by: the page, the date and what it changes, written into `design.md`.
 
@@ -30,7 +32,7 @@ Tests cite E65 and the scenarios of the two specs.
 ## 5. Documentation and check
 
 - [ ] 5.1 A section in Werkstatt's `README.md`: what the helper prints and what its marks mean, how to call it, what the hook denies, the two limits, the known ways past the hook. Verified by: the hallway test of group 7.
-- [ ] 5.2 The lines for the instruction text handed to piece 3, as in `design.md`. Verified by: piece 3's template holds them.
+- [ ] 5.2 In a machine enrolled with both pieces, the assembled instruction text of Claude's home holds the six lines after Werkstatt's own. Verified by: the placed file, read in the test of the whole.
 - [ ] 5.3 The tests run from `check.sh` (piece c). Verified by: `./check.sh` and its output.
 
 ## 6. Review
