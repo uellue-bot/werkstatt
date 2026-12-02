@@ -1,0 +1,129 @@
+## ADDED Requirements
+
+### Requirement: The machine half runs the placing steps of its tree
+
+The machine half SHALL run every executable in `enrolment/place.d/` of its tree, in the order of their names, hand each the values of row I3, and end non-zero at the first step that fails, naming it. It SHALL write `/etc/werkstatt/enrolment`, owned by root: the machine's name, the commit, the upstream URL, the checkout's path and the date.
+
+#### Scenario: What the enrolment places, with a slot for piece 4 (assumed)
+
+- **WHEN** the machine half ends with status 0
+- **THEN** every step of this table has run, and a piece adds to what is placed by adding a step, not by changing the machine half:
+
+| Step | Specified in |
+|---|---|
+| identity, remotes, signing key, installs, Claude token, `werkstatt-incoming`, `werkstatt-done` | this change |
+| Claude's home: settings, instruction text, starter command | change `3-claudes-home` |
+| **slot:** the reading helper and its hook | piece 4's own change |
+
+#### Scenario: A failing step fails the enrolment (I1-a of `design/open-items.md`)
+
+- **WHEN** one step ends non-zero
+- **THEN** the machine half ends non-zero, names the step, and runs no later step
+
+#### Scenario: A second run (E56)
+
+- **WHEN** the machine half runs a second time on the same machine
+- **THEN** the git identity, the signing key, the remotes of the checkout and gh's default repository are as after the first run, and the Claude token is replaced, not added
+
+### Requirement: The bot's identity and a signing key of the machine's own
+
+The machine half SHALL set the git name and e-mail of the machine's user from `bot_name` and `bot_email` of the parameter file (answers 13 R, 26 E), SHALL make one ed25519 key without a passphrase in the machine if none exists, and SHALL set git to sign every commit with it (`part-2.md`, section 3 [S]). It SHALL write the public key to `/etc/werkstatt/own-key` in the form of git's allowed-signers file.
+
+#### Scenario: Parameters missing (assumed)
+
+- **WHEN** `bot_name` or `bot_email` is missing
+- **THEN** the step stops, names the parameter, and sets no identity
+
+#### Scenario: A commit is signed, and a missing key stops a commit (`part-2.md`, section 3)
+
+- **WHEN** the user commits in the checkout after the enrolment
+- **THEN** `git log --format=%G?` shows `G` for it under `/etc/werkstatt/own-key`; with the key file moved away, `git commit` fails
+
+### Requirement: The checkout's remotes are the runbook's
+
+The machine half SHALL leave the checkout with the remote `upstream` at the upstream URL of row I3 and the remote `origin` at the bot's fork, `https://github.com/<bot_login>/<the upstream's repository name>`, and with the fork as gh's default repository (`design/runbooks/agent-account.md`, step 5; the fork's address from `bot_login` is an agent's proposal).
+
+#### Scenario: Remotes after the enrolment (assumed, from the runbook's step 5)
+
+- **WHEN** the machine was created from the principal's repository and the enrolment has run
+- **THEN** `git remote -v` in the checkout shows `origin` as the fork and `upstream` as the principal's repository
+
+### Requirement: What a machine gets is Werkstatt's list, pinned
+
+The machine half SHALL install what `enrolment/installs` of its tree lists and nothing else: Claude Code on the `stable` channel, each plugin at the commit the list names, OpenSpec at its latest (D 50: 127, 128; D 51: 132; answer 1 P). The first list holds what `guest/setup-dev.sh` of devvm installs at `2649ab5`.
+
+#### Scenario: A plugin at its pin (D 50: 127)
+
+- **WHEN** the enrolment has run
+- **THEN** each installed plugin's checkout is at the commit the list names, and `autoUpdatesChannel` is `stable`
+
+### Requirement: The Claude token arrives as a file from the workstation, and no step asks for a secret
+
+The machine half SHALL read the Claude token only from standard input when `--claude-token-stdin` is given, SHALL store it in a file only the machine's user reads, and SHALL NOT export it from a shell profile. No step SHALL read from a terminal or ask for a password, a passphrase, a token or a login (D 106: 265, a trial; `design/plan.md`, section 7; answer 31 E).
+
+#### Scenario: Without a token the enrolment says how to hand one over (D 106: 265)
+
+- **WHEN** the machine half runs without `--claude-token-stdin`, with a terminal as standard input
+- **THEN** it reads nothing from it, starts no login, completes the other steps, and its last lines name `claude setup-token` on the workstation and `devvm setup-dev --claude-token-file FILE`
+
+#### Scenario: The token is read from standard input (E53, for the Claude token)
+
+- **WHEN** the token is given
+- **THEN** it appears in no argument and in no output, the file's mode is 600, and the last lines say that the machine's snapshots hold it and that removing it in the Claude account's list of tokens is the remedy
+
+#### Scenario: The one typed secret is named (answer 31 E)
+
+- **WHEN** the enrolment ends
+- **THEN** its last lines say that the bot's GitHub token is typed in the machine by the runbook's step 4 until the host half exists, that this is the one exception, and that `werkstatt-done` follows
+
+### Requirement: A check of incoming commits, as a command
+
+The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkout it SHALL sort every commit of `HEAD..REF` into from upstream, own, accepted or foreign, print each foreign commit with its id, author, committer and signature state, and end with status 1 if there is one, otherwise 0 (D 97: 250, "as a start"; `design/plan.md`, section 7). It changes nothing in the repository.
+
+#### Scenario: The four kinds (D 97: 250)
+
+- **WHEN** the command sorts a commit
+- **THEN** it is "from upstream" if a remote-tracking ref of the remote whose URL is the upstream of `/etc/werkstatt/enrolment` reaches it; else "own" if its signature is good under `/etc/werkstatt/own-key`; else "accepted" if `~/.local/state/werkstatt/accepted-commits` lists its id; else "foreign"
+
+#### Scenario: A foreign commit is reported (D 97: 250; the harmless input)
+
+- **WHEN** `REF` holds a commit signed with a key that is not the machine's, or unsigned, that upstream does not hold
+- **THEN** the command prints that commit as foreign and ends with status 1
+
+#### Scenario: Upstream's and the machine's own commits pass (D 97: 250)
+
+- **WHEN** every commit of `HEAD..REF` is reachable from upstream or signed with the machine's key
+- **THEN** the command ends with status 0 and says how many commits of each kind it saw
+
+#### Scenario: The named way for an honest foreign commit (D 97: 250, "or on my command e.g. via chat")
+
+- **WHEN** the principal names a commit at the terminal and the session runs `werkstatt-incoming --accept COMMIT --because TEXT`
+- **THEN** that one commit id, the time and the text are appended to the list, the command prints the line it wrote, and a later check counts that commit, and no ancestor of it, as accepted
+
+#### Scenario: No upstream to compare with (assumed)
+
+- **WHEN** the checkout has no remote with the recorded upstream URL
+- **THEN** the command ends non-zero and says so, and passes nothing as "from upstream"
+
+### Requirement: One check says whether the enrolment is done
+
+The enrolment SHALL place `werkstatt-done`. It SHALL report one line per item, each as passed or failed: the enrolment record; the bot's identity; a signed test commit that verifies; a Claude token file; each placed command; a push to upstream refused and a push to the fork allowed, both as dry runs. It SHALL end non-zero if any item failed (E55; I1-a).
+
+#### Scenario: The reach of the token (E55)
+
+- **WHEN** `werkstatt-done` runs after the GitHub token was typed
+- **THEN** it reports the refused dry-run push to upstream and the accepted dry-run push to the fork; an accepted push to upstream or a refused push to the fork fails the check
+
+#### Scenario: Before the GitHub token (assumed)
+
+- **WHEN** `werkstatt-done` runs before the token was typed
+- **THEN** the two push items fail with "no GitHub token yet", and the check ends non-zero
+
+### Requirement: The limits are said
+
+The machine half and `werkstatt-done` SHALL print, in their last lines and in plain sentences, what this enrolment does not prove while the key list and the host half do not exist (pieces 5 and 7).
+
+#### Scenario: The limits are printed (assumed)
+
+- **WHEN** `werkstatt-done` ends, passed or failed
+- **THEN** its output says: the key is in no key list and not on the bot's account, so nobody outside the machine can tell which machine signed, and GitHub shows its commits as unverified; nothing was observed from the workstation, so every line is the machine's own word; the GitHub token's scope and end date were set by hand and are checked only by the two pushes; `werkstatt-incoming` is a safeguard that root in the machine can change, and it knows a foreign commit only as "not mine, not upstream", not whose it is
