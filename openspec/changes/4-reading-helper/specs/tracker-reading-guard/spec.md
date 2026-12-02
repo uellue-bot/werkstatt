@@ -21,6 +21,26 @@ The hook SHALL deny a tool call of a session that would read issue, pull request
 - **WHEN** a session fetches `https://github.com/uellue-bot/sandbox/issues/1` with the web fetch tool
 - **THEN** the call is denied
 
+#### Scenario: gh output with text fields (assumed)
+- **WHEN** a session calls `gh issue list -R uellue-bot/sandbox --json number,title,body`
+- **THEN** the call is denied
+
+#### Scenario: A GraphQL query (assumed)
+- **WHEN** a session calls `gh api graphql` with a query, not a mutation
+- **THEN** the call is denied
+
+#### Scenario: Commit comments (assumed)
+- **WHEN** a session calls `gh api repos/uellue-bot/sandbox/commits/HEAD/comments`
+- **THEN** the call is denied
+
+#### Scenario: curl on the API (assumed)
+- **WHEN** a session calls `curl https://api.github.com/repos/uellue-bot/sandbox/issues/1`
+- **THEN** the call is denied
+
+#### Scenario: wget on an issue page (assumed)
+- **WHEN** a session calls `wget https://github.com/uellue-bot/sandbox/pull/1`
+- **THEN** the call is denied
+
 ### Requirement: The helper and writes pass
 The hook SHALL let pass a call of the reading helper, and calls that write to a tracker or do not read tracker text. Source: `uellue-bot/skills` issue 4 ("Writes pass"); agent's proposal.
 
