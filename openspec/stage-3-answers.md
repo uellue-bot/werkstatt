@@ -76,4 +76,4 @@ The question numbers are those of issue 12. The first specifications, which the 
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
 - **42 P** The directing session runs on Fable 5.2: "Yes, absolutely Fable." The specifications are written again on that model.
-- **43 P** "I approve merging within the fork as a way to orchestrate work. We should adjust specs and requirements to always allow this. No merging upstream, but merging in uellue-bot repos by uellue-bot is fine." Recorded as round 115, item 294, and taken into `design.md`, section 4, `plan.md` and `requirements.md` [D 115: 294]. Whether the fork's `main` is included is not said; the agent's reading is that it is not.
+- **43 P** "I approve merging within the fork as a way to orchestrate work. We should adjust specs and requirements to always allow this. No merging upstream, but merging in uellue-bot repos by uellue-bot is fine." Recorded as round 115, item 294, and taken into `design.md`, section 4, `plan.md` and `requirements.md` [D 115: 294]. The fork's `main` is not included and keeps following upstream [D 116: 295].

@@ -3194,3 +3194,27 @@ In the build session's chat the principal then wrote, on the two replies on the 
 - On the branch `build` of `uellue-bot/werkstatt`, not on `design`. The session that wrote rounds 1 to 114 keeps a copy of the collection on another machine: if it has added a round since, the round numbers and item numbers of the two copies have to be brought together when the branches are joined.
 
 The next free item number is 295.
+
+## Round 116, 2026-12-02: the fork's `main` is not merged into; it keeps following upstream
+
+Written by the build session on the build machine (Claude Code, Fable 5.2), like round 115. Not reviewed by a person as a text.
+
+### The principal's words
+
+The build session had put, as its question 47 in the chat: "'Merging in uellue-bot repos' read literally includes the fork's `main`. I wrote it as not included, marked as my reading: the fork's `main` has only ever followed upstream, and a VM takes code from upstream. Is that right?"
+
+> 295 yes exactly!
+
+(The number 295 is added here; in the chat the answer began with the session's question number, 47.)
+
+### Read for its form
+
+- **295: explicit yes to a question with one reading in it.** The fork's `main` is not among the branches an agent merges into under 294, and it keeps following upstream. The reasons in the question are the agent's; the principal confirmed the reading, not each reason.
+
+### Done
+
+- `design/design.md`, section 4, first item; `design/plan.md`, sections 1 and 6; `design/requirements.md`, the note in section 4: the reading is now marked [D 116: 295].
+- `design/README.md`: the collection holds rounds 1 to 116.
+- On the branch `build` of `uellue-bot/werkstatt`.
+
+The next free item number is 296.

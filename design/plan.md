@@ -18,7 +18,7 @@ Written by an agent (Claude Code) on 2026-12-02 from the brief the principal agr
 - The design: `design.md`. The needs: `requirements.md`, `examples.md`. What is open: `open-items.md`.
 - The scope: "coordinated PRs against at least skills, werkstatt and devvm, and also test for real what we have been doing on paper here" (the principal, round 76).
 - The building runs in one VM that holds the three checkouts and plays the workstation for the tests [D 110: 278]; the sandbox on GitHub is an organisation owned by the bot with a scratch repository that the bot forks [D 110: 280].
-- An agent may merge within the bot's forks, as a way to orchestrate work, and never upstream [D 115: 294, widening D 110: 281]. The fork's `main` is left to follow upstream (an agent's reading).
+- An agent may merge within the bot's forks, as a way to orchestrate work, and never upstream [D 115: 294, widening D 110: 281]. The fork's `main` is left to follow upstream [D 116: 295].
 - Before agents build a stage, the principal reads the short top of each of its specifications, in one message per stage [D 110: 283].
 - Ceilings at list price: $300 for stage 3 up to the first try-out [D 110: 284]; how a ceiling is handled is section 6.
 - Everything is handed over on the bot's forks. A pull request to `uellue/werkstatt` is opened by the principal, and for the design record only on their word: "No upstream PR yet I'd say" (round 86).
@@ -116,7 +116,7 @@ From the walk-through "Werkstatt builds what guards it" (`record/debriefs/synthe
 
 ### 6. Running unattended
 
-- **Acts approved in advance [D 111: 286]:** inside the build machine install packages, make and destroy nested VMs; push branches to the three forks and the sandbox; open and update draft pull requests on the forks; file, comment and label issues on the working trackers; merge within the bot's forks, the forks' `main` left out [D 115: 294].
+- **Acts approved in advance [D 111: 286]:** inside the build machine install packages, make and destroy nested VMs; push branches to the three forks and the sandbox; open and update draft pull requests on the forks; file, comment and label issues on the working trackers; merge within the bot's forks, the forks' `main` left out [D 115: 294; D 116: 295].
 - **Never:** anything on `uellue/*` or `modama-rdm/*`; a forced push to a branch another agent works on; anything on the real workstation; Claude Code's messaging socket; e-mail.
 - **At an act the list does not name [D 76: 172]:** reversible, reasonably safe and of a kind approved, then note it and go ahead; otherwise skip, do the rest, report. A ping to the principal carries where to look, never what to do [D 94: 239]. For the building, the note of such an act is a comment on one issue "Notes of the unattended build" on `uellue-bot/werkstatt`, written when the act is done [D 113: 290]; where such notes go in general stays "a TODO to clarify" [D 94: 238].
 - **What stops a piece or the run:** a vulnerability found while testing (reported first, and the plan stops); a specification that needs a decision of the principal's that changes the approach (the other lanes go on); a request declined twice by the model's safeguards (that piece).
