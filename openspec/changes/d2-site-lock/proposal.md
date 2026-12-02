@@ -2,7 +2,7 @@
 
 ## For people
 
-A workstation's `site.env` can list settings that are the site's alone: a project's `config.env` and the environment no longer change them. With `DEVVM_SHARE_WORKSPACE=0` listed, no VM shares its checkout. A second setting makes host folders read-only unless the mount says `readwrite`. One way out, typed on the one command: `devvm --unlock NAME create`. `create` says what it shares before it creates.
+A workstation's `site.env` can list settings that are the site's alone: a project's `config.env` and the environment no longer change them. With `DEVVM_SHARE_WORKSPACE=0` listed, no VM shares its checkout. A second setting makes host folders read-only unless the mount says `readwrite`. One way out per command: `devvm --unlock NAME create`.
 
 Decided (answer 50): the size limits stay as documented. Still open with the principal, and not revised here: what the lock is for an agent machine, and whether "no sharing" becomes devvm's default. Harmless input: a project that sets `DEVVM_SHARE_WORKSPACE=1` on a locked site; `create` must say so and share nothing.
 
