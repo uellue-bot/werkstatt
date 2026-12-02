@@ -1,5 +1,7 @@
 # Werkstatt: coarse skeleton for the synthesis (private)
 
+> **Record, not the current design (note of 2026-12-02).** This text is kept as it was written, to show how the design was worked out. The design as it stands is `stepback/whole.md`; `stepback/changes-to-sheets.md` lists what no longer holds here.
+
 Written by the agent on 2026-12-01; the order and the seven parts were accepted by the principal the same day ("82 yes"). Everything else here is a first cut, not agreed, and not reviewed by a person. Private: it names security findings.
 
 **What this file is.** The top of a tree. It lists the parts of the system, says in a few lines what each part is about and what is already settled, and fixes the rules by which every finding, practice and remark is sorted into one part. The detail stays in its sources; `01-index.md` (generated) lists what belongs to each part, and each part later gets a sheet of its own.

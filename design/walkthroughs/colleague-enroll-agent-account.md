@@ -1,5 +1,7 @@
 # Walk-through: a modama colleague enrolls an agent account in a fresh devvm VM
 
+> **Overtaken in part (note of 2026-12-02).** This walk-through imagines a command `devvm setup-bot` with one stored token per bot. The design now has a token per VM and an enrolment in two halves: `../record/debriefs/synthesis/stepback/whole.md`, section 2.
+
 Persona: a colleague enrolling an agent account in a VM (`design/stakeholders.md`): a modama developer who knows devvm, sets up a fresh VM for `modama-rdm/modama` so that an agent works there through a bot account; three variants of the account (principal, 2026-11-20): **A** an existing bot with forks of its own (as `uellue-bot`); **B** a bot account the colleague creates first, possibly working on the colleague's personal forks; **C** an existing account working on a repository of an organisation it does not own. Ends when the agent in the VM has pushed a branch and opened a draft pull request (principal, 2026-11-20). Confidence: simulated, walked on paper by the agent; nothing was run. Questions answered by the principal, 2026-11-20.
 What exists: `design/requirements.md`, topic ledger 324 with "Enrollment" (round 3); `design/runbooks/agent-account.md` (run 0, done by hand); devvm at `2649ab5` (README, `design/spec.md`, `design/requirements.md`, `guest/setup-dev.sh`, `cmd_setup_dev`); `modama-rdm/modama` on GitHub (public, default branch `master`, Issues on; read 2026-11-20). `devvm setup-bot` does not exist; the walk imagines the colleague meeting it as the requirements describe it.
 

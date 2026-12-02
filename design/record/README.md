@@ -9,13 +9,14 @@ This folder is the record of how the design for Werkstatt came about: a failure-
 **What to know before reading:**
 
 - **Nothing here is built.** It is a design on paper. The sheets are proposals; what the principal decided is marked with the round in which it was decided.
-- **The newest decisions are not yet worked into the sheets.** Rounds 76 to 83 of the collection change several points of the sheets (among them: rebuilding history is a normal part of work with agents; whom the design protects against). A step back over the whole design is the next piece of work.
+- **The design as it stands is `debriefs/synthesis/stepback/whole.md`** (2026-12-02): the seven parts in one text, each statement marked as decided by the principal, their lean, a proposal, or open. The sheets are kept as the record of how each part was worked out and are not edited further; rounds 76 to 89 of the collection change several of their points, and `stepback/changes-to-sheets.md` lists each place. A security pass over the design is the next piece of work, then a plan for the building.
 - **It was written by AI sessions (Claude Code) directed by one person,** and most files were not reviewed by a person; where a file says nothing else at its top, take it as not reviewed. It contains errors that later rounds correct. The record is left as it was and not corrected in hindsight.
 - **The analysis names gaps in the set-up as it stood on the dates in the files.** They are improvements of defence in depth; the principal's reading, and that of two readings made before publication, is that none is a way in without a foothold first.
 - **The principal's words are quoted verbatim,** including sharp ones.
 
 **Where to start:**
 
+- `debriefs/synthesis/stepback/REPORT.md`, then `stepback/whole.md`: the design in ten lines and on three pages, and what is open.
 - `debriefs/synthesis/RESUME.md`: the hand-over note between sessions. What exists, what is decided per part, what is open.
 - `debriefs/synthesis/00-skeleton.md`, then the top ("For people") of `part-1.md` to `part-7.md`.
 - `debriefs/synthesis/walkthroughs/REPORT.md`: what a night of walk-throughs found when the design was run against real work.
@@ -35,6 +36,7 @@ Not reviewed by a person. Written by the session that prepared the publication, 
 | `debriefs/synthesis/00-skeleton.md`, `part-1.md` to `part-7.md`, `part-*-check.md`, `part-7-tools.md` | the design: principles, seven sheets, the independent check of each |
 | `debriefs/synthesis/01-index.md`, `map_design.py`, `map-*.tsv`, `render.py` | an index of every item under the seven parts, and what generates it |
 | `debriefs/synthesis/RESUME.md`, `MISSION.md`, `STEPBACK.md` | the hand-over note and two briefs for sessions |
+| `debriefs/synthesis/stepback/` | the step back over the whole (added 2026-12-02): the design as it stands, what changes in the sheets, the one list of open items, where texts disagree, lists for the security pass and the plan, an independent check, a report |
 | `debriefs/synthesis/walkthroughs/` | the walk-throughs: public histories and cases, a real trial of devvm, sixteen walks, merged findings, an independent look, research, proposals, the report |
 | `drafts/` | drafts of issues and comments for public trackers, some of them posted since, and an earlier draft of a public summary |
 

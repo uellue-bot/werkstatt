@@ -1,5 +1,7 @@
 # Part 2: Identity and credentials (sheet, private)
 
+> **Record, not the current design (note of 2026-12-02).** This sheet is kept as it was written, to show how the part was worked out. The design as it stands is `stepback/whole.md`; `stepback/changes-to-sheets.md` lists what no longer holds here.
+
 Second version, 2026-12-01, by the agent, in a session started from `RESUME.md`. The first version, with the principal's answers of round 37, was checked the same day by an agent that did not write it (`part-2-check.md`); this version takes that check in (section 13 says what). Sources: `01-index.md` (Part 2 and the items listed under other parts), `../fmea-collection.md` (rounds 1, 7, 8, 10, 13 to 16, 22 to 37), `../fmea-indep-B3-github-signing.md` (T1 to T6, S1 to S13, S21 to S31, "From memory"), `../amp-study.md` (part for people), `design/runbooks/agent-account.md`, devvm's README at `2649ab5`, devvm working-tracker issue 7. A proposal: only what is marked "decided" is agreed. Not reviewed by a person; the second version was not checked again. "Tried" means throwaway keys in a scratch directory today (git 2.47.3, OpenSSH 10.0), by the writing session unless the check is named. "(memory)" is not checked.
 
 ## For people: the proposal in short

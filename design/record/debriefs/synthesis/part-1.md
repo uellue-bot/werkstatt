@@ -1,5 +1,7 @@
 # Part 1: Layers and boundaries (sheet, private)
 
+> **Record, not the current design (note of 2026-12-02).** This sheet is kept as it was written, to show how the part was worked out. The design as it stands is `stepback/whole.md`; `stepback/changes-to-sheets.md` lists what no longer holds here.
+
 Second version, 2026-12-01, by the agent. The first version was checked the same day by an agent that did not write it (`part-1-check.md`); this version takes in that check and the principal's answers of round 31. Sources: `01-index.md` (Part 1), `../fmea-collection.md` (rounds 15 to 31), devvm's README and script at `2649ab5`. A proposal: only what is marked "decided" is agreed. Not reviewed by a person; the second version was not checked again. Setting names of Claude Code are as the practice lists give them and are not checked against the installed version.
 
 ## For people: the proposal in short

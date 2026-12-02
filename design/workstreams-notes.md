@@ -1,5 +1,7 @@
 # Notes: directing parallel workstreams (ledger 326)
 
+> **Overtaken (note of 2026-12-02).** This was the one-page state of the topic until 2026-12-01. The state is now in `record/debriefs/synthesis/RESUME.md`, and the design as it stands is `record/debriefs/synthesis/stepback/whole.md`.
+
 The one-page state of the topic, for the next session to read first (N34). Updated 2026-11-25, when the coarse architecture was accepted.
 
 ## Read first

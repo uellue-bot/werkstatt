@@ -1,5 +1,7 @@
 # Walk-through: a day of the principal managing agents, as it could be
 
+> **Overtaken in part (note of 2026-12-02).** The needs found here still feed the requirements; how they are met is now in `../record/debriefs/synthesis/stepback/whole.md`.
+
 Persona: the manager (`design/stakeholders.md`), here the principal, directing 15 to 20 workstreams across about 10 projects. Confidence: interviewed; needs proposed by the agent as leans and confirmed or corrected by the principal in the chat, 2026-11-24, quoted where they said it in their own words.
 What exists: the day as it is now, `design/walkthroughs/principal-day-managing-agents.md` (annoyances A1 to A17, what works W1 to W6); `design/requirements-workstreams.md` (ledger 326). Walked on paper; nothing to run yet.
 Needs, not a design: **N** a need, with the annoyance or strength it answers. How each is met is decided later.

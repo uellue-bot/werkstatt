@@ -1,5 +1,7 @@
 # Coarse architecture: directing parallel workstreams (ledger 326)
 
+> **Overtaken in part (note of 2026-12-02).** Accepted on 2026-11-25 as something to try. Later decisions changed several of its conventions (3, 4, 6, 7 and 8) and the portfolio as a home, and the officer is no longer one repository: its code lies in Werkstatt, its record in a private repository. The design as it stands is `record/debriefs/synthesis/stepback/whole.md`.
+
 Author: the agent (Claude Fable 5.2). Decides: the principal. Date: 2026-11-24; read back and accepted 2026-11-25 ("the coarse architecture makes sense I think. I've read through it, let's roll with that"), with what the first day of trying showed (section 6). Built on `design/requirements-workstreams.md` (needs N1 to N47 in `design/walkthroughs/principal-day-managing-agents-could-be.md`) and on `design/research/workstreams-tools.md`, which sets each need against existing tools.
 Markers: [agreed] said or accepted by the principal on the date given, or, where none is given, with the read-back of 2026-11-25; [lean] the agent's proposal, not yet read back.
 

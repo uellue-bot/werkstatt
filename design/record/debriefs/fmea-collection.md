@@ -2189,3 +2189,171 @@ No words of the principal in this round. Written by the session.
 - The staging copy: the edits of the first reading that these rulings undo were taken back by restoring 23 files to the untouched copy (handles and figures about colleagues, the 43 statements of settings, device details, workstation paths). Kept: addresses, network ranges and a key fingerprint replaced by placeholders; the three cuts of content from the drafts to Anthropic in `part-7.md` and `part-7-check.md`.
 - For 205: `amp-study.md` is kept out of the staging copy as a whole, since the weaknesses are spread through its sections (the agent's lean; a cut version can be made); the four bullets of round 9 in this collection and the entries AMP:W1 to W4 in the index and its data file are cut in the staging copy, with a marker.
 - Not copied to the staging copy: `public-staging/` itself (the rules, the reports and the lists of passages are working papers).
+
+## Round 84, 2026-12-02: the branch for the public record prepared locally
+
+No words of the principal in this round. Written by the session.
+
+### Done
+
+- The staging copy after the rulings of round 83: 91 files. Against the untouched copy, 11 files differ: addresses, network ranges and a key fingerprint replaced in the trial of devvm and where it is summarised; three passages from the drafts to Anthropic cut in `part-7.md` and `part-7-check.md`; the findings about the third-party plugin cut in round 9 of the collection, in the index and in `map-practices.tsv`; `amp-study.md` left out; the collection and `RESUME.md` brought up to round 83. A last scan found no address, no secret and no description of the plugin's weaknesses; the Python files parse and the data file keeps its columns.
+- A clone of `uellue-bot/werkstatt` at `/home/dev/work/werkstatt`, with a local branch `design-record` from upstream's `main`: the record under `design/record/` in six commits by area (the README, the analysis, the collection, the sheets and index, the walk-throughs, the drafts), 92 files. **Not pushed.** The README is new text written by the session; a copy is in `public-staging/README-for-werkstatt.md`.
+- Cost of the publication work: about $26 of the ceiling of $40.
+
+### Put to the principal
+
+- **208** the go to push the branch to the bot's fork, which makes it public; then the link to open the pull request.
+
+## Round 85, 2026-12-02: the requirements and walk-throughs for Werkstatt that lie in the skills repository
+
+### The principal's words
+
+> Did we also include the requirements analysis and walkthroughs here that target Werkstatt and not skills?
+
+### Read for its form
+
+- A question. Answered first: no. Read also as the wish that they belong with the record; the step taken is local and can be undone.
+
+### Done
+
+- Seen: thirteen whole files in `design/` of the skills repository concern Werkstatt and not the plugin (`requirements-workstreams.md`, `architecture-workstreams.md`, `workstreams-notes.md`, five in `research/`, five in `walkthroughs/`). They are on the branch `kaizen-0.6.2`, public on the bot's fork, not on `uellue/skills` `main`, and were not in the staging copy, which held only the private record.
+- Copied unchanged into the local branch `design-record` of the Werkstatt clone, under `design/` with the same names, as one commit; the README's paragraph on paths corrected in a second commit (it had said those files are in `uellue/skills`). Eight commits in all now. Not pushed.
+- Not copied, since they are shared with the plugin: what this work added to `requirements.md` (the agent's own account), `examples.md` (E58 to E66), `stakeholders.md`, the ledger, and `runbooks/agent-account.md`, to which the skills repository's `CLAUDE.md` points.
+
+### Put to the principal
+
+- **209** copy or move: whether the thirteen files leave the skills repository when `kaizen-0.6.2` is rebuilt clean (the agent's lean: move, so that one copy lives and the branch holds only the plugin's work); **210** the runbook and the Werkstatt parts of the shared files; **208** stays open: the go for the push.
+
+## Round 86, 2026-12-02: the design record pushed to the bot's fork of Werkstatt
+
+### The principal's words
+
+> 209 yes, move sounds correct. But completing the move (deleting here) should be part of the overall implementation plan. We are just starting to stage that a bit for now.
+>
+> 208 yes go ahead and push! No upstream PR yet I'd say
+
+### Decided by the principal
+
+- **208:** the branch is pushed. No pull request to `uellue/werkstatt` yet.
+- **209:** the thirteen Werkstatt files move out of the skills repository; deleting them there is part of the overall implementation plan, not of this step. For now they exist in both places.
+
+### Done
+
+- `design-record` pushed to `uellue-bot/werkstatt` (a new branch, head `13488e4`, eight commits, 105 files under `design/`). A last scan of the whole branch before the push: no secret, no address, no plugin study, no draft to Anthropic. No pull request was opened and no link prepared.
+- The public copy of the collection ends with round 83 and its `RESUME.md` is of that state; later rounds are not in it.
+
+### Open
+
+- **210** (the runbook and the Werkstatt parts of the shared files of the skills repository) was not answered. **185** (the step back) and **196** (where the eval gate applies) stay open.
+
+## Round 87, 2026-12-02: the go for the step back
+
+### The principal's words
+
+> 210 Let's keep that as TODO for the plan. I'd say we move what belongs to Werkstatt there, same with devvm. The exact boundaries will probably take some adjustment and rework -- no big deal.
+> 196 sounds reasonable!
+> 185 that sounds about right. so STEPBACK.md is ready? Can you design a prompt to kick that off?
+
+### Decided by the principal
+
+- **210:** a to-do for the plan: what belongs to Werkstatt moves there, and the same for devvm; the exact boundaries will take adjustment.
+- **196:** the agent's reading of where the eval gate applies stands: a release that changes a skill's text or behaviour runs the suites; one that changes only documentation or a script with its own tests does not, and the release notes say which it was.
+- **185:** the step back goes ahead, in a fresh session, with a ceiling of $50.
+
+### Done
+
+- `synthesis/STEPBACK.md` brought up to date with rounds 81 to 87: the record is public on the fork, the rulings on what went public, what moves between repositories, questions numbered on from 211, the ceiling as agreed, and the command to start it. One reading of the agent's is marked in it: the principal's "reading the FMEAs and risk tables should be OK now" (round 81, said for the publication) is taken to allow reading them in the step back too, while an attacker's view and a new rating stay with the separate security pass.
+- Nothing is open with the principal from this session. The next free item number is 211.
+
+## Round 88, 2026-12-02: the step back over the whole; the first batch of questions (items 211 to 216)
+
+### The principal's words
+
+To start the session:
+
+> Read .claude/debriefs/synthesis/STEPBACK.md and carry it out as it describes. The ceiling is $50 at list price. I am at the desk: put your questions in two batches, one after the reading and one with the report.
+
+To the first batch, sent while the work ran:
+
+> 211 yes please go ahead! They were fine to look at before, didn't trigger.
+> 212 yes, but also not overly cautious -- frank, honest, complete, please!
+> 213 yes, rebase is also normal, just keep a record. I think we will probably allowlist a lot over time since there are a lot of legitimate reasons for that. Also, we work with separate bot account and fork for a reason so that the "crater" is limited in size.
+> 214 yes. I'm a co-owner of modama-rdm, and the only collaborators there are close colleagues, so we can count it as "mine" for now. Essentially, we make the rules there and don't follow other's rules.
+> 215 (b) we'd want to make that easy. TODO try devvm on WSL, see if and how to make it work. Otehrwise devcontainer.
+> 216 yes sounds reasonable
+
+### The questions as put (after the reading)
+
+- **211** whether the sheets' risk tables and the FMEA files may be read in the step back, only to name the row a decision touches (lean: yes). **212** whether the step back's files are written so that they can go public under the rulings of round 83 (lean: yes, nothing pushed). **213** whether a forced push of a VM's own branch still needs the principal's word, since 169, 184, 187 and 130 leave a rebase that resolves a conflict on an open pull request without a rule (lean: ordinary and recorded before a pull request is open; afterwards a rebase that changes a patch counts as withdraw, rebuild, resubmit). **214** whether 129 stands after 183 (lean: yes). **215** energymanager on the laptop in WSL: (a) a kind of machine of its own, named and open, (b) moved into a VM that holds the key for the automation PC, (c) outside Werkstatt (lean: a). **216** whether the trials "for now" 97, 120 and 135 stand (lean: yes).
+
+### Read for its form
+
+- Decisions: 211, 212, 214, 215, 216. 213 is a decision whose "yes" does not fit the question's wording ("still an act that needs your word?"); the sentence after it decides: a rebase is normal and is recorded. Read as: a forced push of a VM's own branch after a rebase needs no word, before and after a pull request is open, and is recorded. The second half of the agent's lean (a new pull request for every rebase that changes a patch) is not taken. The agent's reading; read back to the principal with the report.
+- Expectations, not decisions: "we will probably allowlist a lot over time"; the "TODO" in 215 is a trial to plan, not a go to run it now.
+
+### Decided by the principal
+
+- **211:** the risk tables and FMEA files may be read here.
+- **212:** the step back's files are written to be publishable, and "frank, honest, complete", not overly cautious.
+- **213:** a rebase of a VM's own branch is normal, like rebuilding history (169); a record is kept. The reason given: the separate bot account and fork limit the size of the "crater".
+- **214:** 129 stands. modama-rdm counts as the principal's own for now: the principal is a co-owner, the only collaborators are close colleagues, "we make the rules there".
+- **215:** (b): the energymanager work moves into a VM that holds what it needs to reach the automation PC, and that is to be easy. To try: devvm on WSL; otherwise a dev container.
+- **216:** 97, 120 and 135 stand as trials.
+
+### Done in the step back
+
+- Written to `synthesis/stepback/`, in the private record: `whole.md` (the design as it stands, each statement marked), `changes-to-sheets.md` (93 rows and about 60 hand-overs), `open-items.md` (257 rows, each with where it goes), `contradictions.md` (17 places and four slips of the record), `for-the-security-pass.md` (a list without rating), `for-the-plan.md`, `public-side.md`, `choices.md`, `check.md` and `REPORT.md`. The sheets were not edited. Nothing was written to GitHub; nothing in the skills checkout was changed.
+- Two agents on Sonnet 5.5 merged the walks' 380 findings into 210 items (`open-items-A.md`, `open-items-B.md`); the session placed each.
+- **The independent check** (one agent on Fable, briefed as opponent): 32 findings, of them 8 dropped, 15 where the writer's wording went beyond the principal's words, 9 contradictions or counts; 10 doubts. All findings were taken in (`REPORT.md`, "What the check changed"). The ones that matter for this record:
+  - the reading of 213 above was written as decided in three files although it was to be read back; it is now marked open for a rebase that changes a patch while a pull request is open (item 217);
+  - 177 was carried as "no copy of a VM"; the words are "Let's defer copy, unless we identify that we need it for what we do here";
+  - 176 ("yes sounds good" to an either-or question) was carried as "rely on the merge command and the watcher before the review"; read back as item 224;
+  - 168 is the principal's practice so far, though round 76 lists it under "Decided"; 169 in round 76 is a wish, the trial (181) is decided.
+- **Slips of the record found** (the record is left as written): round 79 records the long link under "Decided" though the words are leans; Part 1 §5 says "at a tag (decided, round 31)" though round 31 does not name a tag; the brief said 213 would be marked open; the collection's first list of open points (items 40 to 58, 32, 33, 36) has its texts only in a hand-over message of 2026-11-30.
+- **Cost:** $25.30 at list price when this was written, of a ceiling of $50 (the session $15.17, the check $7.68, the two agents $2.45).
+
+### Put to the principal with the report (items 217 to 224)
+
+- **217** the read-back of 213: a VM may rebase and force-push its own branch without a word also while a pull request is open, even if a patch changes; 184 is the way to hand over, not a limit on pushes (the agent's reading). **218** the officer: (a) code in Werkstatt and its record in a private repository of the principal's, or (b) one private repository (lean: a). **219** the sheets: (a) one line at each top that points to `whole.md`, (b) the marked places edited and checked, (c) rewritten and checked (lean: a). **220** closing an issue on the working tracker: (a) the agent closes it by hand once a confirmed `Closes` line is merged, or (b) it asks each time (lean: a). **221** whether the step back's files, rounds 84 to 88 and the hand-over note follow as one commit on `design-record` of the bot's fork, with a line at the top of four of the thirteen copied files (lean: yes). **222** what comes next: (a) the plan now for pieces that touch no guard and the security pass before any piece that does, or (b) the security pass first (lean: a). **223** a second round of walk-throughs now, or not before first pieces exist (lean: not now). **224** the read-back of 176: rely on the merge command and the watcher before a second provider's review (the agent's reading).
+- Not answered when this was written. The next free item number is 225.
+
+## Round 89, 2026-12-02: answers to the second batch of the step back (items 217 to 224)
+
+### The principal's words
+
+> 217 your reading is correct. Aslo, I think these parts are easy to adjust as we go?
+> 218 a sounds good! We may want to look if moving it to its own repo later makes sense, but for now Werkstatt will do
+> 219 The question to ask is, how do we set ourselves up for the implementation and test that will follow soon? I have a feeling that we should have a consolidated view somewhere, and keep the previous ones just at record or maybe for later revisions to understand more context. So I have no specific instruction, just to on the one hand stage for further development, on the other hand keep some form of record.
+> 220 I think if a Closes is merged, a bot can close what their permissions allow. Also with a comment that refs the closing commit merged upstream to have a two way link and a good record, not just stuff randomly being closed.
+> 221 See reply to 219, I have no specific opinion. Public is fine.
+> 222 b let's do the security pass first
+> 223 That comes after real testing by me, i.e. not now
+> 224 we can do both, no specific opinion. Just not a bot doing that before proper review and test.
+
+### Read for its form
+
+- Decisions: 217 (the reading is confirmed), 218 (a), 220, 222 (b), 223 (not now; after the principal's own real testing).
+- A question to the agent: "I think these parts are easy to adjust as we go?" (217). Answered in the reply: yes for the rule itself, which is a line of text and later a setting of the watcher; less so for what the merge command does when the commit that was read is gone after a rebase, which is code.
+- Leans: "We may want to look if moving it to its own repo later makes sense" (218).
+- An intent without a specific instruction: 219 and 221. A consolidated view to work from in the implementation and test, the earlier texts kept as record and for context; "Public is fine." The agent's reading: `stepback/whole.md` is the consolidated view for now; the sheets stay as they are and say at their top that they are the record; the step back's files and rounds 84 to 89 follow on the public branch of the bot's fork. A consolidated text per part, at the detail a piece is built from, is written after the security pass, since the pass changes guards again.
+- 224, the agent's reading: for the principal both ways are open, the merge command and the watcher as well as the button; what is ruled out is a bot doing the merge before proper review and test. "That" in "a bot doing that" is read as the merge. Read back as item 225.
+
+### Decided by the principal
+
+- **217:** a VM may rebase and force-push its own branch without a word also while a pull request is open, even if a patch changes; 184 is the way to hand a change over, not a limit on pushes.
+- **218:** the officer's code lies in Werkstatt for now, its record (key list, enrolments, verdicts) in a private repository of the principal's.
+- **220:** once a `Closes` line is merged, a bot closes what its permissions allow, with a comment that refers to the closing commit merged upstream, so that the link runs both ways and nothing is closed without a trace.
+- **222:** the security pass comes first, then the plan.
+- **223:** a second round of walk-throughs comes after the principal's own real testing.
+- **224:** no bot merges before proper review and test (the agent's reading of "that"); otherwise no preference between the merge command and the button.
+
+### Done after these answers
+
+- The answers are worked into the step back's files: `whole.md` (217, 218, 220, 222, 223, 224, and that it is the consolidated view), the rows of `changes-to-sheets.md` and `open-items.md` they concern (46 rows are now the principal's to decide, 30 settled), `contradictions.md` (two of its four open places are settled), `for-the-security-pass.md` (two more decisions that change a guard, 218 and 220), `for-the-plan.md` (the security pass comes first).
+- By the intent of 219: each sheet and the skeleton say at their top that they are the record and point to `stepback/whole.md`. Nothing else in them was changed. A consolidated text per part, at the detail a piece is built from, is the agent's proposal for after the security pass.
+- By 221: the public copy on `design-record` of `uellue-bot/werkstatt` was brought up to date with one commit after `13488e4` (the step back's files, rounds 84 to 89, the hand-over note, the brief, the notes at the tops, the README's paragraph on where the design stands). The cut in round 9 and the placeholders stay as they were; new text was scanned for addresses, network ranges, secrets, handles of colleagues and the third-party plugin's findings. No pull request upstream.
+- Not done, waiting for a later step: the wording of 220 in the standing instructions and in the skills repository's `CLAUDE.md` (a change to the skills checkout).
+
+### Put to the principal
+
+- **225** the read-back of 224: "that" in "Just not a bot doing that before proper review and test" is read as the merge, so the principal may use the merge command or the button as they like, and no bot or script merges on its own before the pieces are reviewed and tested. The next free item number is 226.
