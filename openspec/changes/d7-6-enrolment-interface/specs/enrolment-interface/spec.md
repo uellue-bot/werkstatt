@@ -2,7 +2,7 @@
 
 ### Requirement: One interface between devvm and a site's enrolment
 
-devvm and a site's enrolment SHALL meet only through rows I1 to I9 of the table in the scenario "The rows". devvm knows nothing of Werkstatt beyond it; the enrolment expects nothing of devvm beyond it. All names are an agent's proposal; the sources of each row are in `design.md` of the change `d7-6-enrolment-seam`.
+devvm and a site's enrolment SHALL meet only through rows I1 to I9 of the table in the scenario "The rows". devvm knows nothing of Werkstatt beyond it; the enrolment expects nothing of devvm beyond it. All names are an agent's proposal; the sources of each row are in `design.md` of the change `d7-6-enrolment-interface`.
 
 #### Scenario: The rows (issue 7; the answers 1, 2, 26, 29 and 31 of `openspec/stage-3-answers.md`)
 

@@ -1,0 +1,41 @@
+# Design: the enrolment, machine half
+
+Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an agent's proposal in this change. The build rests on endorsed leans of `openspec/stage-3-answers.md` (letter E) where a row cites one.
+
+## Context
+
+The first try-out has no key list and no host half (pieces 5 and 7 are of the second try-out), and the command sandbox stays out (24 E). The machine half is the script of row I1 of `enrolment-interface`; it is called as row I3 says and holds nothing (`part-2.md`, section 8).
+
+## Decisions
+
+| # | Decision | Who decided | Reversible |
+|---|---|---|---|
+| 1 | Placing steps are files in `enrolment/place.d/` of the tree, so that pieces 3 and 4 add theirs without a change here. Three users exist: this change, piece 3, piece 4. | proposal | yes |
+| 2 | The Claude token is stored in a file of mode 600 and given to `claude` by the starter command only, not exported from `.bashrc` as devvm does today. Commands a session runs still inherit it and root reads the file: fewer processes see it by default, and it is no barrier. | proposal; `part-2.md`, section 6 | yes |
+| 3 | The signing key is made now although nothing outside checks it yet: the check of incoming commits needs "own", and the host half later reads this key. | `part-2.md`, sections 3 and 8 [S] | yes |
+| 4 | `werkstatt-incoming` is a command that the instruction text tells a session to run before it merges, rebases onto, cherry-picks or pulls a branch that is not its own. No git hook. | 30 E | yes |
+| 5 | "From upstream" is judged by the machine's remote-tracking refs of the recorded upstream URL; the command does not fetch. "Accepted" is one commit id per entry, with the principal's words as the reason. | proposal; D 97: 250 for "on my command" | yes |
+| 6 | The installs list is a file of the tree: what `guest/setup-dev.sh` installs at `2649ab5`, each plugin with a commit, plus `gh` from Debian, which the runbook's steps and `werkstatt-done` need. | 1 P; D 50: 127 | yes |
+| 7 | The remotes are the runbook's: `origin` the fork, `upstream` the principal's repository; the fork is gh's default repository. | `design/runbooks/agent-account.md`, step 5 | yes |
+| 8 | Without a Claude token the enrolment completes and says how to hand one over; it never starts a login. | D 106: 265 (a trial); 31 E | yes |
+
+## Checked, and not
+
+- Checked in a scratch repository on 2026-12-02 (git 2.47, OpenSSH): with `gpg.format ssh` and an allowed-signers file that holds one key, `%G?` is `G` for that key, `U` for another key and `N` unsigned, and `git verify-commit` ends 0, 1, 1; with `commit.gpgSign true` and a missing key file `git commit` fails with status 128.
+- Checked in the documentation (code.claude.com/docs/en, fetched 2026-12-02): `claude setup-token` prints a one-year token and "does not save the token anywhere", and `CLAUDE_CODE_OAUTH_TOKEN` is read from the environment (`authentication.md`); `autoUpdatesChannel: "stable"` (`setup.md`, `settings-reference.md`).
+- **Not verified:** how the installer puts a first install on the `stable` channel, and how a plugin is installed at a commit (both owed as trials by `design/plan.md`, section 8; task 2.3). That GitHub shows a commit signed with a key not on the account as unverified (from the sheet). That a dry-run push to the fork fails without write permission (the runbook's run 0 showed the refusal for upstream only).
+
+## Risks
+
+- A turned agent with root changes the check, the own-key file or the list of accepted commits, or a session does not run the check: it is a safeguard, and the proposal names what holds.
+
+## Questions for the principal
+
+Neither blocks; the build can start on each lean.
+
+- **d7-c** The machine half makes the signing key now, before a key list exists; the first try-out's commits then show as unverified on GitHub. Lean: yes, and say so.
+- **d7-d** "On my command" for a foreign commit is one `--accept` per commit, with your words as the reason, kept in a file in the machine. Lean: yes, as a start.
+
+## Who builds, who reviews
+
+`design/plan.md`, section 5: code of a piece that guards. Opus 5.5 builds; the review is on Fable 5.2, by an agent that did not write it.

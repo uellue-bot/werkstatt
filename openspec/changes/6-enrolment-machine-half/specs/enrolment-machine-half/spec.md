@@ -29,15 +29,10 @@ The machine half SHALL run every executable in `enrolment/place.d/` of its tree,
 
 The machine half SHALL set the git name and e-mail of the machine's user from `bot_name` and `bot_email` of the parameter file (answers 13 R, 26 E), SHALL make one ed25519 key without a passphrase in the machine if none exists, and SHALL set git to sign every commit with it (`part-2.md`, section 3 [S]). It SHALL write the public key to `/etc/werkstatt/own-key` in the form of git's allowed-signers file.
 
-#### Scenario: Parameters missing (assumed)
-
-- **WHEN** `bot_name` or `bot_email` is missing
-- **THEN** the step stops, names the parameter, and sets no identity
-
 #### Scenario: A commit is signed, and a missing key stops a commit (`part-2.md`, section 3)
 
 - **WHEN** the user commits in the checkout after the enrolment
-- **THEN** `git log --format=%G?` shows `G` for it under `/etc/werkstatt/own-key`; with the key file moved away, `git commit` fails
+- **THEN** `git log --format=%G?` shows `G` for it under `/etc/werkstatt/own-key`; with the key file moved away, `git commit` fails; and with `bot_name` or `bot_email` missing the step had stopped, naming the parameter
 
 ### Requirement: The checkout's remotes are the runbook's
 
@@ -89,11 +84,6 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 
 - **WHEN** `REF` holds a commit signed with a key that is not the machine's, or unsigned, that upstream does not hold
 - **THEN** the command prints that commit as foreign and ends with status 1
-
-#### Scenario: Upstream's and the machine's own commits pass (D 97: 250)
-
-- **WHEN** every commit of `HEAD..REF` is reachable from upstream or signed with the machine's key
-- **THEN** the command ends with status 0 and says how many commits of each kind it saw
 
 #### Scenario: The named way for an honest foreign commit (D 97: 250, "or on my command e.g. via chat")
 
