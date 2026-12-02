@@ -8,7 +8,7 @@
 
 **Know:** no line of `design.md` carries this piece as your decision; it follows a design sheet.
 
-**To decide:** questions 1-a to 1-d.
+**To decide:** nothing; your answers of 2026-12-02 are taken in.
 
 ## For agents
 
@@ -32,7 +32,7 @@ Not reviewed by a person. Piece 1 of `design/plan.md`, section 3; lane Werkstatt
 
 - The whole of the sheet's section 2: quiet paths named by the project and everything else code (the sheet's check, A11); the rules by kind and by content; the list read from `main` [S].
 - That files a session loads at its start are never quiet (`security-pass/items-B.md`, M3-b: an agent's rule).
-- That the quiet paths are a git attribute (agent's proposal; answer 17 is open).
+- Confirmed since, by the principal's reply on `uellue-bot/werkstatt` issue 14 (`openspec/stage-3-answers.md` on the branch `build`, answers 65 and 66, P): the git attribute, as a trial; the version-only rule left out; marks by file.
 - The length from which an encoded run counts (agent's proposal).
 
 ## Examples
@@ -41,21 +41,24 @@ No example of `design/examples.md` (E52 to E66) is about this piece, so every sc
 
 ## The guard
 
-The piece reports and keeps nothing out. **Harmless input the real flow must report:** a branch whose one commit adds a line to the project's quiet declaration that covers a script, and changes that script by one comment line; the command must list both files as code. **Where the outcome is noted:** in the printout of the caller; until a caller exists, in the report of the test of the whole on the build machine (agent's proposal, question 1-d). **What holds when the read misses:** nothing of this piece. The barriers are elsewhere: the bot's token cannot write to the principal's repository, and the merge is the principal's act on the commit they read [D 50: 124, 131].
+The piece reports and keeps nothing out. **Harmless input the real flow must report:** a branch whose one commit adds a line to the project's quiet declaration that covers a script, and changes that script by one comment line; the command must list both files as code. **Where the outcome is noted:** in the printout of the caller; until a caller exists, in the report of the test of the whole on the build machine (the agent's decision, listed below). **What holds when the read misses:** nothing of this piece. The barriers are elsewhere: the bot's token cannot write to the principal's repository, and the merge is the principal's act on the commit they read [D 50: 124, 131].
 
 ## What it leaves out, and why
 
-- **"A change that only raises the version string counts as quiet"** (sheet, section 2). Left out: a line `"version": …` can also pin a dependency, so the rule needs each project to name which file holds its own version; and no caller of the first try-out meets the noise it removes. Question 1-b.
+- **"A change that only raises the version string counts as quiet"** (sheet, section 2). Left out: a line `"version": …` can also pin a dependency, so the rule needs each project to name which file holds its own version; and no caller of the first try-out meets the noise it removes. The principal: "yes!" (answer 65, P).
 - **The report of invisible and bidirectional characters** (sheet, section 2, a lean). Left out: the sheet asks to look for an existing tool before a line is written, and that lookup is not done.
 - **Imports of an instruction file** as never quiet (M3-b names "anything they import"). Left out: it needs a parser of `@` imports; the named instruction files themselves are covered.
 - **A form of output for another program.** No caller exists yet.
 
-## Questions for the principal
+## Questions, as answered
 
-- **1-a** Quiet paths as a git attribute in `.gitattributes`, or a file of Werkstatt's own (answer 17)? Lean: the attribute; git matches the paths and reads them from a named commit. The build can start on the lean.
-- **1-b** The version-only rule left out for now? Lean: yes. The build can start on the lean.
-- **1-c** The drill of your read needs "a section that is marked" [D 101: 253]. This piece marks whole files, not sections of a file. Is that enough for the drill? Lean: yes. The build can start on the lean.
-- **1-d** Where the outcome of a guard's trial on the workstation is noted. Lean: decided with the first caller. The build can start on the lean.
+Source: `openspec/stage-3-answers.md` on the branch `build`, "The principal's reply on issue 14" (P, 2026-12-02, not recorded as rounds). No question is open.
+
+- **1-a** Quiet paths are a git attribute in `.gitattributes`: "I like it, let's try!" (answer 65). A trial.
+- **1-b** The version-only rule is left out: "yes!" (answer 65).
+- **1-c** For the drill of the principal's read, marked files are enough: "ok!" (answer 66).
+- **1-d** Where the outcome of a guard's trial on the workstation is noted is decided with the first caller. Decided by the agent and listed, as the answers file has it for a question of detail (answer 69).
+- The piece is built as a guard: "Ok!" (answer 68).
 
 ## Capabilities
 

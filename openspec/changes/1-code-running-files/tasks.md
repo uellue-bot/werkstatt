@@ -18,7 +18,7 @@ No example of `design/examples.md` covers this piece; the tests cite the scenari
 ## 3. Use on real history
 
 - [ ] 3.1 Run the command over the merged pull requests of `uellue/skills` and `uellue/energymanager` (public; a bare fetch needs no credential) with a trial declaration for each. Verified by: a table in the pull request's text for agents: per pull request the files listed and the files quiet.
-- [ ] 3.2 Say from 3.1 how often the plugin's manifest is the only listed file, as the fact for question 1-b. Verified by: the count in the same table.
+- [ ] 3.2 Say from 3.1 how often the plugin's manifest is the only listed file, as the fact by which the left-out version-only rule is looked at again after the trial. Verified by: the count in the same table.
 - [ ] 3.3 Count the lines the 200-character rule lists in `design/` of this repository. Verified by: the count; a value that lists ordinary text is raised and the change says so.
 
 ## 4. Documentation and check
