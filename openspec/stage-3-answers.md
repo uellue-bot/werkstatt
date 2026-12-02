@@ -120,6 +120,15 @@ All **P**: one comment by the account `uellue` on `uellue-bot/werkstatt` issue 1
 - **72** "No idea -- main thing is that they are closed, no noise. Not important, we fix wrong behavior there in tests." The leans stand.
 - **73** "Review was always helpful, let's do that." The reply stands under choice (b), all fifteen; read as (b).
 
+## The principal's reply on issue 15
+
+Four follow-ups to the reply on issue 14, answered inline on `uellue-bot/werkstatt` issue 15 on 2026-12-02. Each reply stands under the choice it answers.
+
+- **74** (from 50) devvm's default for sharing stays as it is; only the agent switch turns sharing off: "That sounds like agood idea!" Choice (a).
+- **75** (from 51) A question "do you trust this remote?" at first use in place of `DEVVM_TRUSTED_REMOTES`; the remembered answer is tied to the content of `.devvm/` at that commit, so a changed definition asks again and shows what changed; `-y` skips the question only for content already trusted, and a separate, longer option stands for "trust whatever is there": "Let's try that!" A trial.
+- **76** (from 55) `devvm create --agent NAME`, stored with the VM for its life, and one short line in the workstation's settings that makes `--agent` the default there, with `--no-agent` for the other kind: "sounds good!" Choice (a). The enrolment's own values stay in `site.env`.
+- **77** (from 67) A release is the tip of a `stable` branch per repository, moved only by the principal; a plain `update` goes there; `update --candidate` stays: "yes let's do that!" Choice (a).
+
 ## Cost, model, merging
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
