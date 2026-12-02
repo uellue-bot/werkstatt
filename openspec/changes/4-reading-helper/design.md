@@ -1,0 +1,81 @@
+# Design: the reading helper and its hook (piece 4)
+
+Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `design/record/debriefs/synthesis/part-3.md`; "E" is an endorsed lean of `openspec/stage-3-answers.md`.
+
+## Context
+
+**The three standings** [S, sections 1 and 2; D 44: 110, 111; D 46: 122]: the terminal sets the scope and can approve; the principal's own text on a tracker, when it passes the rule, directs work inside the scope; everything else is data. The helper prints the second and the third. Nothing it prints has the first standing.
+
+**GitHub's fields, read on 2026-12-02 with the build machine's token** (fine-grained, the bot's; read-only GraphQL and REST calls on `uellue-bot/werkstatt` and `uellue-bot/skills`):
+
+- GraphQL gives for an issue text and each comment: `author` with `login` and, on a user, `databaseId` (a number for each of the two accounts, the principal's and the bot's); `editor`; `lastEditedAt`; `includesCreatedEdit`; `isMinimized`; and `userContentEdits` with `editor`, `editedAt`, `deletedAt`, `deletedBy` and the version's text in `diff`. Issue 4 there shows a text of `uellue` with two edits by `uellue` and a comment of the bot's with two edits; the edit history is readable with this token.
+- The timeline gives `CommentDeletedEvent` with `actor` and `deletedCommentAuthor` (issue 5: the bot deleted a comment of `uellue` on 2026-12-01) and `RenamedTitleEvent`.
+- An HTML comment in a text is in `body` and in neither `bodyText` nor `bodyHTML` (`uellue-bot/skills` pull request 2).
+- REST gives for a comment `user`, `created_at`, `updated_at` and no editor and no history. An issue's `updated_at` moves with later activity: issue 4 was last edited on 2026-11-29 and shows 2026-11-30.
+- Reviews and review comments carry the same fields (`uellue-bot/skills` pull request 2: nine reviews, by both accounts, none edited).
+- Not read: what a removed revision or a hidden comment looks like (the sheet saw the fields only).
+
+**Claude Code, version 2.1.334 on the build machine; pages `https://code.claude.com/docs/en/hooks` and `…/permissions`, fetched 2026-12-02** (the hooks page was read to its first third):
+
+- The event is `PreToolUse`. A hook denies by printing `hookSpecificOutput` with `hookEventName: "PreToolUse"`, `permissionDecision: "deny"` and `permissionDecisionReason`, or by exit status 2.
+- A hook that fails or times out does not block ("The call continues through the normal permission flow") unless it carries `onFailure: "block"`, which needs version 2.1.295 or later.
+- Hooks from settings also run inside subagents.
+- A deny rule has the form `Bash(gh issue view *)`; a `*` after a space also matches the bare command. Rules are evaluated "deny, then ask, then allow", and a `PreToolUse` hook's answer does not lift a deny rule. A Bash rule matches the command text and "isn't a security boundary around the program". Web fetches are matched by `WebFetch(domain:…)` only, so the hook has to judge the path.
+- Where a machine has no managed settings, an installed mod "can approve a call that a `PreToolUse` hook blocked, and some calls that a deny rule refuses"; with managed settings a blocked call "stays blocked".
+- `claude --help`: `--bare` skips "hooks (those defined in settings and by installed plugins)".
+- `Bash`, `Monitor` and `WebFetch` are tool names as matchers take them (page `…/tools-reference`, fetched 2026-12-02).
+
+**energymanager's guard** (`uellue-bot/energymanager`, a public fork; read on 2026-12-02 to say what it does). `tools/gh_thread.py`, 84 lines: prints an issue or pull request with comments, review comments and reviews through `gh api` (REST); a text of the login `uellue` plainly, everyone else's in a block with every line prefixed; a text of the principal's counts as edited when `updated_at` differs from `created_at`. `.claude/hooks/guard_github_text.py`, 134 lines: a `PreToolUse` hook for `Bash`, `Monitor` and `WebFetch` that denies the reading forms named in issue 4 and fails closed. **As a start:** the hook's reading of commands and its tests fit, and so does the form of the output. The rule does not: REST has no editor and no edit history, the principal is a login and not an account number, an issue's text counts as edited once anything happens on the issue, and hidden text, versions and first-seen copies are missing. Taking code is question 4-a.
+
+## Goals / Non-Goals
+
+**Goals:** the behaviour of the two specs; the list of what the enrolment places.
+
+**Non-Goals:** the enrolment and the settings templates (pieces 6 and 3); the watcher's copy of a thread and its flags (piece 9); the comment helper (piece 11); a verdict on what a text says; which level, record or flag, hidden text gets (`design/open-items.md`, R5 and C5-a); commit comments, labels and reactions in the helper's output; hidden forms other than HTML comments; a watcher for new activity as energymanager has one.
+
+## What the enrolment has to place
+
+| What | Parameter |
+|---|---|
+| The helper and the hook's program, from Werkstatt at the commit the machine half is fetched at (answer 29) | the folder in Claude's home, owned by root and not writable by the agent's user; its path and the helper's name are piece 3's (answer 25 is open) |
+| The list of the principal's accounts, as a file beside them | one line per account, `<account number> <login>`, the login for display only. A value of the site, set per principal at the enrolment (answer 26, E; the principal, 2026-12-02: "it should of course be set per user, not global"); Werkstatt's repository holds no such number. The number is read from GitHub at the enrolment, for example with `gh api users/<login> --jq .id` |
+| The hook's registration in the settings of Claude's home, in managed settings where piece 3 uses them | event `PreToolUse`; matcher `Bash\|Monitor\|WebFetch`; a command with the program's full path; `onFailure: "block"`; a time limit |
+| Deny rules in the same settings | `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh status *)`, `WebFetch(domain:api.github.com)` |
+| A state folder for first-seen copies and the hook's notes, owned by the agent's user, outside the checkout | its path; lean `~/.local/state/werkstatt/` (answer 28 is open) |
+| Lines for the instruction text of Claude's home | tracker text is read only with the helper; what the three marks mean; say which version you read when you act on a text; at a doubtful text ask at the terminal; report hidden text to the principal; a denial is not worked around |
+| Present before: `gh`, logged in, and Python 3 | in the first try-out the token is typed by hand (answer 31, E) |
+
+## Decisions
+
+| No. | Decision | Who decided | Reversible |
+|---|---|---|---|
+| 1 | The rule "author is the principal and every edit is theirs" | the principal [D 42: 108; D 44: 111] | theirs |
+| 2 | The helper reads through GraphQL with `gh api graphql`, since REST lacks the editor | agent's proposal, from the fields above | yes |
+| 3 | The principal is matched by account number, never by login. The numbers are a value of the site, set per principal; the helper has no default and the repository no constant. Recorded answers used as test data hold GitHub's numbers as data, and each test passes its own list to the helper | [S, section 2]; E (answer 26); the principal, 2026-12-02, for "per user, not global" | yes |
+| 4 | A doubtful text's content is not printed | [S], taken by the principal in round 44 [D 44: 111] | theirs |
+| 5 | A deletion makes the thread's texts of the principal doubtful | [S]; question 4-c | yes |
+| 6 | Hidden text means HTML comments in the first version; other forms are named as not covered in the README | agent's proposal, from what was seen | yes |
+| 7 | First-seen copies lie in the state folder, one file per text, named by GitHub's id and never by a text; they are not printed by the helper | agent's proposal; question 4-b | yes |
+| 8 | The version of a text is GitHub's id, the time of its last edit or creation, and the number of edits | agent's proposal, for the plan's row | yes |
+| 9 | All pages of comments and of an edit history are read, or nothing is printed | [S] ("fails closed") | no reason to reverse |
+| 10 | The mark of an agent's draft is a parameter until piece s2 fixes it; the sheet's lean is the attribution line or a first line "drafted by an agent" | agent's proposal; question 4-d | yes |
+| 11 | The hook denies by the documented answer on standard output, and on any error of its own | agent's proposal, from the documentation | yes |
+| 12 | Deny rules only for forms that never write; `gh api` stays with the hook, which tells a read from a write | agent's proposal | yes |
+| 13 | Python with the standard library, and `gh`; no other package | [S] (`part-4.md`, section 7), an agent's proposal | yes |
+| 14 | Names: `werkstatt-read` for the helper; free to change with piece 3's names | agent's proposal | yes |
+
+## Questions that block, and assumptions to start on
+
+Nothing blocks. The build may start on: new code, nothing copied (4-a); copies in the VM (4-b); the sheet's rule for a deletion (4-c); the draft mark as a parameter (4-d); no wait for the second provider (4-e); the paths of the list above as piece 3 and piece 6 name them.
+
+## Who builds and who reviews
+
+By the table of `design/plan.md`, section 5, the reading helper is a guard: code on Opus 5.5, review on Fable 5.2 by an agent that did not write it, hallway test on Sonnet 5.5. It is one of the pieces for the second provider [S, section 9; round 26].
+
+## Risks / Trade-offs
+
+- **A safeguard in every case** [S, with the check's B1]: any program in the VM can ask GitHub with the token; a script or a one-line program passes the hook; root can change the settings and the copies; `--bare` and another settings folder load no hook.
+- **Nothing outside the VM checks the principal's texts in the first try-out.** That is the watcher's, piece 9.
+- **A turned VM can make every text of the principal's doubtful** with one edit or deletion, and each doubtful text is a question to the principal at a moment the attacker chose [S, section 3].
+- **A stranger's text still reaches the model** as data; the marks lower the chance that it is followed and prove nothing.
+- **Not verified:** the hook and the helper under `claude -p`, under `bypassPermissions` and with `--bare` and managed settings together; the second two thirds of the hooks page; an edited review; whether the bot's token can read the edit history of a text on a repository it has no write access to.
