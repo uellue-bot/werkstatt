@@ -6,7 +6,7 @@
 
 **Changes for you:** four new lines in `site.env`.
 
-**To decide:** whether the tree is sent from the workstation and not fetched by the machine (d7-a).
+**Decided by you:** the workstation sends the tree to the machine; the machine does not fetch it. **Still open:** how a machine is marked as an agent machine.
 
 ## For agents
 
