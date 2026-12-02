@@ -2,9 +2,9 @@
 
 ## For people
 
-Every SSH connection devvm makes switches off agent forwarding, X11 forwarding and local commands, whatever `~/.ssh/config` says. `devvm ssh -A` is refused by default; the refusal names the one line in `site.env` that allows it and says why forwarding into a VM is seldom a good idea. With that line, `-A` forwards and prints a one-line warning. `-X` and `-Y` are refused.
+Every SSH connection of devvm switches off agent forwarding, X11 and local commands, against `~/.ssh/config` too. `devvm ssh -A` is refused by default; the refusal names the one line in `site.env` that allows it and says why forwarding into a VM is seldom a good idea. With that line, `-A` forwards and prints a one-line warning, except into an agent machine, where it is always refused. `-X` and `-Y` are refused.
 
-Decided by the principal (answers 49, 49a); nothing left to decide. Harmless input: `devvm ssh -A true` must be refused; with `ForwardAgent yes` for all hosts, the VM must see no agent socket.
+Decided by the principal (answers 49, 49a, 76); nothing left to decide. Harmless input: `devvm ssh -A true` must be refused; with `ForwardAgent yes` for all hosts, the VM must see no agent socket.
 
 ## For agents
 
@@ -21,6 +21,7 @@ Not reviewed by a person. Serves piece d4 of `design/plan.md`, section 3. Refs u
 - `-o ForwardAgent=no -o ForwardX11=no -o PermitLocalCommand=no` first among the options of every connection (issue 4; sheet D4).
 - `devvm ssh` checks what `ssh` would do with the given arguments and refuses a connection that would forward an agent or X11 or allow a local command.
 - `devvm ssh -A` is refused unless `site.env` has `DEVVM_SSH_FORWARD_AGENT=1`; then it forwards, with a warning. "Make the state off, refused the default, and say how to enable when refused, and short reference why that is maybe not the best idea." (the principal; answers file, 49a P, which is later than 49 and 7 E).
+- Into a VM marked as an agent machine (`create --agent`, defined in `d7-devvm-agent-machine`), `-A` is refused whatever that line says (answers file, 76 P: one switch, whose mark implies no forwarded SSH agent).
 - No second option name: "If people want to forward, they will forward, no matter what we call it" (answers file, 49 P). A `--forward-agent` option, which the first version of this change had, is not built.
 
 ### Persona, request, premises

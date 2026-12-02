@@ -58,3 +58,14 @@ With `DEVVM_SSH_FORWARD_AGENT=1` in `site.env`, `devvm ssh -A [ARGS]` SHALL prin
 #### Scenario: Plain ssh on a workstation that allows -A (assumed; answers file, 49 P)
 - **WHEN** the same workstation has `ForwardAgent yes` for all hosts in the user's SSH configuration and `devvm ssh 'echo ${SSH_AUTH_SOCK:-none}'` runs
 - **THEN** the output is `none`
+
+### Requirement: no agent is forwarded into an agent machine
+For a VM that carries the mark of an agent machine (as the change `d7-devvm-agent-machine` defines and stores it), `devvm ssh -A` SHALL be refused whatever `DEVVM_SSH_FORWARD_AGENT` says, with a message that says the VM is an agent machine and that no setting allows it.
+
+#### Scenario: `-A` into an agent machine on a workstation that allows `-A` (assumed; answers file, 76 P, as put by the build session: the mark implies no forwarded SSH agent)
+- **WHEN** `site.env` has `DEVVM_SSH_FORWARD_AGENT=1` and `devvm -n VM ssh -A` runs for a VM made with `create --agent`
+- **THEN** no connection is made, the exit status is not 0, and the message names the VM as an agent machine
+
+#### Scenario: `-A` into an ordinary VM on the same workstation (assumed)
+- **WHEN** the same command runs for a VM made with `--no-agent`
+- **THEN** it forwards, with the warning
