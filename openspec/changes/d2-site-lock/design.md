@@ -14,7 +14,7 @@ Not reviewed by a person. Line numbers are of `~/devvm/devvm` at `2649ab5`, look
 |---|---|---|---|
 | 1 | The lock holds against the environment, with one way out: a flag on the one command. | endorsed lean (answers file, 4 E; D 8) | yes |
 | 2 | One list, `DEVVM_SITE_LOCKED`, instead of one switch per setting. Three users exist: the shared checkout and the mounts here, the settings of d3 and d4. The names are open to the principal and to devvm's maintainers. | agent's proposal | yes, until a site uses it |
-| 3 | The size limits behave as today unless the site lists them. So no default changes for a user who sets nothing. | agent's proposal; question d2-a | yes |
+| 3 | The size limits behave as today unless the site lists them. So no default changes for a user who sets nothing. | the principal: "Yes, we let people do what they want to do." (answers file, 50 P) | yes |
 | 4 | A value that is not applied does not stop `create`; the site's value is used and a message says so. The owner rejected "clamping silently" for the limits (F10 of devvm's requirements); this is not silent, and issue 2 words it so ("does not get one, and `create` says why"). The other choice, refusing, would stop every project whose committed `config.env` sets the value. | agent's proposal | yes |
 | 5 | The way out is a global option before the command, like `-n`: the settings are read before the command is known (line 183 on), and d3 needs the same option for commands other than `create`. | agent's proposal | yes |
 | 6 | `DEVVM_MOUNTS_READONLY` and the word `readwrite`. Under a locked 1, `readwrite` does not count. **Issue 2 says two things here:** its second proposal makes read-only "the default ... with `readwrite` as the word to type for an exception", its acceptance says a project's writable mount "does not get one". The two settings states (set; set and locked) give each sentence its case. | agent's proposal | yes |
@@ -27,7 +27,8 @@ Not reviewed by a person. Line numbers are of `~/devvm/devvm` at `2649ab5`, look
 
 ## Questions
 
-- **d2-a (the build can start on the lean):** do the size limits change for every user, so that the environment no longer sets them? Lean: no. They stay as documented, and a site that wants them fixed lists them.
+- **d2-a, answered:** the size limits stay as documented; the environment sets them (answers file, 50 P).
+- **Open with the principal, this change waits for it (answers file, 50 P):** "So defaults, not changeable, but user can override, and also make the override the default. I guess we'll have documentation why the default is no sharing?" devvm's default today is a shared checkout (`defaults.env`, line 44); the sentence takes "no sharing" as the default. That question, and what the lock is for an agent machine, are put back to the principal; decisions 1, 2 and 4 to 8 are not revised until the answer is in.
 - **d2-b (the build can start on the lean):** names. `DEVVM_SITE_LOCKED`, `--unlock`, `DEVVM_MOUNTS_READONLY`, `readwrite` are the agent's; devvm's upstream has other maintainers who may want others.
 
 ## Seam with d7
