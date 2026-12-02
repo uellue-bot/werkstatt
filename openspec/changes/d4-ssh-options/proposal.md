@@ -2,9 +2,9 @@
 
 ## For people
 
-Every SSH connection devvm makes switches off agent forwarding, X11 forwarding and local commands, whatever `~/.ssh/config` says. `devvm ssh -A`, `-X` and `-Y` are refused. To forward your agent on purpose you type `devvm ssh --forward-agent`, which prints the warning; a site can refuse that too.
+Every SSH connection devvm makes switches off agent forwarding, X11 forwarding and local commands, whatever `~/.ssh/config` says. `devvm ssh -A` is refused by default; the refusal names the one line in `site.env` that allows it and says why forwarding into a VM is seldom a good idea. With that line, `-A` forwards and prints a one-line warning. `-X` and `-Y` are refused.
 
-To decide: this changes a default for every user of devvm (d4-a). Today the README says "no agent forwarding", while the code passes your SSH configuration and `-A` through. Harmless input: `devvm ssh -A true` must be refused; with `ForwardAgent yes` for all hosts, the VM must see no agent socket.
+Decided by the principal (answers 49, 49a); nothing left to decide. Harmless input: `devvm ssh -A true` must be refused; with `ForwardAgent yes` for all hosts, the VM must see no agent socket.
 
 ## For agents
 
@@ -20,18 +20,18 @@ Not reviewed by a person. Serves piece d4 of `design/plan.md`, section 3. Refs u
 
 - `-o ForwardAgent=no -o ForwardX11=no -o PermitLocalCommand=no` first among the options of every connection (issue 4; sheet D4).
 - `devvm ssh` checks what `ssh` would do with the given arguments and refuses a connection that would forward an agent or X11 or allow a local command.
-- `devvm ssh --forward-agent`, with a warning (answers file, 7 E).
-- `DEVVM_SSH_FORWARD_AGENT=0` in `site.env` refuses the flag (answers file, 7 E: "a site's lock ... can refuse it").
+- `devvm ssh -A` is refused unless `site.env` has `DEVVM_SSH_FORWARD_AGENT=1`; then it forwards, with a warning. "Make the state off, refused the default, and say how to enable when refused, and short reference why that is maybe not the best idea." (the principal; answers file, 49a P, which is later than 49 and 7 E).
+- No second option name: "If people want to forward, they will forward, no matter what we call it" (answers file, 49 P). A `--forward-agent` option, which the first version of this change had, is not built.
 
 ### Persona, request, premises
 
 - **Persona:** the manager (`design/stakeholders.md`), whose SSH configuration serves other hosts as well.
 - **What the request named:** three options. I read them as the whole ask. Port forwarding (`-L`, `-R`, and such lines in the configuration) is left as it is: the README documents `devvm ssh -L`.
-- **Premises nobody confirmed:** the flag's and the setting's names; that there is no flag for X11.
+- **Premises nobody confirmed:** the setting's name; the wording of the refusal and of the warning; that nothing allows X11.
 
 ### Behaviour towards the user
 
-Changes for every user: an agent or X11 forwarding set in `~/.ssh/config` no longer applies to devvm's connections; `devvm ssh -A`, `-X`, `-Y` fail with a message that names `--forward-agent`.
+Changes for every user: an agent or X11 forwarding set in `~/.ssh/config` no longer applies to devvm's connections; `devvm ssh -X` and `-Y` fail; `devvm ssh -A` fails until the workstation's `site.env` allows it, with a message that names the line.
 
 ### Examples
 
@@ -40,7 +40,7 @@ No example in `design/examples.md` names this piece. Scenarios come from the acc
 ### The guard
 
 - **Harmless inputs:** `devvm ssh -A true` (refused before any connection); and with `ForwardAgent yes` for all hosts, `devvm ssh 'echo ${SSH_AUTH_SOCK:-none}'` prints `none`. Noted in the unit tests, in the log of `tests/e2e/lifecycle.sh`, and as two commands on the page "try this".
-- **What holds when a read misses:** before an interactive connection devvm asks `ssh` itself what it resolved (`ssh -G`) and refuses unless the three values are `no`; nobody has to read a configuration file.
+- **What holds when a read misses:** before an interactive connection devvm asks `ssh` itself what it resolved (`ssh -G`) and refuses unless the three values are `no` (agent forwarding may be on only where `site.env` allows it and the person typed `-A`); nobody has to read a configuration file.
 - **What it does not hold against:** a connection made with plain `ssh` beside devvm; port forwardings; an `ssh` binary on the workstation that is not OpenSSH.
 
 ### Capabilities
