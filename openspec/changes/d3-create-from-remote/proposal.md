@@ -2,9 +2,11 @@
 
 ## For people
 
-`devvm -n VM create --from REMOTE` makes a VM without a checkout on the workstation. At first use it asks whether you trust the remote's `.devvm/`, as Claude Code asks about a folder, and remembers the answer for that content. A changed `.devvm/` asks again and shows what changed. The copy is kept for the VM's life. The work repository (`--work`, `--branch`) is cloned inside the VM only.
+`devvm -n VM create --from REMOTE` makes a VM without a checkout on the workstation. It asks once whether you trust the remote's `.devvm/`; changed content asks again and shows the change. The work repository is cloned inside the VM only.
 
-A trial, as you decided (answer 75); no list of remotes. Harmless input: a remote whose `.devvm/commands.sh` prints a marker, and the answer "no"; the marker must never appear on the workstation.
+**Open, yours to decide:** "never from the bot's fork" is no longer enforced; `--from` takes any remote you say yes to. Choose: (a) accept for the trial; (b) the question warns when the remote's owner is new to this workstation; (c) the enrolment's upstream is named apart from `--from`.
+
+Harmless input: a commit message that tries to become code in a trusted `.devvm/`.
 
 ## For agents
 
@@ -16,7 +18,7 @@ Not reviewed by a person. Serves piece d3 of `design/plan.md`, section 3. Refs u
 
 ### What changes
 
-- `create --from REMOTE [--commit REV] [--work REMOTE] [--branch BRANCH]`, with `-n VM` (issue 3; sheet D2).
+- `create --from REMOTE [--commit REV] [--work REMOTE] [--branch BRANCH]`, with `-n VM` (issue 3; sheet D2). With the agent switch of `d7-devvm-agent-machine` the one form is `devvm -n VM create --agent --from REMOTE`; `create --agent` requires `--from` (answers file, 5 E), and an agent machine always has a stored definition.
 - A question at first use in place of a list: "Maybe instead add a 'do you trust this folder / remote' question like Claude does it? and `-y` to override?" (the principal; answers file, 51 P), settled as a trial with "Let's try that!" (75 P): the remembered answer is tied to the content of `.devvm/` at the commit used; a changed definition asks again and shows what changed; `-y` skips the question only for content already trusted; a separate, longer option stands for "trust whatever is there", here `--trust-unread-definition`.
 - `DEVVM_TRUSTED_REMOTES`, which the first version of this change had, is gone: "I'm too lazy to maintain sth like that" (51 P). With it go the check that the commit lies on the remote's main branch, and the rule that a site with such a list reads no `.devvm/` from the current folder.
 - A stored definition per VM in the pool; later commands on that VM read `.devvm/` from there and from nowhere else (answers file, 6 E).
@@ -38,8 +40,9 @@ No example in `design/examples.md` names this piece (E52 to E57 are the enrolmen
 
 ### The guard
 
-- **Harmless inputs:** (1) a remote whose `.devvm/commands.sh` and `config.env` print `d3-marker`, with the answer "no", with no terminal, and with `-y`: the marker appears in no output and no VM is made. (2) A work remote and branch with the same files: the marker appears in no output on the workstation, whatever is answered. Noted in the unit tests and in the log of the test of the whole on the sandbox (`design/plan.md`, section 4).
-- **What holds when a read misses:** this guard asks a person, and a "yes" without reading lets the definition run; that is the trial's known weak side, as with Claude Code's question. What still holds then: nothing of a definition is sourced before a "yes" for exactly that content; a later change of the content cannot ride on the old "yes"; the work repository's `.devvm/` is never sourced; and the answers lie in a file of the workstation that no VM can write.
+- **Harmless input found by the review (finding V1), reproduced on 2026-12-02 with git 2.47.3:** the trusted `.devvm/commands.sh` holds `# stamp: $Format:%b$`, the repository's root `.gitattributes` holds `.devvm/commands.sh export-subst`, and a later commit that changes no file of `.devvm/` has `echo INJECTED-ON-WORKSTATION` in its message. The tree id of `.devvm/` is the same for both commits, so nothing is asked; the stored `commands.sh` must hold the line with `$Format:%b$` unchanged and no `echo`. Noted in the unit tests.
+- **Further harmless inputs:** (1) a remote whose `.devvm/commands.sh` and `config.env` print `d3-marker`, with the answer "no", with no terminal, and with `-y`: the marker appears in no output and no VM is made. (2) A work remote and branch with the same files: the marker appears in no output on the workstation, whatever is answered. Noted in the unit tests and in the log of the test of the whole on the sandbox (`design/plan.md`, section 4).
+- **What holds when a read misses:** this guard asks a person, and a "yes" without reading lets the definition run; that is the trial's known weak side, as with Claude Code's question. A trusted definition is code on the workstation and can do anything there, also to devvm's own settings and to how devvm reads the mark of an agent machine; so the guard is this question and nothing after it. What still holds then: nothing of a definition is sourced before a "yes" for exactly that content, and what is stored is checked, file by file, against the ids that were trusted; a later change of the content cannot ride on the old "yes"; the work repository's `.devvm/` is never sourced; and the answers lie in a file of the workstation that no VM can write.
 - **What it does not hold against:** a definition trusted without being read (`--trust-unread-definition`, or a quick "y"); whoever can write the answers file or the pool on the workstation; `provision.sh`, which runs in the VM by design.
 
 ### Capabilities
@@ -48,4 +51,4 @@ No example in `design/examples.md` names this piece (E52 to E57 are the enrolmen
 
 ### Impact
 
-`~/devvm/devvm` (start-up, lines 118 to 304; `cmd_create`; `cmd_destroy`; `cmd_status`; `cmd_test`; `cmd_push`; `cmd_fetch`; `next_steps`; `usage`), `README.md`, `design/requirements.md`, `design/spec.md`, `tests/`. `tar` on the workstation is used for the first time and is to be named in N7 of devvm's requirements; no third-party dependency.
+`~/devvm/devvm` (start-up, lines 118 to 304; `cmd_create`; `cmd_destroy`; `cmd_status`; `cmd_test`; `cmd_push`; `cmd_fetch`; `next_steps`; `usage`), `README.md`, `design/requirements.md`, `design/spec.md`, `tests/`. No new dependency: the definition is written with git alone (the first version used `tar`).

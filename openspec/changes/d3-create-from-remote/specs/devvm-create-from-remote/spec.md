@@ -4,8 +4,8 @@
 For a VM that was not made with `--from`, devvm SHALL act on the git repository of the current folder and source its `.devvm/config.env` and `.devvm/commands.sh` before it runs a command. This is the behaviour at `2649ab5` (`~/devvm/design/spec.md`, "Components"), stated here because no spec existed.
 
 #### Scenario: A command in a checkout (assumed)
-- **WHEN** a command runs in a checkout and addresses a VM that was not made with `--from`
-- **THEN** it behaves as at `2649ab5`
+- **WHEN** `devvm status` runs in a checkout whose `.devvm/commands.sh` prints a marker, for that checkout's VM, which was not made with `--from`
+- **THEN** the marker is printed, as at `2649ab5`
 
 ### Requirement: create --from asks whether the remote's definition is trusted
 `devvm -n VM create --from REMOTE [--commit REV]` SHALL fetch REV (by default the head of the remote's default branch), print the commit id, and, unless this content is already trusted, show the remote, the commit and the files of its `.devvm/` and ask whether to trust them. Before a "yes", devvm SHALL NOT source or run any file of that `.devvm/` and SHALL NOT create anything. A commit without `.devvm/` asks nothing.
@@ -28,6 +28,17 @@ An answer SHALL be remembered in a file of the invoking user on the workstation,
 #### Scenario: A changed definition (assumed; answers file, 75 P)
 - **WHEN** a VM is made from the same remote at a commit whose `.devvm/` differs from the one trusted
 - **THEN** `create` shows the difference between the trusted `.devvm/` and the new one, with control characters removed, and asks again
+
+### Requirement: what is stored and sourced is exactly the trusted content
+The files of a definition SHALL be written from the objects of the trusted `.devvm/` tree, without any substitution or conversion, and each SHALL be checked against its id in that tree before anything is sourced. No field of the commit and no file outside `.devvm/` SHALL change them. A `.devvm/` that holds an entry other than a regular file or a folder SHALL stop `create` with the entry's name.
+
+#### Scenario: A commit message that tries to become code (assumed; review of 2026-12-02, finding V1, reproduced)
+- **WHEN** the trusted `.devvm/commands.sh` holds the line `# stamp: $Format:%b$`, the root `.gitattributes` holds `.devvm/commands.sh export-subst`, and `create --from` runs at a later commit that changes no file of `.devvm/` and whose message holds `echo INJECTED-ON-WORKSTATION`
+- **THEN** there is no question, the stored `commands.sh` holds `# stamp: $Format:%b$` unchanged, and `INJECTED-ON-WORKSTATION` appears in no output
+
+#### Scenario: A link in the definition (assumed; review, finding V1)
+- **WHEN** the `.devvm/` of the commit holds `commands.sh` as a link to a path of the workstation
+- **THEN** `create` stops before the question, names the entry, and stores nothing
 
 ### Requirement: only a person at a terminal, or the longer option, gives new trust
 For content not yet trusted, `create --from` without a terminal SHALL stop and print what to run. `-y` SHALL NOT answer the question. `--trust-unread-definition` SHALL proceed without the question and remember the content as trusted without having been read.
@@ -55,7 +66,15 @@ For content not yet trusted, `create --from` without a terminal SHALL stop and p
 
 #### Scenario: A project without `.devvm/` (assumed; wt-10, finding W10-9)
 - **WHEN** the commit has no `.devvm/` folder
-- **THEN** the VM is made with the defaults and the site's settings
+- **THEN** the VM is made with the defaults and the site's settings, and an empty definition with the remote and the commit is stored
+
+#### Scenario: A later command for a VM whose definition is empty (assumed; review, finding V13 c)
+- **WHEN** `devvm -n VM status` runs for that VM in a checkout whose `.devvm/commands.sh` prints a marker
+- **THEN** the marker is not printed
+
+#### Scenario: An agent machine from a remote (assumed; answers file, 76 P and 5 E)
+- **WHEN** `devvm -n VM create --agent --from R` runs and the content is trusted
+- **THEN** the VM carries the mark that `d7-devvm-agent-machine` defines and has a stored definition, and no later command for it sources a `.devvm/` of the current folder
 
 ### Requirement: the work repository is cloned inside the VM only
 `--work REMOTE` and `--branch BRANCH` SHALL name what the VM clones into `~/<repository name>` after its provisioning and before the snapshot `clean`; without `--work`, the remote of `--from` is cloned. devvm SHALL NOT give the work remote or branch to a git command on the workstation, and SHALL NOT read any file of it there. A VM made with `--from` shares no checkout.
