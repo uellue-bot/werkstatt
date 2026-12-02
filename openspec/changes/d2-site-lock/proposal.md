@@ -2,9 +2,9 @@
 
 ## For people
 
-Little is left of this piece. You chose one switch: `devvm create --agent NAME` marks a VM as an agent machine, and the mark means nothing shared (specified in the change `d7-devvm-agent-machine`). So the site's list of locked settings, `--unlock`, and the read-only default for mounts are dropped. What remains: `create` prints, before it creates anything, each folder the VM will share and whether it is writable, or that it shares nothing.
+**The review and the writer both propose to withdraw this piece.** If you agree, its one remaining requirement moves to d7; until you say so, d7 does not take it and this change stands.
 
-Nothing to decide, unless you want this one remaining line built as part of d7 instead of as a change of its own (lean: fold it into d7).
+Little is left: you chose one switch, `devvm -n VM create --agent --from REMOTE`, whose mark means nothing shared (specified in `d7-devvm-agent-machine`). So the list of locked settings, `--unlock` and the read-only default for mounts are dropped. What remains: `create` prints, before it creates anything, each folder the VM will share and whether it is writable, or that it shares nothing.
 
 ## For agents
 
@@ -14,7 +14,7 @@ Not reviewed by a person. Serves piece d2 of `design/plan.md`, section 3. Refs u
 
 "No shared repository, worktree or host folder between an agent's machine and the workstation, as a trial" (`design/design.md`, section 1; D 15, 26), and "the unsafe way needs a specific action" (D 8). At `2649ab5` the shared checkout is the default (`defaults.env`, line 44), a project's `config.env` overrides whatever the site sets (`README.md`, "Configuration"), and a mount is writable unless `readonly` is written. A `DEVVM_SHARE_WORKSPACE=0` in `site.env` "is not a lock" (open item V2-b).
 
-The principal answered this with one switch instead of a lock: `devvm create --agent NAME`, the mark stored with the VM for its life, `DEVVM_AGENT_DEFAULT=1` in `site.env` to make it the workstation's default, `--no-agent` for the other kind ("sounds good!", answers file, 76 P; "One switch sounds good", 55 P). devvm's default for sharing stays as it is for ordinary VMs; only the agent switch turns sharing off (74 P).
+The principal answered this with one switch instead of a lock: `devvm -n VM create --agent --from REMOTE` (answer 76 writes `--agent NAME`; the name is the VM's, given with `-n`), the mark stored with the VM for its life, `DEVVM_AGENT_DEFAULT=1` in `site.env` to make it the workstation's default, `--no-agent` for the other kind ("sounds good!", answers file, 76 P; "One switch sounds good", 55 P). devvm's default for sharing stays as it is for ordinary VMs; only the agent switch turns sharing off (74 P).
 
 ### What changes
 
