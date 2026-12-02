@@ -5,7 +5,7 @@ No example of `design/examples.md` covers this piece; the tests cite the scenari
 ## 1. Tests, written to fail first
 
 - [ ] 1.1 A test helper that builds a scratch repository with a base and a head and clones it bare, under the test's own temporary folder. Verified by: the tests below use it and leave no file behind.
-- [ ] 1.2 One failing test per scenario of the spec (fifteen), each run against the bare clone. Verified by: the test run shows fifteen failures before any code of the command exists.
+- [ ] 1.2 One failing test per scenario of the spec (sixteen), each run against the bare clone. Verified by: the test run shows sixteen failures before any code of the command exists.
 - [ ] 1.3 The harmless input of the proposal as a test: a head that declares a script quiet and changes it by one comment line. Verified by: the test fails first, and later shows both files listed.
 - [ ] 1.4 A test that the command leaves the bare repository unchanged (the list of its files before and after). Verified by: the test.
 

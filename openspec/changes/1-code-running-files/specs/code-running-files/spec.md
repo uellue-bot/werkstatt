@@ -27,7 +27,11 @@ The command SHALL read the quiet declaration from the base commit and never from
 - **THEN** both `run.sh` and the file with the declaration are listed as code
 
 ### Requirement: Changes by kind count as code in a quiet path
-The command SHALL list a changed file under a quiet path as code when its file mode changed, when it is or becomes a symbolic link, when it is binary, or when an added line holds a long encoded run. Source: sheet, section 2 ("By kind"), with its check A13 [S].
+The command SHALL list a changed file under a quiet path as code when its file mode changed, when it is or becomes a symbolic link, when it is an entry for a submodule, when it is binary, or when an added line holds a long encoded run. Source: sheet, section 2 ("By kind"), with its check A13 [S]; the submodule: review of 2026-12-02, V18.
+
+#### Scenario: A submodule (assumed)
+- **WHEN** the head adds a submodule under a quiet path, or moves one there to another commit
+- **THEN** its entry is listed as code with the reason "submodule"
 
 #### Scenario: A file mode (assumed)
 - **WHEN** the head makes a quiet file executable without changing its content
