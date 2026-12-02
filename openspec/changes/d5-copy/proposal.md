@@ -2,9 +2,9 @@
 
 ## For people
 
-`devvm cp VM:SRC DEST` copies a file or folder out of a VM, `devvm cp SRC VM:DEST` into it, with the rules of `docker cp` (what happens when the destination exists, `SRC/.` for a folder's contents, links kept as links). It uses the VM's verified host key; a VM that is off is refused.
+`devvm cp VM:SRC DEST` copies a file or folder out of a VM, `devvm cp SRC VM:DEST` into it, with the rules of `docker cp` (what happens when the destination exists, `SRC/.` for a folder's contents, links kept as links). It uses the VM's verified host key.
 
-To decide: one departure from docker. A folder copied out of a VM is never merged into a folder that already exists on the workstation (d5-a): a second copy into the same folder can otherwise be steered to write outside it. Harmless input for the standing test: exactly that second copy, which must be refused.
+To decide: one departure from docker. A folder copied out of a VM is never merged into a folder that exists on the workstation (d5-a): a second copy into the same folder can otherwise be steered to write outside it. Harmless input for the standing test: that second copy, which must be refused.
 
 ## For agents
 
