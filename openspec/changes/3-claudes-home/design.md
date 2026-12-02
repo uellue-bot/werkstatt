@@ -51,7 +51,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 
 The build can start on each lean.
 
-- **p3-a** After a merge that changes a repository's rules: the starter says at the next start that the placed rules are behind, and you run the enrolment again from the workstation. Lean: yes. If you want it later, the last requirement is dropped and the rules are as old as the enrolment.
+- **p3-a** After a merge that changes a repository's rules: the starter says at the next start that the placed rules are behind, and you run the enrolment again from the workstation. Lean: yes.
 - **p3-b** The names and paths of decision 7. Lean: as proposed.
 - **p3-c** A session that works on a repository's own `CLAUDE.md` reads its branch's version as a file and is steered by `main`'s until you merge. Lean: accept for the first try-out.
 - **p3-d** The exception for a machine that develops a plugin, as one parameter: needed for the first try-out? Lean: yes, since the skills repository is one of the three. Against it: a skill of that folder which you start by name arrives as your request, and another machine on the same fork can push to the branch (`part-3-check.md`, A7).

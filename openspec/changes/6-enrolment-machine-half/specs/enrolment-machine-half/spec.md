@@ -32,7 +32,17 @@ The machine half SHALL set the git name and e-mail of the machine's user from `b
 #### Scenario: A commit is signed, and a missing key stops a commit (`part-2.md`, section 3)
 
 - **WHEN** the user commits in the checkout after the enrolment
-- **THEN** `git log --format=%G?` shows `G` for it under `/etc/werkstatt/own-key`; with the key file moved away, `git commit` fails; and with `bot_name` or `bot_email` missing the step had stopped, naming the parameter
+- **THEN** `git log --format=%G?` shows `G` for it under `/etc/werkstatt/own-key`; with the key file moved away, `git commit` fails
+
+#### Scenario: Parameters missing (assumed)
+
+- **WHEN** `bot_name` or `bot_email` is missing
+- **THEN** the step stops, names the parameter, and sets no identity
+
+#### Scenario: A site's values are set per user, not in Werkstatt (answer 26 E; the principal, 2026-12-02: "set per user, not global")
+
+- **WHEN** the tree of the enrolment is searched for the bot's name, address and login and for the principal's account id and login
+- **THEN** it holds placeholders such as `<principal-id>` and `<principal-login>` only; every such value a step uses comes from the parameter file of row I1, and a step that needs one that is missing stops and names it
 
 ### Requirement: The checkout's remotes are the runbook's
 
@@ -84,6 +94,11 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 
 - **WHEN** `REF` holds a commit signed with a key that is not the machine's, or unsigned, that upstream does not hold
 - **THEN** the command prints that commit as foreign and ends with status 1
+
+#### Scenario: Upstream's and the machine's own commits pass (D 97: 250)
+
+- **WHEN** every commit of `HEAD..REF` is reachable from upstream or signed with the machine's key
+- **THEN** the command ends with status 0 and says how many commits of each kind it saw
 
 #### Scenario: The named way for an honest foreign commit (D 97: 250, "or on my command e.g. via chat")
 
