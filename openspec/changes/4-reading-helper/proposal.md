@@ -2,7 +2,7 @@
 
 ## For people
 
-**Built:** a command in each VM that prints an issue or pull request, every text marked: yours only if you wrote it and every edit is yours; everyone else's as data; yours changed by another account, withheld and reported; text the browser hides, shown. It keeps texts as first seen and states their version. A hook denies the ordinary other ways of reading.
+**Built:** a command per VM that prints an issue or pull request, every text marked: yours only if you wrote it and every edit is yours; everyone else's as data; yours changed by another account, withheld and reported; text the browser hides, shown. It keeps texts as first seen and states their version. A hook denies the ordinary other ways of reading.
 
 **For you:** sessions name the version they read and ask at a doubtful text.
 
