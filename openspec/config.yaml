@@ -3,6 +3,11 @@ schema: spec-driven
 # Rules of the kaizen plugin (references/openspec-config.yaml of uellue/skills), with the context adapted to Werkstatt.
 # One openspec/ for the whole system: most pieces cross repositories. A change whose code lies in devvm or skills
 # is specified here, and the pull request there cites it (design/plan.md, section 5).
+# Neither a store nor a workset of OpenSpec is used (read 2026-12-02, openspec.dev/docs/stores, OpenSpec 2.2.0):
+# a store is a planning repository of its own, which would be a fourth repository beside the one the plan names
+# as the home of the specifications, and both are in beta with formats that may change. A pull request in devvm
+# or skills cites the change by its path here and the commit of this repository.
+# OpenSpec's skills are installed at the machine's scope (`openspec init --scope global`), not in this checkout.
 
 context: |
   The rationale lives in design/: design.md (how the system is meant to be built, every line marked with who
