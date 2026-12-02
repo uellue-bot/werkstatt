@@ -3138,3 +3138,27 @@ The next free item number is 293.
 - **Pushed:** the branch `design` of `uellue-bot/werkstatt`. No pull request to `uellue/werkstatt`.
 
 The next free item number is 293.
+
+## Round 114, 2026-12-02: the build session starts in a folder of its own, not in a checkout
+
+### The principal's words
+
+> As a question: The plan asks me to change into the werkstatt folder to run CLaude. However, we figured that we may not want to do this anymore. Should I run it from the home folder and adjust the paths I give it?
+
+The agent answered: yes to starting outside the checkouts, but from a folder of its own and not from the home folder itself, with the three checkouts added; and put item 293 as put here: "The plan (`design/plan.md`, section 2 step 8 and section 11) still says `cd ~/werkstatt`. Shall I change it to the above and push it to the `design` branch? (a) Yes, with a step for the `CLAUDE.md` in `~/claude-home`. This is my lean. (b) Leave the plan and you start it your way."
+
+> 293 yes, go with a and update the plan
+
+### Read for its form
+
+- **The first message is marked as a question** ("As a question:"), with the principal's own recollection of the design ("we figured that we may not want to do this anymore"): Claude's home apart from the checkout (rounds 15 and 16). Answered with a verdict and the strongest argument against; nothing was changed on it.
+- **293: (a), explicit:** the plan is changed and pushed. The folder's name `~/claude-home` and the content of its instruction file are the agent's; the principal reads the file when they copy it.
+
+### Done
+
+- `design/plan.md`: a step 8 for the starting folder and its `CLAUDE.md`; section 11's command starts in `~/claude-home` with `--add-dir ~/werkstatt ~/devvm ~/skills` and absolute paths; a line under "Not checked" that this way of starting was only probed so far.
+- `design/runbooks/build-machine-instructions.md`, new: the instruction text for sessions on the build machine (where the work lies, that a repository's `CLAUDE.md` is read before working there, that a checkout's hooks do not run, the two tokens, how cost is measured). The standing instructions are appended from `uellue/skills` when the principal makes the folder.
+- Checked: `claude --help` for the form of `--add-dir` (it takes several folders, so the prompt stands before it); that `plugins/kaizen/references/standing-instructions.md` exists on `main` of `uellue/skills`. Not run: no session was started this way with these files.
+- Pushed to the branch `design` of `uellue-bot/werkstatt` with this round appended to the public collection.
+
+The next free item number is 294.

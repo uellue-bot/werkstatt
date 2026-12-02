@@ -25,7 +25,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 - `examples.md`: acceptance examples with IDs (E52 to E66 so far). `stakeholders.md`: who it is for.
 - `open-items.md`: the one list of what is open, each row with where it goes.
 - `plan.md`: the stages of the building, the order of pieces, what the principal does by hand, how a piece is built, what runs unattended.
-- `runbooks/agent-account.md`: how a repository is set up for an agent with its own GitHub account, as it was done by hand.
+- `runbooks/agent-account.md`: how a repository is set up for an agent with its own GitHub account, as it was done by hand. `runbooks/build-machine-instructions.md`: the instruction text for sessions on the build machine, which start in a folder of their own (`plan.md`, section 2, step 8).
 - `../openspec/` (from the first piece on): the specification of each built piece. A statement about what a built piece does lives there, not in `design.md`.
 
 **Rules that keep it in one piece**

@@ -38,7 +38,8 @@ The principal's steps. Commands of devvm are from its help text and README at `2
 | 5 | workstation, in that checkout | If `~/.config/devvm/site.env` sets `DEVVM_MAX_VCPUS`, `DEVVM_MAX_RAM_MB` or `DEVVM_MAX_DISK_GB` below 16, 32768 and 160, `create` refuses and says which; raise it or pass a smaller size. Then `devvm create` (16 CPUs, 32 GB, 160 GB, nothing shared [D 110: 279]; `create` prints the size), and `devvm setup-dev`, which installs Claude Code, the kaizen plugin, its companions and OpenSpec. |
 | 6 | in the VM (`devvm ssh`) | The Claude login. `gh auth login --with-token` with token A (`gh` is Debian's package, installed by the config). `git config --global user.name` and `user.email` to the bot's. Token B into a file only the VM's user reads, `~/.config/werkstatt/sandbox-token`. |
 | 7 | in the VM | `gh repo clone uellue-bot/werkstatt ~/werkstatt`, the same for `devvm` and `skills`; `gh` adds the upstream remote of a fork. `~/devvm/install.sh` links the `devvm` command from that clone; log in again so that the `libvirt` group applies. In `~/werkstatt`: `git switch design`, the branch that holds these files once it is pushed to the fork. |
-| 8 | in the VM, in tmux | Start stage 3 with the command of section 11. |
+| 8 | in the VM | A starting folder for sessions, apart from the checkouts [D 15, 16; D 114: 293]: `mkdir -p ~/claude-home && cd ~/claude-home`, then `cp ~/werkstatt/design/runbooks/build-machine-instructions.md CLAUDE.md` and `curl -fsSL https://raw.githubusercontent.com/uellue/skills/main/plugins/kaizen/references/standing-instructions.md >> CLAUDE.md`. Read the copied file first; it is short. It stands in for the instruction text that piece 3 places at the enrolment. `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` stays unset. |
+| 9 | in the VM, in tmux | Start stage 3 with the command of section 11. |
 
 Not given to the build machine: the private record; a login of the principal's; rights on `uellue/*` or `modama-rdm/*`. With both sides of the sandbox one account, a test there cannot show who merged or reviewed; such checks are named as not covered.
 
@@ -189,15 +190,17 @@ Each becomes a scenario of the piece it names (`record/debriefs/synthesis/securi
 
 ### 11. To start stage 3
 
-On the build machine, in tmux, as one command (single quotes, so that the shell leaves `$300` alone):
+On the build machine, in tmux, as one command (single quotes, so that the shell leaves `$300` alone; the prompt stands before `--add-dir`, which takes several folders):
 
 ```
-cd ~/werkstatt && claude 'Read design/README.md, design/plan.md and design/design.md. Carry out stage 3 of the plan: set up the three checkouts and devvm on this machine, then write the specifications of the pieces of the first try-out and put their tops to me in one message before anything is built. The ceiling is $300 at list price.'
+cd ~/claude-home && claude 'Read ~/werkstatt/design/README.md, ~/werkstatt/design/plan.md and ~/werkstatt/design/design.md. Carry out stage 3 of the plan: set up the three checkouts and devvm on this machine, then write the specifications of the pieces of the first try-out and put their tops to me in one message before anything is built. The ceiling is $300 at list price.' --add-dir ~/werkstatt ~/devvm ~/skills
 ```
+
+The session starts in a folder of its own and not in a checkout [D 114: 293], as the design has it for every agent machine (`design.md`, section 1). What that changes, from the principal's probes of rounds 99 and 100: an added checkout's `CLAUDE.md` is not loaded, nor its Claude Code hooks and MCP servers; its skills, agents and commands are still listed. So the instructions come from `~/claude-home/CLAUDE.md` (step 8), which tells a session to read a repository's `CLAUDE.md` before working there. Not the home folder itself: the starting folder is the session's project, and the home folder holds the user's settings, gh's token store and the sandbox token.
 
 Before it is started, the principal reads this file's sections 5 and 6 or has them summarised, as with the two files of step 4: the session that runs unattended takes its rules from here.
 
-Its first steps: check the machine against section 2 (the three forks, token A, the sandbox token, devvm installed from `~/devvm`, a nested VM made and destroyed); `openspec init` here with the plugin's rules; an integration branch `build` on each fork; the tests of the whole as failing scenarios; then the specifications.
+Its first steps: check the machine against section 2 (the three forks, token A, the sandbox token, devvm installed from `~/devvm`, a nested VM made and destroyed); `openspec init` in `~/werkstatt` with the plugin's rules; an integration branch `build` on each fork; the tests of the whole as failing scenarios; then the specifications.
 
 ### 12. Not checked
 
@@ -205,5 +208,6 @@ Its first steps: check the machine against section 2 (the three forks, token A, 
 - No VM has been made from `.devvm/` of the branch `build-machine`; its two files were checked with shellcheck. The steps of section 2 were read against devvm's help text and README, not run.
 - No page of GitHub was looked at for section 2: whether an organisation has to allow fine-grained tokens first, and which rights a token needs to fork.
 - OpenSpec's stores and worksets were seen in `openspec --help` only.
+- Starting a session from a folder of its own with the checkouts added was probed with the smallest model (rounds 99 and 100), never used for real work; the stage 3 session is its first real use. What the skills repository's Claude Code hooks did, and what is missing without them, was not looked at.
 - The piece numbers in `open-items.md` are two agents' placement and were not checked row by row.
 - The order of pieces was checked against the step back's and the security pass's lists, not against the walk-through it comes from.
