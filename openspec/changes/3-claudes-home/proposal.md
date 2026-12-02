@@ -4,7 +4,7 @@
 
 **Built:** the enrolment places Claude Code's settings and the instruction text in a place owned by root, and a command `werkstatt-claude` that starts a session in a folder of its own with the checkout added by `--add-dir`.
 
-**Changes for you:** you start work with `werkstatt-claude`. A branch's `CLAUDE.md`, skills, agents and commands no longer steer a session; the repository's rules are read from your `main`. The session's first reply lists the instruction files it loaded.
+**Changes for you:** you start with `werkstatt-claude`. A branch's `CLAUDE.md`, skills, agents and commands no longer steer a session; the repository's rules are read from your `main`. Its first reply lists the instruction files it loaded.
 
 **To decide:** how the placed rules are brought up to date after a merge (p3-a), and whether a branch may still work on its own rules (p3-c).
 

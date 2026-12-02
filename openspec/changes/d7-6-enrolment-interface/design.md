@@ -24,6 +24,10 @@ devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496
 - Checked in a scratch repository on 2026-12-02 (git 2.47): `git fetch --depth 1 <url> <full id>` from GitHub succeeds and an abbreviated id fails; `git archive <commit> | tar` gives the tree.
 - Read, not tried: `sudo` without a password for the VM's user (`cloud-init/user-data.tmpl`, lines 17 to 19), which row I8 gives.
 
+## What piece 7 will change
+
+The host half is to send the bot's GitHub token "into the VM over SSH's standard input" (`part-2.md`, section 2; `wt-10`, step 16: "with standard input free for what the host half sends"). Row I4 gives standard input to the Claude token alone, so piece 7 changes row I4 first; nothing is built for it now.
+
 ## Question for the principal
 
 - **d7-a** The tree is sent from the workstation, not fetched by the machine. Lean: yes. The build can start on the lean.

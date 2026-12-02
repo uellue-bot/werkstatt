@@ -56,14 +56,14 @@ For an agent machine, `setup-dev` SHALL carry out rows I1 to I6 of `enrolment-in
 
 For an agent machine, the lines devvm prints after `create` and `setup-dev` SHALL NOT tell the user to run `claude`, and SHALL NOT say "git identity from the host" (issue 7; row I5).
 
-#### Scenario: After create (issue 7)
+#### Scenario: After create (issue 7; `wt-09`, "For the project": "`devvm` says which of these it left out")
 
 - **WHEN** `create` ends for an agent machine
-- **THEN** its hints name `setup-dev` as the next step and no line contains "then: claude"
+- **THEN** its hints name `setup-dev` as the next step, say that no git identity and no Claude token were placed, and no line contains "then: claude"
 
 ### Requirement: A new host key at re-creation
 
-For an agent machine, `destroy` SHALL remove the machine's SSH host key from the pool, so that a machine re-created under the same name gets a new one (issue 7; N2 of devvm's requirements keeps the key for other machines).
+For an agent machine, `destroy` SHALL remove the machine's SSH host key from the pool, so that a machine re-created under the same name gets a new one (issue 7; `part-2-check.md`, A12: with the key kept, a re-created machine cannot be told from the old one; N2 of devvm's requirements keeps the key for other machines).
 
 #### Scenario: Destroy and create again (issue 7)
 

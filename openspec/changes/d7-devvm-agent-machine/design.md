@@ -25,6 +25,9 @@ For a machine that is not an agent machine, devvm stays as F11, N1 and N2 of `~/
 - The names of d2 and d3 may differ from the ones used here; task 2.1 of the interface's change matches them.
 - A VM made before this change keeps the principal's identity and the shared token; nothing here removes them. The move of today's VMs is the principal's (`design/plan.md`, section 9).
 
+- Not in this change: a current `gh` in every VM by default, which the principal answered for devvm on 2026-11-20 (`design/requirements.md`, section 4) and which devvm at `2649ab5` does not do (W10-11). It has no piece in the plan; until it has, the enrolment's list of installs carries `gh`.
+- A machine "that holds nothing" for a reviewer (W09-16) is an agent machine on which `setup-dev` is not run; this change makes that possible and adds no kind of its own.
+
 ## Question for the principal
 
 - **d7-b** A set `DEVVM_CLAUDE_TOKEN_FILE` is refused for agent machines, so that the one shared token cannot reach them by habit. Lean: refuse. The build can start on the lean.

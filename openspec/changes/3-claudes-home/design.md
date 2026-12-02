@@ -12,13 +12,15 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 
 | # | Decision | Who decided | Reversible |
 |---|---|---|---|
-| 1 | The checkout is added with `--add-dir`, and the starter passes `--setting-sources user`, which leaves out `project` and `local`. | the principal, 2026-12-02 ("Yes, checkouts should go in with --add-dir"); D 15, 16; answer 22 P, result C | the flag: no; the list of sources: yes |
-| 2 | The settings go into the managed settings file, `/etc/claude-code/managed-settings.json`: owned by root, read however `claude` is started, and read whatever the setting sources are (see below). | proposal; L3-e is the security pass's proposal | yes |
+| 1 | The checkout is added with `--add-dir`, and the starter passes `--setting-sources user`, which leaves out `project` and `local`. | the principal, 2026-12-02 ("Yes, checkouts should go in with --add-dir") and round 16 ("It needs its own home folder, and use a feature that was called sth like --addDir to add the repo folder", `design/requirements.md`, 3.2.11); D 15, 16; answer 22 P, result C | the flag: no; the list of sources: yes |
+| 2 | The settings go into the managed settings file, `/etc/claude-code/managed-settings.json`: owned by root, read whatever the setting sources are (see below), and read however `claude` is started. The check of the sheet found that plain `claude` in the checkout "loads none of Claude's home" (`part-3-check.md`, C9, B1); with the managed file the settings and the list of loaded files hold there too, though the checkout's own configuration then loads beside them. | proposal; L3-e is the security pass's proposal | yes |
 | 3 | The instruction text goes to `/etc/claude-code/CLAUDE.md`, one assembled file without imports. The second candidate is the user scope, `~/.claude/CLAUDE.md`, which the machine's user can write without `sudo`. | proposal; test P1 decides | yes |
 | 4 | The starting folder holds nothing that Claude Code reads. It exists so that a session does not start in a repository's root. | rounds 15 and 16 (`design/requirements.md`, 3.2.11); D 15, 16 | yes |
 | 5 | The repository's rules are copied from upstream's default branch at the enrolment; a session never replaces its own instruction text. | 23 E | yes |
 | 6 | The token reaches `claude` from the starter command; without a token the starter stops and offers no login. | D 106: 265 (a trial); 31 E | yes |
 | 7 | Names: `/opt/werkstatt/claude-home`, `/usr/local/bin/werkstatt-claude`, `werkstatt-loaded`. | proposal (25 O) | yes, one place each |
+| 8 | No hook of the template can stop a session: `InstructionsLoaded` has no decision control, and the `SessionStart` hook only adds a line. The way back from a broken settings file is written first, in the README: remove the file with `sudo` and run the enrolment again. A walk found that a template whose hook blocks "blocks the session that would fix it" (`wt-09`, step 12). | proposal; `wt-09`, step 12 | yes |
+| 9 | The kaizen plugin's standing instructions are taken from the plugin at its pinned commit, not by `/kaizen:update` in a session. A walk found the source unsaid (W10-19). | proposal | yes |
 
 ## What this way keeps out, by the documentation
 
@@ -35,6 +37,8 @@ Not reviewed by a person. Marks as in `design/design.md`; "proposal" means an ag
 
 **Left out of the first template,** each named in `part-1.md`, section 4, or `part-3.md`, section 9 [S]: deny rules for `SendMessage` and `ListAgents`; `strictPluginOnlyCustomization`, `disableSkillShellExecution` and a list of known marketplaces; `autoMemoryDirectory` (the folder it names comes with piece 8); a stated permission mode; `switchModelsOnFlag` (D 70: 157; its values were not read); the command sandbox (24 E). None has a decision that names the setting, or it binds something not tried.
 
+**Open, and not solved here:** a project's own skills, commands and hooks no longer reach a session, and "need a decided home" (`stepback/changes-to-sheets.md`, row 1.10; open item L4-c). For a plugin the exception of p3-d is that home; for the rest there is none yet.
+
 ## Checked
 
 `claude --help` (2.1.334): `--add-dir`, `--setting-sources <user, project, local>`, `--plugin-dir`. `settings-reference.md`: the four keys of the template with scope "Any file" and the value `"refuse"`. `hooks.md`: `SessionStart` with `additionalContext`; `InstructionsLoaded` with `file_path`, `memory_type` (`Managed` among its values) and `load_reason`, no decision control, its output discarded. Nothing here was tried by its writer: no session was started.
@@ -50,7 +54,7 @@ The build can start on each lean.
 - **p3-a** After a merge that changes a repository's rules: the starter says at the next start that the placed rules are behind, and you run the enrolment again from the workstation. Lean: yes. If you want it later, the last requirement is dropped and the rules are as old as the enrolment.
 - **p3-b** The names and paths of decision 7. Lean: as proposed.
 - **p3-c** A session that works on a repository's own `CLAUDE.md` reads its branch's version as a file and is steered by `main`'s until you merge. Lean: accept for the first try-out.
-- **p3-d** The exception for a machine that develops a plugin, as one parameter: needed for the first try-out? Lean: yes, since the skills repository is one of the three.
+- **p3-d** The exception for a machine that develops a plugin, as one parameter: needed for the first try-out? Lean: yes, since the skills repository is one of the three. Against it: a skill of that folder which you start by name arrives as your request, and another machine on the same fork can push to the branch (`part-3-check.md`, A7).
 
 ## Who builds, who reviews
 

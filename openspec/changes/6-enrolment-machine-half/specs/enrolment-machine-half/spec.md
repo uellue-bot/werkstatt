@@ -15,10 +15,10 @@ The machine half SHALL run every executable in `enrolment/place.d/` of its tree,
 | Claude's home: settings, instruction text, starter command | change `3-claudes-home` |
 | **slot:** the reading helper and its hook | piece 4's own change |
 
-#### Scenario: A failing step fails the enrolment (I1-a of `design/open-items.md`)
+#### Scenario: A failing step fails the enrolment (I1-a of `design/open-items.md`; W09-13)
 
 - **WHEN** one step ends non-zero
-- **THEN** the machine half ends non-zero, names the step, and runs no later step
+- **THEN** the machine half ends non-zero, names the step, prints what the earlier steps placed, and runs no later step; a run after the fault is mended completes without a second key or token
 
 #### Scenario: A second run (E56)
 
@@ -73,7 +73,7 @@ The machine half SHALL read the Claude token only from standard input when `--cl
 
 ### Requirement: A check of incoming commits, as a command
 
-The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkout it SHALL sort every commit of `HEAD..REF` into from upstream, own, accepted or foreign, print each foreign commit with its id, author, committer and signature state, and end with status 1 if there is one, otherwise 0 (D 97: 250, "as a start"; `design/plan.md`, section 7). It changes nothing in the repository.
+The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkout it SHALL sort every commit of `HEAD..REF` into from upstream, own, accepted or foreign, print each foreign commit with its id, author, committer and signature state, and end with status 1 if there is one, otherwise 0 (D 97: 250, "as a start"; `design/plan.md`, section 7; round 1 in `design/requirements.md`, 3.2.11: "can we trace its origin somehow?"). It changes nothing in the repository.
 
 #### Scenario: The four kinds (D 97: 250)
 
