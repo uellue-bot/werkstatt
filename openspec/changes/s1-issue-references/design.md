@@ -7,16 +7,16 @@ Not reviewed by a person.
 | # | Decision | Who decided | Reversible |
 |---|---|---|---|
 | 1 | After a keyword, `#n` and `owner/repo#n` are both a reference. Owner and repository hold the characters GitHub allows in such names | [D 79: 186] for the form; the pattern is the agent's proposal | yes |
-| 2 | A ledger row that cites "issue n" is satisfied by a reference to issue n on any tracker | agent's proposal: the ledger names no tracker | yes |
+| 2 | A ledger row that cites "issue n" is satisfied by a reference to issue n on any tracker, the public one included | the agent: the ledger names no tracker, and would have to before the check could tell them apart | yes |
 | 3 | The reminder quotes the reference as written, tracker included | agent's proposal, so that the person asked knows which issue | yes |
 | 4 | The warning that a row's issue is not referenced keeps its wording and names `Refs #n`; it does not tell a project to write the full form | agent's proposal: most projects that use the plugin have one tracker | yes |
 | 5 | `commit_check.py` and `.githooks/commit-msg` change together, and the new cases go into the list both are tested on | the skills repository's own test ("both hooks agree on the cases") | no: the test enforces it |
 | 6 | A full link after a keyword is left as it is today | not asked; not verified what GitHub does with it | yes |
+| 7 | A short `Refs #n` is not warned about, also where a project has a working tracker. The script cannot know that a project has two trackers, and a setting for it was not asked for | the agent | yes |
 
 ## Questions
 
-- **s1-a** Decision 2: may a reference on the public tracker satisfy a row that meant an issue of the working tracker? Lean: yes for now; the ledger would have to name trackers first. The build can start on the lean.
-- **s1-b** Is a short `Refs #n` warned about where a project has a working tracker? Lean: no. The script cannot know that a project has two trackers, and a setting for it was not asked for. The build can start on the lean.
+None. Decisions 2 and 7 were put to the principal as questions and are the agent's: "No idea -- main thing is that they are closed, no noise. Not important, we fix wrong behavior there in tests." (answer 72, P). So the leans stand, the check adds no warning beyond the two forms, and a wrong behaviour that shows up later is fixed with a test.
 
 ## Models
 
