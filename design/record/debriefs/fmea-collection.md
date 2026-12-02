@@ -3162,3 +3162,35 @@ The agent answered: yes to starting outside the checkouts, but from a folder of 
 - Pushed to the branch `design` of `uellue-bot/werkstatt` with this round appended to the public collection.
 
 The next free item number is 294.
+
+## Round 115, 2026-12-02: merging within the bot's forks is allowed, as a way to orchestrate work
+
+Written by the build session on the build machine (Claude Code, Fable 5.2), not by the session that wrote rounds 1 to 114; the principal asked for it there ("Let's fix it here"). Not reviewed by a person as a text.
+
+### The principal's words
+
+The build session had put its questions on the first specifications to the principal as `uellue-bot/werkstatt` issue 12. Question 43 there read: "Should I merge the three spec branches into `build` now, or only after you have read the tops? The plan lets agents merge only reviewed changes." The session that wrote the plan answered on the issue that by the wording of 281 the answer was "not yet". The principal, on the issue, as the account `uellue`:
+
+> 294 I approve merging within the fork as a way to orchestrate work. We should adjust specs and requirements to always allow this. No merging upstream, but merging in uellue-bot repos by uellue-bot is fine.
+
+(The number 294 is added here; on the issue the answer stands under a quote of question 43.)
+
+In the build session's chat the principal then wrote, on the two replies on the issue: "Two replies are in, one from the bot that wrote the plan, one from me. I endorse both." And, when asked who records the widened decision: "ah maybe I misunderstood the plan. Let's fix it here".
+
+### Read for its form
+
+- **294: explicit, and wider than the question.** The question was about three branches of specifications. The answer allows merging "within the fork", "always", "as a way to orchestrate work", by `uellue-bot` in `uellue-bot`'s repositories, and keeps "No merging upstream".
+- **What it changes:** 281 (round 110) allowed a merge by an agent only for the building, only of a reviewed change, and only into an integration branch. All three limits go: it holds beyond the building ("always"), the answer names no review as a condition, and it names no kind of branch. The open point "Whether that holds beyond the building" in `design.md`, section 4, is closed by it.
+- **What it leaves as it was:** "The agent never merges" on the principal's repositories (round 50, 131); "Just not a bot doing that before proper review and test" (round 89, 224), said of the merge that brings a change to the principal's `main`.
+- **Not said, and the agent's reading:** whether the fork's `main` is among the branches an agent may merge into. Read literally, "merging in uellue-bot repos" includes it. The agent reads it as not included: the fork's `main` has changed only by syncing with upstream so far (the topic of 2026-11-20 in `requirements.md`, section 4), a VM is created from the principal's repository and code from upstream is what a VM takes (round 97, 250), and a fork's `main` that differs from upstream would blur that. Put to the principal as a question of the build session.
+- **"I endorse both" is a short yes to a text with many leans.** It is written down as that: the build session takes the leans of the plan session's reply as the basis for the specifications and marks each as an endorsed lean, not as a decision (`openspec/stage-3-answers.md`). They are not taken into `design.md` by this round.
+
+### Done
+
+- `design/design.md`, section 4, first item: the rule for merges within the fork, with the mark [D 115: 294]; the open point is removed.
+- `design/plan.md`: section 1 (what is given), section 5 ("Branches") and section 6 ("Acts approved in advance").
+- `design/requirements.md`: a row in section 3.2.11 with the principal's words; a note at the line of section 4 that said the bot never merges on the fork.
+- `design/README.md`: the collection holds rounds 1 to 115.
+- On the branch `build` of `uellue-bot/werkstatt`, not on `design`. The session that wrote rounds 1 to 114 keeps a copy of the collection on another machine: if it has added a round since, the round numbers and item numbers of the two copies have to be brought together when the branches are joined.
+
+The next free item number is 295.
