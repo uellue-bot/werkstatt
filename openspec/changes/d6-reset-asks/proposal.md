@@ -4,7 +4,7 @@
 
 `devvm reset` and `devvm test` first look into the VM. If a repository in the VM user's home folder has changed files, or commits that are on no remote, they list them and ask before reverting; `-y` skips the question. If nothing is found, they revert as today. If devvm cannot look (the VM is off), it says so and asks.
 
-To decide: this holds for every user of devvm, not only where a site switches it on (question d6-a). Harmless input for the standing test: a VM with one unpushed commit; `devvm reset </dev/null` must fail and keep the commit.
+Decided by the principal (answer 48): this holds for every user of devvm. Harmless input: a VM with one unpushed commit; `devvm reset </dev/null` must fail and keep the commit.
 
 ## For agents
 

@@ -23,20 +23,22 @@ So setting the three options is not enough for `devvm ssh`, which passes the use
 |---|---|---|---|
 | 1 | The three options go first in `SSH_OPTS` (line 296), so `vm_ssh`, `vm_run` and `vm_git` (line 507) all carry them. | issue 4, sheet D4; D 15, 18 for the aim | yes |
 | 2 | `devvm ssh` with arguments of the user first runs `ssh` with the same options and arguments and `-G`, and connects only if the output has `forwardagent no`, `forwardx11 no` and `permitlocalcommand no`. Reason: the table above; ssh parses its own arguments, devvm keeps no copy of ssh's flags. | agent's proposal | yes |
-| 3 | A flag for agent forwarding stays, with its warning, on `ssh` only: `--forward-agent` as the first argument after `ssh`. It puts `-o ForwardAgent=yes` before devvm's own options and makes the check of decision 2 expect it. | endorsed lean (answers file, 7 E); the name is the agent's | yes |
-| 4 | A site refuses the flag with `DEVVM_SSH_FORWARD_AGENT=0`, read from `site.env` only. With d2 built, this is d2's mechanism with the name always listed; without d2, the value is saved after `site.env` and restored after the environment, as lines 214 and 219 do for the limits. d4 does not wait for d2 (`design/plan.md`, section 3: "needs nothing"). | endorsed lean for the lock (7 E); the rest agent's proposal | yes |
-| 5 | No flag for X11 and none for local commands: nobody asked for either. A user who needs X11 from a VM says so, and the flag comes then. | agent's proposal | yes |
+| 3 | Agent forwarding is off and `-A` refused by default; one line in `site.env` allows `-A`; the refusal says which line and, in one sentence, why forwarding into a VM is seldom a good idea. No second option name. | the principal (answers file, 49 P and 49a P) | yes |
+| 4 | The line is `DEVVM_SSH_FORWARD_AGENT=1`; the default in `defaults.env` is 0. It is read from `site.env` only: the value is saved after `site.env` and restored after the project's file and the environment, as lines 214 and 219 do for the limits. Reason: "the workstation's settings" allow it, not a project and not a variable left exported (D 8). d4 does not wait for d2. | the name and the mechanism are the agent's | yes |
+| 4a | How devvm tells `-A` from the user's configuration: its own `-o ForwardAgent=no` comes first and beats the configuration file and any later `-o`; only the flag `-A`, alone or in a group, beats it (table above). So `forwardagent` other than `no` in the output of `ssh -G` means the person typed `-A`. Where the line allows it, devvm prints the warning and connects; otherwise it refuses. A plain `devvm ssh` never forwards, on any site. | agent's proposal, from what was tried | yes |
+| 4b | The refusal, on standard error: `devvm ssh -A is refused: agent forwarding into a VM is off. To allow it on this workstation, add DEVVM_SSH_FORWARD_AGENT=1 to <site.env>.` and the sentence `While such a session is open, every process in the VM can use your keys.` The builder may polish the words; both parts stay. | the principal for the content (49a P); the wording is the agent's | yes |
+| 5 | Nothing allows X11 or local commands: nobody asked for either. A user who needs X11 from a VM says so, and a line comes then. | agent's proposal | yes |
 | 6 | Port forwardings are not touched. `ClearAllForwardings` would also drop the `-L` the README documents. A `RemoteForward` in the user's configuration still gives a VM a way to a port of the workstation; it is named in the README. | agent's proposal | yes |
-| 7 | The warning's text is the README's reason, in one sentence, on standard error. | agent's proposal | yes |
+| 7 | The warning when `-A` is allowed is one line on standard error, the sentence of 4b. | the principal ("a one-line warning is fine"); wording the agent's | yes |
 
 ## Questions
 
-- **d4-a (the build can start on the lean):** this changes a default for every user of devvm, also upstream: forwarding from `~/.ssh/config` stops, and `devvm ssh -A`, `-X`, `-Y` fail. Lean: yes for everyone. devvm's own requirement N1 already says "no SSH agent forwarding"; the change makes the code do what the documents say. The other choice is a site setting that switches the three options on.
+None open. d4-a (a changed default for every user of devvm) is answered by 49a P: "Make the state off, refused the default". For devvm's other maintainers it stays a point of the pull request upstream, which is the principal's to open.
 
 ## Seam with d7
 
 - needs from d7: nothing.
-- gives to d7: whatever d7 sends into a VM over SSH (a token on standard input) goes through `vm_ssh` and so carries the three options; `DEVVM_SSH_FORWARD_AGENT=0` is the line a site sets for agent machines.
+- gives to d7: whatever d7 sends into a VM over SSH (a token on standard input) goes through `vm_ssh` and so carries the three options; a site that leaves `DEVVM_SSH_FORWARD_AGENT` unset refuses `-A` for every VM, agent machines included.
 
 ## Not verified
 

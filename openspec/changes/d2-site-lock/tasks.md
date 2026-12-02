@@ -20,7 +20,7 @@ Work in a worktree of `~/devvm`, on a `*-draft` branch. Read `~/devvm/CLAUDE.md`
 ## 3. devvm's own documents, in the same commit as the code
 
 - [ ] 3.1 `design/requirements.md`: alter F10 (the exception is now "the site's limits, and the settings the site lists"; with the source uellue-bot/devvm#2) and F4 (`readwrite`, `DEVVM_MOUNTS_READONLY`); alter the row "Host owner" of the users table (also decides what a VM may share).
-- [ ] 3.2 `design/spec.md`: alter "Settings" (the order paragraph, "Implementation", "Main settings"), "Shared folders and mounts" (the syntax item) and "create" (steps 1 and 2: what is printed, and when). Record question d2-a under "Open questions" until the principal has answered.
+- [ ] 3.2 `design/spec.md`: alter "Settings" (the order paragraph, "Implementation", "Main settings"), "Shared folders and mounts" (the syntax item) and "create" (steps 1 and 2: what is printed, and when). For the size limits, add the owner's words of 2026-12-02 ("we let people do what they want to do") as the source that they stay as they are.
 
 ## 4. Check and review
 
