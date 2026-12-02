@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Moves the workstation's clone of Werkstatt or of devvm to a commit the principal names, and to nothing else, so that a merge is not yet a change of the code that runs beside the principal's keys.
+Moves the workstation's clone of Werkstatt or of devvm to a commit the principal names, and to nothing else, so that a merge is not yet a change of the code that runs beside the principal's keys; and keeps a candidate from the bot's fork apart from a merged state.
 
 ## ADDED Requirements
 
@@ -19,7 +19,7 @@ The command SHALL take the name of a clone, `werkstatt` or `devvm`, and a commit
 - **THEN** the clone is at that commit, and the command says that it moved backwards
 
 ### Requirement: A commit that is not on main is refused
-The command SHALL refuse a commit that is not `main` of the clone's remote or one of its ancestors, SHALL leave the clone as it was, and SHALL end with a status other than 0. Source: rounds 27 and 34 as `part-4.md`, section 7, records them [D 27, 31, 34]; `wt-09`, proposed example.
+Without the option for a candidate, the command SHALL refuse a commit that is not `main` of the clone's remote or one of its ancestors, SHALL leave the clone as it was, and SHALL end with a status other than 0. Source: rounds 27 and 34 as `part-4.md`, section 7, records them [D 27, 31, 34]; `wt-09`, proposed example.
 
 #### Scenario: A commit that exists only on the bot's fork (assumed)
 - **GIVEN** a commit that is on a branch of the bot's fork and not on `main` of the clone's remote
@@ -29,6 +29,59 @@ The command SHALL refuse a commit that is not `main` of the clone's remote or on
 #### Scenario: An unknown id (assumed)
 - **WHEN** the principal names an id that no commit has
 - **THEN** the command says so, and the clone is where it was
+
+### Requirement: A candidate is taken only by the named way
+With the option for a candidate the command SHALL move a clone to a commit that is not on `main` only when the commit is named by its full id, lies on a branch of the clone's remote `candidate`, and the principal has typed "yes" at a terminal to the question whether the planned checks ran on it. Source: the principal, 2026-12-02 ("a local try-out before merging upstream is good, but the checks we are planning should have run first"); [D 79: 189; D 94: 235].
+
+#### Scenario: A candidate with its full id and a yes (assumed)
+- **GIVEN** a clone at commit A on `main`, and a commit C on a branch of the remote `candidate` that is not on `main`
+- **WHEN** the principal runs the command with the option for a candidate and the full id of C, and types "yes"
+- **THEN** the clone is at C, and the command says that the clone is now at a candidate, names the remote, and prints the ordinary command with A as the way back
+
+#### Scenario: A shortened id (assumed)
+- **WHEN** the principal runs the command with the option for a candidate and a shortened id
+- **THEN** the command refuses and says that a candidate needs the full id, and the clone is where it was
+
+#### Scenario: A commit that is not on the candidate remote (assumed)
+- **WHEN** the full id names a commit that is on no branch of the remote `candidate`
+- **THEN** the command refuses and names the remote it looked at, and the clone is where it was
+
+#### Scenario: No yes (assumed)
+- **WHEN** the principal answers anything but "yes", or the command's input is not a terminal
+- **THEN** the clone is where it was, and the command ends with a status other than 0
+
+### Requirement: The command says that it is told, not shown, that the checks ran
+Before it asks, the command SHALL print the planned checks (the repository's check, the review by an agent that did not write the piece, the hallway test, the tests of the whole), the full id, and that it cannot see whether any of them ran on that commit. Source: the principal, 2026-12-02; `design/plan.md`, section 5 (the checks); agent's proposal for the form.
+
+#### Scenario: The question (assumed)
+- **WHEN** the principal runs the command with the option for a candidate and a full id on the remote `candidate`
+- **THEN** before any file changes, the output lists the four checks, holds the full id, and says that the command has not checked them and takes the principal's word
+
+### Requirement: The command says which way a clone is in
+Run with a clone's name and no commit, the command SHALL move nothing and SHALL say whether the clone's commit is on `main` of its remote, a merged state, or not, a candidate. Every move SHALL end with the same statement. Source: the directing session's brief of 2026-12-02 from the principal's word ("so that a candidate is never mistaken for a merged state"); agent's proposal for the form.
+
+#### Scenario: A merged state (assumed)
+- **GIVEN** a clone at a commit on `main` of its remote
+- **WHEN** the principal runs the command with the clone's name only
+- **THEN** it prints the commit, the remote and "merged state", and the clone is where it was
+
+#### Scenario: A candidate (assumed)
+- **GIVEN** a clone that was put at a commit of the bot's fork, by the option or by hand
+- **WHEN** the principal runs the command with the clone's name only
+- **THEN** it prints the commit and "candidate: not on main of" the remote, and the ordinary command as the way back
+
+#### Scenario: A candidate that was merged by a fast-forward (assumed)
+- **GIVEN** a clone at a candidate C
+- **WHEN** C becomes part of `main` of the remote and the principal runs the command with the clone's name only
+- **THEN** it prints "merged state"
+
+### Requirement: The ordinary command is the way back from a candidate
+The command SHALL move a clone from a candidate to a named commit on `main` like any other move, and SHALL say that the clone left a candidate. Source: the directing session's brief of 2026-12-02 ("what the way back is"); agent's proposal.
+
+#### Scenario: Back to main (assumed)
+- **GIVEN** a clone at a candidate C
+- **WHEN** the principal runs the ordinary command with a commit A on `main`
+- **THEN** the clone is at A, and the command says that it left the candidate C and that the clone is at a merged state
 
 ### Requirement: Only a commit id names the target
 The command SHALL accept as its target only a commit id in hexadecimal, full or shortened while it names one commit, and SHALL refuse a branch, a tag or any other name. Source: `part-4.md`, section 7 ("a named commit") [S]; agent's proposal for the form.

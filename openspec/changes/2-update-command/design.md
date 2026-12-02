@@ -11,7 +11,7 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 
 ## Goals / Non-Goals
 
-**Goals:** the behaviour of `specs/workstation-update/spec.md`; the first install written down.
+**Goals:** the behaviour of `specs/workstation-update/spec.md`, with the two ways (a merged commit; a candidate); the first install written down in both forms.
 
 **Non-Goals:** an installer for Werkstatt; a signed tag and its verification ([S]: "once they settle"); a check that the named commit is the one that was read (answer 20, E: the merge command's); the commit a VM's definition is read at (`security-pass/items-B.md`, M6-c: devvm's piece d3); any change to devvm; a call of the list of files that run code ("in these repositories nearly every file runs code" [S]).
 
@@ -29,10 +29,15 @@ Not reviewed by a person. Marks as in `design/design.md`; "[S]" is the sheet `de
 | 8 | The name `werkstatt-update`, in `bin/` of Werkstatt's repository, linked into `~/.local/bin` by hand at the first install. The name is free to change with the names of piece 3 (answer 25 is open) | agent's proposal | yes |
 | 9 | Python with the standard library, and git; no other package | [S] (`part-4.md`, section 7), an agent's proposal | yes |
 | 10 | devvm's `update` and `install.sh` are left as they are | agent's proposal; question 2-b | yes |
+| 11 | A candidate from the bot's fork may be tried on the workstation before the merge upstream, after the planned checks have run on it. The ordinary rule (decision 4) stays the rule of the ordinary command | the principal, in the chat on 2026-12-02, with [D 79: 189; D 94: 235]; not yet recorded as a round | theirs |
+| 12 | The candidate way is the option `--candidate` of the same command. It needs the full 40-character id, fetches the branches of a remote named `candidate` (the bot's fork, added by hand at the first install) and takes only a commit that lies on one of them | agent's proposal | yes |
+| 13 | Which way a clone is in is worked out from git at each run (is the clone's commit `origin/main` or an ancestor, after a fetch of `main`); no marker file is kept. Why: a marker can go stale after a merge or a checkout by hand, and the test also covers a first install by hand | agent's proposal | yes |
+| 14 | The command sees nothing of the planned checks. It prints them, says so, and asks for a typed "yes" at a terminal; without a terminal it refuses. Why: every record of a check is written in a VM, and CI on the fork runs the commit's own workflow, so reading one would dress a VM's word as the command's finding | agent's proposal; question 2-a | yes |
+| 15 | The way back is the ordinary command with a commit on `main`; each candidate run prints it with the commit the clone was at | agent's proposal | yes |
 
 ## Questions that block, and assumptions to start on
 
-Nothing blocks the build. It may start on: the pieces are merged upstream before the workstation's try-out (2-a); devvm's `update` is left alone (2-b); the command says when the `devvm` on the path is another copy (2-c). Question 2-a blocks the "try this" page, not the code: on the build machine the tests use scratch repositories and the sandbox pair.
+Nothing blocks the build. It may start on: the checks are told to the command and not read by it (2-a); devvm's `update` is left alone (2-b); the command says when the `devvm` on the path is another copy (2-c). The "try this" page no longer waits for an answer: it gives the first install in its candidate form. On the build machine the tests use scratch repositories and the sandbox pair.
 
 ## Who builds and who reviews
 
@@ -44,4 +49,6 @@ The piece is not on the list of guards in `design/plan.md`, section 5. It refuse
 - **A commit on `main` is not a commit the principal read under that id** after a merge by the button's rebase (`wt-09`, W09-7). Left to the merge command (answer 20).
 - **For devvm, `main` also takes colleagues' merges** [P 76: 171]; the named commit is what limits it.
 - **Two ways to update devvm exist side by side** until question 2-b is answered; the old one fails on a moved clone and still works on a clone on a branch.
+- **A candidate is code from the bot's fork beside the principal's keys,** and no barrier stands before it: the checks are the principal's word, and they were run by agents. The preferred place for a try-out stays a VM [D 94: 235].
+- **A candidate of Werkstatt brings its own update command.** From then on the statement "merged state" or "candidate" is printed by candidate code. The test that does not depend on it is git's own, which the README gives: `git -C <clone> merge-base --is-ancestor HEAD origin/main` after `git -C <clone> fetch origin main`; and the way back by hand is `git -C <clone> checkout --detach <commit on main>`.
 - **Not verified:** decision 3's claim about GitHub; where devvm lies on the principal's workstation; whether a hooks path is set there.

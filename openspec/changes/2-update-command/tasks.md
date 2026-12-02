@@ -5,7 +5,7 @@ No example of `design/examples.md` covers this piece; the tests cite the scenari
 ## 1. Tests, written to fail first
 
 - [ ] 1.1 A test helper that builds, under the test's own temporary folder, an upstream repository, a fork of it with one commit more, and a data home with clones named `werkstatt` and `devvm`. Verified by: the tests below use it and leave no file behind.
-- [ ] 1.2 One failing test per scenario of the spec (ten). Verified by: the test run shows ten failures before any code of the command exists.
+- [ ] 1.2 One failing test per scenario of the spec (nineteen); the helper of 1.1 also gives each clone a remote `candidate` that points at the fork, and the tests of the candidate way drive the question through a pseudo-terminal. Verified by: the test run shows nineteen failures before any code of the command exists.
 - [ ] 1.3 A test that a `post-checkout` hook in a hooks path of the user's git configuration does not run. Verified by: the test, with a hook that writes a marker file.
 - [ ] 1.4 A test that the command, started as a copy inside the clone `werkstatt`, completes when the named commit replaces that file. Verified by: the test.
 - [ ] 1.5 The harmless input in the test of the whole: on the build machine a clone of `werkstatt-sandbox/sandbox` under a temporary data home, and the id of a commit pushed to a branch of `uellue-bot/sandbox` only. Verified by: the refusal and the unchanged clone, noted in the test's report. Run behind the lock of the tests of the whole.
@@ -13,12 +13,12 @@ No example of `design/examples.md` covers this piece; the tests cite the scenari
 
 ## 2. The command
 
-- [ ] 2.1 `bin/werkstatt-update NAME COMMIT`, by the decisions of `design.md`. Verified by: the tests of group 1 pass.
+- [ ] 2.1 `bin/werkstatt-update NAME [COMMIT | --candidate COMMIT]`, by the decisions of `design.md`. Verified by: the tests of group 1 pass.
 
 ## 3. Documentation and check
 
-- [ ] 3.1 A section in Werkstatt's `README.md`: the first install by hand, as in the proposal; how to update; that `devvm update` is not used on a clone this command moved; that a merge alone changes nothing. Verified by: the hallway test of group 5.
-- [ ] 3.2 The first install as a block for the "try this" page of the first try-out, with the answer to question 2-a. Verified by: the page's own review.
+- [ ] 3.1 A section in Werkstatt's `README.md`: the first install by hand in both forms, as in the proposal; how to update; the two ways and how to see which one a clone is in, with git's own test; the candidate option, that the command is told and does not see that the checks ran, that a VM is the preferred place, and the way back; that `devvm update` is not used on a clone this command moved; that a merge alone changes nothing. Verified by: the hallway test of group 5.
+- [ ] 3.2 The first install in its candidate form as a block for the "try this" page of the first try-out, with the commit and where its checks are recorded. Verified by: the page's own review.
 - [ ] 3.3 The tests run from `check.sh` (piece c). Verified by: `./check.sh` and its output.
 
 ## 4. Review
@@ -27,4 +27,4 @@ No example of `design/examples.md` covers this piece; the tests cite the scenari
 
 ## 5. Hallway test
 
-- [ ] 5.1 A fresh agent that has only the README installs Werkstatt and devvm by hand in a nested VM of the build machine, with scratch repositories as the remotes, moves both to a commit it is given, and tries a commit of the fork. The scenarios of the spec are part of what it covers. Verified by: its report, with expectations written before it ran; before archive.
+- [ ] 5.1 A fresh agent that has only the README installs Werkstatt and devvm by hand in a nested VM of the build machine, with scratch repositories as the remotes, moves both to a commit it is given, tries a commit of the fork by the ordinary way and by the candidate way, says which way each clone is in, and goes back. The scenarios of the spec are part of what it covers. Verified by: its report, with expectations written before it ran; before archive.
