@@ -38,7 +38,7 @@ Not reviewed by a person. Written by the session that prepared the publication, 
 | `debriefs/synthesis/walkthroughs/` | the walk-throughs: public histories and cases, a real trial of devvm, sixteen walks, merged findings, an independent look, research, proposals, the report |
 | `drafts/` | drafts of issues and comments for public trackers, some of them posted since, and an earlier draft of a public summary |
 
-**Paths inside the files.** The files refer to each other by the paths they had in the private record, which lived in the ignored `.claude/` folder of a checkout of the skills repository (`.claude/debriefs/…`, `/home/dev/work/skills/.claude/debriefs/…`). Here the same tree lies under `design/record/`. Paths that point into `/home/dev/work/skills/design/` are files of the public repository `uellue/skills`.
+**Paths inside the files.** The files refer to each other by the paths they had in the private record, which lived in the ignored `.claude/` folder of a checkout of the skills repository (`.claude/debriefs/…`, `/home/dev/work/skills/.claude/debriefs/…`). Here the same tree lies under `design/record/`. Paths that point into `/home/dev/work/skills/design/` are files of the skills repository, where this work began. Those that concern Werkstatt lie in `design/` of this repository under the same names: `requirements-workstreams.md`, `architecture-workstreams.md`, `workstreams-notes.md`, five files in `research/` and five in `walkthroughs/`. The others (`requirements.md`, `examples.md`, `stakeholders.md`, the ledger `kaizen.md`, `runbooks/agent-account.md`) are in `uellue/skills`, and what this work added to them is on the branch `kaizen-0.6.2` of `uellue-bot/skills` until it is merged.
 
 **What was left out or changed for publication**
 
