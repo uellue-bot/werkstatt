@@ -240,7 +240,7 @@ Decides: the principal. Builds: the principal with Claude. Pays: ER-C (tokens). 
 
 ## 3. Required since 2026-11-24, in the principal's words
 
-Extracted by an agent (Claude Sonnet 5.5) on 2026-12-02 from rounds 1 to 111 of the collection; 143 statements. Only the principal's own words count; a remark in brackets after a quote says what a short answer refers to. "Kind" is the agent's sorting (aim, constraint, function, quality, operation, test, out of scope, deferred, users). The last column says how the statement stands against sections 1 and 2: new, changing a section, or partly there. A decision about how to build something is in `design.md`, not here, unless the principal stated the need behind it. An independent check found the quotes verbatim and named about a dozen rows that state a mechanism or a step of this project's own work and no need (among them rounds 15, 16, 31 item 96, 79 item 186, 89 item 220, 94 item 239, 98 item 252, 106 item 264, and the rows of rounds 77, 81, 86, 87, 109 and 110); they are sorted out when this section is worked into sections 1 and 2. The numbering follows the form: 3.2.11 holds what belongs to section 2.11.
+Extracted by an agent (Claude Sonnet 5.5) on 2026-12-02 from rounds 1 to 111 of the collection; 144 statements. Only the principal's own words count; a remark in brackets after a quote says what a short answer refers to. "Kind" is the agent's sorting (aim, constraint, function, quality, operation, test, out of scope, deferred, users). The last column says how the statement stands against sections 1 and 2: new, changing a section, or partly there. A decision about how to build something is in `design.md`, not here, unless the principal stated the need behind it. An independent check found the quotes verbatim and named about a dozen rows that state a mechanism or a step of this project's own work and no need (among them rounds 15, 16, 31 item 96, 79 item 186, 89 item 220, 94 item 239, 98 item 252, 106 item 264, and the rows of rounds 77, 81, 86, 87, 109 and 110); they are sorted out when this section is worked into sections 1 and 2. The numbering follows the form: 3.2.11 holds what belongs to section 2.11.
 
 ### 3.1.1 Problem and context
 
@@ -302,7 +302,8 @@ Extracted by an agent (Claude Sonnet 5.5) on 2026-12-02 from rounds 1 to 111 of 
 | round 79 | “I think it gets broken with Screen. I had issues with that with auth flows containing long URLs. […] Other option is a better alterantive to screen so that clipboard and line breaks work better. […] I think we can decouple that from the overall design, no?” | operation | new |
 | round 88, item 215 | “(b) we'd want to make that easy. TODO try devvm on WSL, see if and how to make it work. Otehrwise devcontainer.” (move the energymanager work into a VM) | aim | new |
 | round 94, item 236 | “that's what we do and what is needed in practice. We need to test against the hardware in fast cycles.” (a test deploy on the automation PC) | operation | new (same need as R22 item 40) |
-| round 94, item 241 | “case by case. […]” (an agent's session on a machine other people use) | operation | new |
+| round 94, item 241 | “case by case. We run on a shared machine right now.” (an agent's session on a machine other people use) | operation | new |
+| round 94, item 244 | “partly, I'd say. Of course I have the GitHub token for you around, also active logins to gh and whatnot.” (credentials on the machine that runs the VMs) | operation | new (2.4: account each session runs as is unknown) |
 
 ### 3.2.5 Availability and reliability
 
