@@ -7,20 +7,44 @@ A placing step of the enrolment (change `6-enrolment-machine-half`) SHALL make t
 #### Scenario: Placed, and placed again (E56, as far as it applies)
 
 - **WHEN** the enrolment has run, and again at another commit
-- **THEN** the three exist, the machine's user cannot write them without `sudo`, the starting folder holds no file that Claude Code reads, and after the second run nothing of the earlier version is left
+- **THEN** the three and the directory `/etc/claude-code/managed-settings.d` exist, the machine's user cannot write them without `sudo`, the starting folder holds no file that Claude Code reads, and after the second run nothing of the earlier version is left
 
 ### Requirement: The settings template holds only decided settings
 
-The placed settings SHALL be the template of the tree, and the template SHALL hold exactly the keys of the scenario "The first template".
+The placed `/etc/claude-code/managed-settings.json` SHALL be this piece's template of the tree, and that template SHALL hold exactly the keys of the scenario "The first template". What a later piece adds lies in a file of its own and is not part of this file.
 
 #### Scenario: The first template
 
 - **WHEN** the settings are placed
-- **THEN** they hold `crossSessionInbound: "refuse"` (D 13 to 15), `disableClaudeAiConnectors: true` (D 15), `disableRemoteControl: true` (D 44: 117), `autoUpdatesChannel: "stable"` (D 50: 128), and the two hooks of the requirement "A session says which instruction files it loaded"
+- **THEN** `managed-settings.json` holds `crossSessionInbound: "refuse"` (D 13 to 15), `disableClaudeAiConnectors: true` (D 15), `disableRemoteControl: true` (D 44: 117), `autoUpdatesChannel: "stable"` (D 50: 128), and the two hooks of the requirement "A session says which instruction files it loaded"
+
+### Requirement: A later piece adds settings and instruction lines as files of its own
+
+A piece that adds settings SHALL place them, by its own placing step, as `/etc/claude-code/managed-settings.d/<NN>-werkstatt-<piece>.json`, and a piece that adds instruction lines SHALL add them to the enrolment's tree as `enrolment/instructions.d/<NN>-<piece>.md`. This piece's step SHALL run before those steps, SHALL make the directory and empty it of `*-werkstatt-*.json`, and SHALL assemble every fragment of `enrolment/instructions.d/` into the instruction text (review finding V9).
+
+#### Scenario: The rule for the names
+
+- **WHEN** a piece adds a settings file or a fragment of instruction text
+- **THEN** `<NN>` is two digits from 20 to 89 and `<piece>` is the piece's name in lower-case letters, digits and hyphens, as in `40-werkstatt-reading-helper.json` and `40-reading-helper.md`; this piece's own are `/etc/claude-code/managed-settings.json` and `enrolment/instructions.d/10-werkstatt.md`, its placing step is `enrolment/place.d/30-claudes-home`, and a step that places a settings file has a name that sorts after it
+
+#### Scenario: A settings file of a later piece (documentation: `managed-settings.md`, "Split a file-based policy across teams", fetched 2026-12-02)
+
+- **WHEN** a later step has placed `/etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json` with a `PreToolUse` hook and deny rules, owned by root, readable by all, a JSON object
+- **THEN** `managed-settings.json` still equals this piece's template, and a session started with `werkstatt-claude` runs the hooks of both files and applies the deny rules
+
+#### Scenario: Placed again without a piece (assumed)
+
+- **WHEN** the enrolment runs again at a commit whose tree no longer holds a piece's step or fragment
+- **THEN** that piece's file is gone from `managed-settings.d/` and its lines are gone from the instruction text; a file in `managed-settings.d/` whose name does not match `*-werkstatt-*.json` is left as it is
+
+#### Scenario: The fragments in the instruction text (assumed)
+
+- **WHEN** the tree holds `10-werkstatt.md` and `40-reading-helper.md` in `enrolment/instructions.d/`
+- **THEN** the placed text holds both under the heading of Werkstatt's own lines, in the order of their names, each introduced by its file name
 
 ### Requirement: The instruction text comes from trusted sources and names them
 
-The step SHALL assemble the instruction text from three parts, each under a heading that names its source and commit: Werkstatt's own lines from the enrolment's tree; the standing instructions of the kaizen plugin at its pinned commit; the `CLAUDE.md` of the upstream repository at the head of its default branch (`design/plan.md`, section 7; answer 23 E).
+The step SHALL assemble the instruction text from three parts, each under a heading that names its source and commit: Werkstatt's own lines, the fragments of `enrolment/instructions.d/` of the enrolment's tree; the standing instructions of the kaizen plugin at its pinned commit; the `CLAUDE.md` of the upstream repository at the head of its default branch (`design/plan.md`, section 7; answer 23 E).
 
 #### Scenario: The repository's rules as on the principal's main (answer 23 E)
 

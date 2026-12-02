@@ -16,6 +16,8 @@ The first try-out has no key list and no host half (pieces 5 and 7 are of the se
 | 4 | `werkstatt-incoming` is a command that the instruction text tells a session to run before it merges, rebases onto, cherry-picks or pulls a branch that is not its own. No git hook. | 30 E | yes |
 | 5 | "From upstream" is judged by the machine's remote-tracking refs of the recorded upstream URL; the command does not fetch. | proposal | yes |
 | 5a | "On my command" is a branch tip that the principal accepts once, in one sentence in the chat; everything reachable from it is accepted, and a commit that comes later is listed again. One `--accept` per commit was put to the principal and not taken: "sounds tedious TBH … No unnecessary noise, please!" The list holds one line per accepted tip (full commit id, time, the principal's sentence) and is kept in the machine. A successor that accepts its predecessor's branch at the enrolment was offered as a further step and not taken. | the principal, answer 57 P ("yes that sounds alright", choice (a)); D 97: 250 | yes |
+| 5b | `--accept` takes only a full id of 40 digits. The principal may say a short one; the session takes the full id from the check's last line. A short id that is unique in this repository proves little: another machine with the bot's token can push a commit that starts with the same digits. Any session can run `--accept`; the command checks its arguments, not who spoke. | the review's V16, (a) as decided by the directing session | yes |
+| 5c | Without a checkout (a private work repository, which `create` cannot clone before the GitHub token is typed) the machine half does what needs none, names what it skipped, and ends non-zero; `setup-dev` is run again after the clone. The first try-out is not hit: its repositories are public. | proposal, after the review's V12; row I7 allows the second call | yes |
 | 6 | The installs list is a file of the tree: what `guest/setup-dev.sh` installs at `2649ab5`, each plugin with a commit, plus `gh` from Debian, which the runbook's steps and `werkstatt-done` need. Nothing else: "no unknown new third party software that we didn't look at yet" (round 74). The principal's answer of 2026-11-20 has devvm install a current `gh` in every VM by default (`design/requirements.md`, section 4); devvm at `2649ab5` installs none (W10-11). Until it does, the list carries it. | 1 P; D 50: 127; D 51: 132; round 74 | yes |
 | 7 | The remotes are the runbook's: `origin` the fork, `upstream` the principal's repository; the fork is gh's default repository. | `design/runbooks/agent-account.md`, step 5 | yes |
 | 8 | Without a Claude token the enrolment completes and says how to hand one over; it never starts a login. | D 106: 265 (a trial); 31 E | yes |
@@ -35,7 +37,7 @@ The first try-out has no key list and no host half (pieces 5 and 7 are of the se
 
 ## Questions for the principal
 
-None is open. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 56 and 57): the signing key is made now (decision 3); a foreign branch is accepted by its tip, once (decision 5a).
+One is open, and it is not this change's: question d7-e of `d7-6-enrolment-interface`, whether a fork may be the remote a machine is created from. Until it is answered, the scenario "Upstream is the fork" is pending and no test is written for it. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 56 and 57): the signing key is made now (decision 3); a foreign branch is accepted by its tip, once (decision 5a).
 
 ## Who builds, who reviews
 

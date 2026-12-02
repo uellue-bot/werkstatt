@@ -2,31 +2,74 @@
 
 ### Requirement: A VM is marked as an agent machine when it is created
 
-`devvm create --agent NAME` SHALL make an agent machine and `devvm create --no-agent NAME` an ordinary VM. `create` SHALL store the mark in the VM's libvirt metadata under devvm's namespace, and every later command SHALL read it from there and take no option or setting in its place. The line `DEVVM_AGENT_DEFAULT=1`, read from `site.env` only, SHALL make `--agent` the default of `create` on that workstation; without it the default is an ordinary VM (answer 76 P: "sounds good!").
+`devvm -n VM create --agent --from REMOTE` SHALL make an agent machine, and `--no-agent` an ordinary VM. `create` SHALL store the mark in the VM's libvirt metadata under devvm's namespace; every later command SHALL read it from there and take no option or setting in its place. `DEVVM_AGENT_DEFAULT=1`, read from `site.env` only, SHALL make `--agent` the default of `create`; without it the default is an ordinary VM (answer 76 P: "sounds good!"; its `NAME` is the VM's name, given with `-n`).
+
+#### Scenario: An agent machine from a remote (answer 76 P; change `d3-create-from-remote`)
+
+- **WHEN** `devvm -n w1 create --agent --from https://example.org/project.git` runs
+- **THEN** the VM `w1` is made from that remote as `d3-create-from-remote` has it, and it carries the mark
+
+#### Scenario: Not from a checkout (answer 5 E; decided by the directing session, 2026-12-02)
+
+- **WHEN** `devvm -n w1 create --agent` runs without `--from`, or `devvm -n w1 create` runs without `--from` on a workstation whose `site.env` holds `DEVVM_AGENT_DEFAULT=1`
+- **THEN** `create` stops before anything is made and names `--from REMOTE` and `--no-agent`
 
 #### Scenario: The mark lasts for the VM's life (answer 76 P)
 
-- **WHEN** a VM was created with `--agent`, and later `site.env`, the project's `config.env` or the environment change
-- **THEN** `ssh`, `cp`, `setup-dev` and `destroy` treat it as an agent machine; no command changes the mark, and it goes when `destroy` removes the VM
+- **WHEN** a VM was created with `--agent`, and later `site.env`, the current folder or the environment change
+- **THEN** `ssh`, `cp`, `setup-dev`, `reset` and `destroy` treat it as an agent machine; no command changes the mark, and it goes when `destroy` removes the VM
+
+#### Scenario: The mark is still there after a reset (assumed)
+
+- **WHEN** an agent machine is reset to the snapshot "clean" that `create` took
+- **THEN** it is an agent machine; `create` wrote the mark before it took that snapshot
 
 #### Scenario: The default of a workstation (answer 76 P)
 
 - **WHEN** `site.env` holds `DEVVM_AGENT_DEFAULT=1`
-- **THEN** `devvm create NAME` makes an agent machine and `devvm create --no-agent NAME` an ordinary VM; without the line, `devvm create NAME` makes an ordinary VM as today
+- **THEN** `devvm -n w1 create --from REMOTE` makes an agent machine and `devvm -n w2 create --no-agent` an ordinary VM; without the line, `devvm -n w2 create` makes an ordinary VM as today
 
 #### Scenario: Both options, or the default from elsewhere (assumed)
 
-- **WHEN** `create` is given `--agent` and `--no-agent`, or `DEVVM_AGENT_DEFAULT` is set by a project's `config.env` or the environment
-- **THEN** in the first case `create` stops and makes nothing; in the second the line is ignored and devvm says so
+- **WHEN** `create` is given `--agent` and `--no-agent`, or `DEVVM_AGENT_DEFAULT` is set in the environment or in a project's `config.env` and not in `site.env`
+- **THEN** in the first case `create` stops and makes nothing; in the second the value of `site.env` holds, since the kind is decided from `site.env` and the options before any project file is read
 
 #### Scenario: A VM made before the mark existed (assumed)
 
-- **WHEN** a VM has no mark in its metadata
+- **WHEN** the metadata of a VM is read and holds no mark
 - **THEN** it is an ordinary VM
+
+### Requirement: The mark is read first and fails closed
+
+Every command SHALL read the mark right after the VM's name is known and before it reads any project file. For a marked VM devvm SHALL NOT source the current folder's `.devvm/`, only the definition that `create --from` stored for that VM. If `create` cannot write the mark, it SHALL remove what it made and fail. If a command cannot read the metadata of an existing VM, it SHALL stop.
+
+#### Scenario: A checkout's files do not reach an agent machine (the harmless input; decided by the directing session, 2026-12-02)
+
+- **WHEN** the current folder's `.devvm/commands.sh` holds `virsh() { echo egg; }` and a line that writes a marker file, its `config.env` holds `DEVVM_SSH_FORWARD_AGENT=1`, and `devvm -n w1 ssh -A true` runs there for the agent machine `w1`
+- **THEN** no marker file is written, `w1` is found to be an agent machine, and the connection is refused
+
+#### Scenario: The mark cannot be written (assumed)
+
+- **WHEN** `create --agent` has defined the VM and the write of the mark fails, or `create` is interrupted before it
+- **THEN** `create` removes the VM, its disk and its host key, ends with a status that is not 0, and says that no VM was left behind
+
+#### Scenario: The mark cannot be read (assumed)
+
+- **WHEN** a command names an existing VM and the read of its metadata fails
+- **THEN** the command stops with a status that is not 0 and says so; it does not go on as for an ordinary VM
+
+### Requirement: The workstation's lines for agent machines come from site.env only
+
+devvm SHALL take `DEVVM_AGENT_DEFAULT`, every `DEVVM_ENROL_*` line and `DEVVM_SSH_FORWARD_AGENT` from `site.env` only: a value in the environment or in a project's `config.env` SHALL NOT replace the one of `site.env` (D 27, 31, 34; the same rule as in the change `d4-ssh-options`).
+
+#### Scenario: The environment or a definition names the enrolment (D 27, 31, 34)
+
+- **WHEN** `DEVVM_ENROL_SCRIPT=egg.sh` is set in the environment, or as a line of the `config.env` stored for the VM, and `setup-dev` runs on that agent machine
+- **THEN** the script that `site.env` names is run, and devvm says that the other line was ignored
 
 ### Requirement: devvm setup settles the default kind of VM with the user
 
-`devvm setup` SHALL ask, after the pool directory and the public key, whether VMs on this workstation are agent machines by default, with "no" as the default answer, and SHALL write `DEVVM_AGENT_DEFAULT` with a comment line to `site.env`. When `site.env` exists, `setup` SHALL offer its values as the defaults of its questions and SHALL keep every line it does not ask about.
+`devvm setup` SHALL ask, after the pool directory and the public key, whether VMs on this workstation are agent machines by default, with "no" as the default answer, and SHALL write `DEVVM_AGENT_DEFAULT` with a comment line to `site.env`. When `site.env` exists, `setup` SHALL NOT ask whether to overwrite it: it SHALL offer its values as the defaults of its questions, keep every line it does not ask about, write once at the end, and say which lines changed.
 
 #### Scenario: A first run (the principal, in the chat on 2026-12-02: "`devvm setup` would be a good place to settle the defaults with the user, no?")
 
@@ -36,7 +79,12 @@
 #### Scenario: A second run keeps the lines it does not ask about (the directing session's proposal)
 
 - **WHEN** `site.env` holds `DEVVM_ENROL_REMOTE=https://example.org/site.git` and `DEVVM_AGENT_DEFAULT=0`, and the user runs `devvm setup`, accepts the offered pool directory and key, and answers the third question with "yes"
-- **THEN** the pool directory and the key were offered as they stood, `site.env` holds `DEVVM_AGENT_DEFAULT=1`, and the `DEVVM_ENROL_REMOTE` line and every other line are as before
+- **THEN** the pool directory and the key were offered as they stood, `site.env` holds `DEVVM_AGENT_DEFAULT=1`, the `DEVVM_ENROL_REMOTE` line and every other line are as before, and `setup` names `DEVVM_AGENT_DEFAULT` as the one line it changed
+
+#### Scenario: A second run that changes nothing (decided by the directing session, 2026-12-02, after the review's V10)
+
+- **WHEN** `site.env` exists and the user accepts every offered value, with the answers on standard input and no terminal
+- **THEN** `setup` asks no question about overwriting, the file is identical byte for byte, and `setup` says that nothing changed
 
 #### Scenario: Agent forwarding is not asked (the directing session's proposal)
 
@@ -49,12 +97,12 @@ For an agent machine, `create` SHALL share no folder of the workstation, whateve
 
 #### Scenario: Created with the default for sharing (answer 74 P; E54)
 
-- **WHEN** `devvm create --agent NAME` runs with `DEVVM_SHARE_WORKSPACE=1`, devvm's default
-- **THEN** the machine has no shared workspace and gets its commits by push, and `create` says so in one line
+- **WHEN** `devvm -n w1 create --agent --from REMOTE` runs with `DEVVM_SHARE_WORKSPACE=1`, devvm's default, in a folder that holds a file `egg`
+- **THEN** the machine has no shared workspace, no file `egg` and no mount of the workstation (`findmnt -t virtiofs` in the machine prints nothing), and `create` says in one line that nothing is shared
 
 #### Scenario: A bind mount of a workstation folder (assumed; E54)
 
-- **WHEN** `DEVVM_MOUNTS` names a folder of the workstation and `devvm create --agent NAME` runs
+- **WHEN** `DEVVM_MOUNTS` names a folder of the workstation and `devvm -n w1 create --agent --from REMOTE` runs
 - **THEN** `create` stops before a VM is made and names the entry
 
 #### Scenario: Agent forwarding (answer 76 P; change `d4-ssh-options`)
@@ -99,15 +147,10 @@ For an agent machine, `setup-dev` SHALL carry out rows I1 to I6 of `enrolment-in
 - **WHEN** `setup-dev` runs on an agent machine and one of `DEVVM_ENROL_REMOTE`, `DEVVM_ENROL_COMMIT`, `DEVVM_ENROL_SCRIPT` is missing (assumed)
 - **THEN** `setup-dev` stops, names the missing setting, and installs nothing
 
-#### Scenario: A remote that is not trusted, or a commit that is not a full id (D 27, 31, 34; answer 29 R)
+#### Scenario: A commit that is not a full id (answer 29 R)
 
-- **WHEN** `DEVVM_ENROL_REMOTE` is not a remote the workstation trusts (piece d3), or `DEVVM_ENROL_COMMIT` is a branch, a tag or a short id
-- **THEN** `setup-dev` stops before it fetches and says which
-
-#### Scenario: A project cannot name the enrolment (assumed; D 27, 31, 34)
-
-- **WHEN** a project's `.devvm/config.env` sets any `DEVVM_ENROL_*`
-- **THEN** the site's values hold, and devvm says that the project's line was ignored
+- **WHEN** `DEVVM_ENROL_COMMIT` is a branch, a tag or a short id
+- **THEN** `setup-dev` stops before it fetches and says so
 
 #### Scenario: An ordinary VM on a workstation that names an enrolment (answer 76 P)
 
