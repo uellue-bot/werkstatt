@@ -92,7 +92,8 @@ class Enrol(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="test-enrol-"))
         self.addCleanup(shutil.rmtree, self.tmp)
         self.tree = os.path.join(self.tmp, "tree")
-        shutil.copytree(ENROLMENT, os.path.join(self.tree, "enrolment"))
+        shutil.copytree(ENROLMENT, os.path.join(self.tree, "enrolment"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
         place_d = os.path.join(self.tree, "enrolment", "place.d")
         for name in os.listdir(place_d):
             if name != "10-machine":
