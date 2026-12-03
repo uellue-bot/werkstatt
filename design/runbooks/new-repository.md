@@ -2,221 +2,223 @@
 
 ## For people
 
-You have a project on your workstation and want an agent to work on it through the bot's account. This runbook is the list of steps, in order, from creating the repository on GitHub to the first session in an agent machine. Most steps are yours. Each says who does it, what to look at when it is done, and what you should see.
+You have a project on your workstation and want an agent to work on it through the bot's account. This is the list of steps, in order, from creating the repository on GitHub to the first session in an agent machine. Most steps are yours. Each says who does it, what to look at, and what you should see.
 
-What it adds to the first run, `design/runbooks/agent-account.md`: you accept the bot's invitation, the end date of the limit on comments is written down, the label `idea` exists, the history is scanned for private values before it is first published, the base of every pull request is checked, and the first session gets a brief.
+It covers a repository under a personal account. For an organisation, see "Not here, because".
 
-The decisions in it are yours: the token is one per agent machine, for the one fork only, with an end date; the scan before the first publication runs in an agent machine, and you hand it the private values (answer 71 in `openspec/stage-3-answers.md`). That makes the machine a place that holds private values: it is made for this step and removed after it (step 10).
+What it adds to the account runbook (`design/runbooks/agent-account.md`): you accept the bot's invitation, the end date of the limit on comments is written down, the label `idea` exists, the history is scanned for private values before it is first published, the base of every pull request is checked, and the first session gets a brief.
 
-Where something is not settled, the step says so and the question is in the list at the end ("Open questions").
+You decided two things: the token is one per agent machine, for the one fork only, with an end date; and the scan before the first publication runs in an agent machine, to which you hand the private values. That machine then holds private values, so it is made for this and removed after it (step 12).
+
+What no source settles is in "Open questions" at the end.
 
 ## For agents
 
-Not reviewed by a person. Written for piece r of `design/plan.md`, section 3, after `openspec/briefs/r.md` and `uellue-bot/skills#3`. No step was run; where a page of GitHub is described from the first runbook or from memory it says "from memory, check at the act".
+Not reviewed by a person. No step was run; the scan commands were tried on a scratch repository. A page of GitHub described from memory says "check at the act".
 
-### Words and names
+### What you need, and what is named here
 
-- **Principal:** the person who owns the project and directs the agent (in the examples `uellue`). **Bot:** the GitHub account the agent acts through (`uellue-bot`). **Workstation:** the principal's own machine. **Agent machine:** a virtual machine made with `devvm` in which the agent works.
-- **Upstream:** the principal's repository, `<owner>/<repo>`; its issues are the public tracker. **Fork:** the bot's copy, `<bot>/<repo>`; its issues are the working tracker, open to collaborators only. The agent pushes branches to the fork only.
-- **Base repository:** the repository a pull request goes into. **Ready link:** the link that opens GitHub's form for a pull request with the agent's draft filled in (`plugins/kaizen/scripts/pr_link.py` of `uellue-bot/skills`, branch `build`).
-- **Dated list:** the list on the workstation of limits and tokens that end, with a warning before each (`design/plan.md`, section 7, last row). It is not built yet (open question 1).
-- In a step, "as the bot" means in the browser, logged in as the bot (another browser profile than the principal's), or in the agent machine with the bot's token.
-
-### What you need before step 1
-
-- The project as a local git repository on the workstation, with its private values as exact strings (a token, coordinates, addresses, host names, the values of `.env`), and a private data check if it has one.
-- The bot's account and the principal's, both logged in, each in its own browser profile.
-- `devvm` set up on the workstation (its README, "A VM from a remote"), and `gh` logged in as the principal.
-- The files `agent-account.md` and this one, read once.
-
-Set these names in your head, or in the shell of whoever runs a command; the commands below write them as `${OWNER:?}` so that an unset one stops the command:
+- **Principal:** the person who owns the project and directs the agent (in examples `uellue`). **Bot:** the GitHub account the agent acts through (`uellue-bot`). **Workstation:** the principal's own machine. **Agent machine:** a virtual machine made with `devvm`, in which the agent works.
+- **Upstream:** the principal's repository `<owner>/<repo>`; its issues are the public tracker. **Fork:** the bot's copy `<bot>/<repo>`; its issues are the working tracker, open to collaborators only. The agent pushes to the fork only. **Base repository:** the repository a pull request goes into. **Ready link:** a link that opens GitHub's form for a pull request with the agent's draft filled in.
+- **The bot's account exists before step 1.** `design/runbooks/agent-account.md` in `uellue-bot/werkstatt`, branch `build`, made the first one. What you need from it: the bot's login, its address (variable `BOT_EMAIL` under "Variables" there) and its second factor. Have that file open for step 7: it holds the long command that installs `gh` (its step 2) and the way a token is typed into a machine (its step 4).
+- The project as a git repository on the workstation; `devvm` set up (its README, "A VM from a remote"); `gh` logged in as the principal; two browser profiles, one logged in as the principal and one as the bot.
+- The project's private values, as exact strings (step 9).
 
 ```bash
-OWNER=uellue                  # the principal's GitHub login
+OWNER=a-lab                   # the principal's GitHub login (personal account)
 BOT=uellue-bot                # the bot's GitHub login
-REPO=energymanager            # the project's name (an invented example: use yours)
-BOT_EMAIL=...                 # the bot's address: the value of BOT_EMAIL in agent-account.md, "Variables"
-VM="${REPO}-first"            # the name of the agent machine of step 6
+REPO=aligner                  # the project's name
+BOT_EMAIL=...                 # from agent-account.md, "Variables"
+VM="${REPO}-first"            # the agent machine of step 7
 ```
 
-### Steps
+Commands write `${OWNER:?}` so that an unset name stops them.
 
-#### 1. Create the repository (the principal, in the browser)
+### Steps, in order
 
-- Page: github.com/new. Owner `<owner>`, name `<repo>`, public. Pick the licence on the form (the principal likes picking it there; `uellue-bot/skills#3`, open points).
-- Why this matters: the licence makes a first commit, "Initial commit" by `GitHub`, that is unrelated to your local history. The local history is later rebased onto it, not merged (step 9). An empty repository has no commit for devvm to start from.
+#### 1. Create the repository (principal, in the browser)
+
+- github.com/new: owner `<owner>`, name `<repo>`, public. Pick the licence on the form. It makes a first commit, "Initial commit" by `GitHub`, unrelated to your local history; step 11 puts the local history on top of it (rebase, not merge). An empty repository would have no commit for devvm to start from.
 - Look at: `gh api "repos/${OWNER:?}/${REPO:?}" --jq '.license.spdx_id, .private'`.
-- Expect: your licence's identifier (for example `MIT`) and `false`. `gh api "repos/${OWNER:?}/${REPO:?}/commits" --jq 'length'` prints `1`.
+- Expect: the licence's identifier (`MIT`, say) and `false`.
 
-#### 2. The fork, with the invitation (as the bot, then the principal)
+#### 2. The fork and the invitation (bot, then principal)
 
-1. As the bot: open `<owner>/<repo>`, Fork. The owner of the fork must be the bot.
-2. As the bot: fork, Settings, General, Features: turn Issues on (a fork starts with Issues off).
-3. As the bot: fork, Settings, Collaborators: add `<owner>` with write access.
-4. As the principal: accept the invitation (the mail, a notification, or the page the invitation links to). This must happen before step 3's limit; with the limit set and the invitation open, the principal's own comments are shut out too (the first runbook, step 0, run of 2026-11-26).
+1. As the bot: open `<owner>/<repo>`, Fork. The fork's owner must be the bot.
+2. As the bot: fork, Settings, General, Features: Issues on (a fork starts with it off).
+3. As the bot: fork, Settings, Collaborators: add `<owner>` with write access. This sends an invitation.
+4. As the principal: accept it (mail, notification, or the page it links to). Do this before step 3's limit: with the limit set and the invitation open, your own comments on the fork are shut out too.
 - Look at (as the principal): `gh api "repos/${BOT:?}/${REPO:?}" --jq '.has_issues, .permissions.push'`.
-- Expect: `true` and `true`. `push` is `false` while the invitation is open.
+- Expect: `true` and `true`; `push` is `false` while the invitation is open.
 
-#### 3. The limit on comments (as the bot; the principal writes down the date)
+#### 3. The limit on comments (bot; principal writes down the date)
 
-- Page (from memory, check at the act; the first runbook's words): fork, Settings, Moderation options, Interaction limits: "Limit to repository collaborators", 6 months. It lapses after that and has to be renewed. It stops everyone without write access from commenting and from opening issues and pull requests on the fork.
-- The principal writes `<fork> limit until <date>` into the dated list: the date is six months after today. Open question 1 says where, until the list exists.
-- Look at: the same page, in the browser. The bot's token cannot read this setting (HTTP 403), so there is no command that checks it.
-- Expect: the limit shown with its end date, and the principal still able to comment on the fork (step 2 done).
+- Page (check at the act): fork, Settings, Moderation options, Interaction limits: "Limit to repository collaborators", 6 months. It stops everyone without write access from commenting and from opening issues and pull requests on the fork, and it lapses after 6 months.
+- Write down: `<fork> limit until <date>`, six months from today. The list meant for this is not built (open question 1). As a stopgap of this runbook, put a reminder five months ahead in the calendar you use.
+- Look at: the same page, in the browser. The bot's token cannot read this setting (HTTP 403), so no command checks it.
+- Expect: the limit with its end date; you can still comment on the fork.
 
-#### 4. The label `idea` (as the bot)
+#### 4. The label `idea` (bot)
 
-- Page (from memory, check at the act): fork, Issues, Labels, New label, name `idea`. It marks a note that is not yet actionable; Discussions stay off. Later, `gh label create idea --repo "${BOT:?}/${REPO:?}"` does the same with a token that has Issues write.
+- Page (check at the act): fork, Issues, Labels, New label, `idea`. It marks a note not yet actionable; Discussions stay off. Later `gh label create idea --repo "${BOT:?}/${REPO:?}"` does the same.
 - Look at: `gh label list --repo "${BOT:?}/${REPO:?}"`.
-- Expect: `idea` in the list beside GitHub's defaults. Further label names are not decided (open question 6).
+- Expect: `idea` beside GitHub's defaults. Other names are open (open question 6).
 
-#### 5. The bot's identity (the principal decides; the agent uses it)
+#### 5. Rules on `main` and the Actions settings (principal, on upstream)
 
-- The commits the agent makes carry the bot's login as name and `${BOT_EMAIL}` as address (answer 13). A change of that is the principal's. The first runbook, step 3, sets it in a machine.
-- Existing commits of the local history keep the author name; only their address is replaced (step 9).
-- Look at: nothing to check yet; the agent states both values back in the first session's brief (step 8).
+Do these now, before any history is merged.
+- **Rules** (Settings, Rules; a "ruleset" is a set of rules for chosen branches; check at the act): a branch ruleset for `main` with no force push (nobody can rewrite published history), no deletion, and linear history (no merge commits: the history stays a straight line), nobody on the bypass list, no required pull request. With these on and nobody exempt, not even an administrator can rename `main`. `stable` and release tags get rules when the repository has a release (open question 3).
+- **Actions** (Settings, Actions; open question 2): read the settings on upstream and on the fork once and write down what each shows.
+- Look at: `gh api "repos/${OWNER:?}/${REPO:?}/rulesets" --jq 'length'`.
+- Expect: `1`.
 
-#### 6. The agent machine and its token (the principal; the token as the bot)
+#### 6. The bot's identity (principal decides; run in the machine in step 7)
 
-For one machine: a token for the fork only, with an end date. The first runbook gives a token for all repositories and no end date, and stays as the record of its run 0.
+- Commits the agent makes carry the bot's login as name and `${BOT_EMAIL}` as address. A change of that is yours. In the machine:
+  ```bash
+  git config --global user.name "${BOT:?}"
+  git config --global user.email "${BOT_EMAIL:?}"
+  git config --global --list | grep '^user\.'
+  ```
+- Expect: two lines, the bot's name and address (the machine starts with yours, copied by `setup-dev`).
 
-1. On the workstation, make the machine from the upstream's definition with the fork as its work repository (devvm's README, "A VM from a remote"):
+#### 7. The agent machine and its token (principal; token as the bot)
+
+One token per machine, for the fork only, with an end date.
+1. On the workstation:
    ```bash
    devvm -n "${VM:?}" create --from "https://github.com/${OWNER:?}/${REPO:?}" --work "https://github.com/${BOT:?}/${REPO:?}"
    devvm -n "${VM:?}" setup-dev
+   devvm -n "${VM:?}" ssh 'claude --version'
    ```
-   Expect the question "Trust this definition and run it on this workstation? [y/N]". A new repository has no `.devvm/` yet, so the definition is empty: devvm's defaults and the site's settings. Answer `y` after reading what it shows. The VM shares nothing with the workstation. The fork is cloned in the VM's home as `~/<repo>`. Do not take a snapshot after step 8; only the machine's disk may hold the private values.
-2. As the bot, in the browser: Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token (from memory, check at the act):
-   - resource owner: the bot; expiration: 30 days (the design's period, a trial: `design/design.md`, section 2, "Per VM"; for a machine that lives a few hours, the end date is the longest it can be misused);
-   - repository access: "Only select repositories", the fork `<bot>/<repo>`, nothing else;
-   - repository permissions as in the first runbook, step 0, as narrowed on 2026-11-30: read and write for Contents, Issues, Pull requests and Workflows; read for Actions, Code quality, Commit statuses, Dependabot alerts, Deployments, Metadata, Repository advisories, Repository license policy and Security events; everything else off; account permissions none. The reasons are in that step.
-3. The principal types the token into the machine as the first runbook's steps 2 to 4 do (tools, identity from step 5 here, `gh auth login`), until the enrolment replaces them (pieces d7 and 6, not merged). That runbook pastes a secret into a machine's window, which the design wants to end; it is the way until the enrolment exists. Never put the token into a chat or a file of a repository.
-4. In the machine, add the principal's repository as `upstream` and aim `gh` at the fork (`gh repo clone` does this itself; the plain clone of step 1 does not):
+   `create` asks "Trust this definition and run it on this workstation? [y/N]". A new repository has no `.devvm/`, so the definition is empty (devvm's defaults); answer `y` after reading what it shows. Expect a version number from the last command. The fork is cloned as `~/<repo>` in the machine. The machine shares nothing with the workstation. Take no snapshot from step 9 on.
+2. As the bot (check at the act): Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token. Resource owner the bot; expiration 30 days (the design's period, a trial); repository access "Only select repositories", the fork only; permissions as in `agent-account.md`, step 0, "repository permissions (narrowed 2026-11-30)": read and write for Contents, Issues, Pull requests and Workflows; read for Actions, Code quality, Commit statuses, Dependabot alerts, Deployments, Metadata, Repository advisories, Repository license policy and Security events; the rest off; no account permissions.
+3. In the machine (`devvm -n "${VM:?}" ssh`): install `gh` from GitHub's own repository (`agent-account.md`, step 2), do step 6, then log in as that file's step 4 does: `gh auth login --hostname github.com --git-protocol https` ("Paste an authentication token"), then `gh auth setup-git`. The principal types the token; it never goes into a chat or a repository. (Pasting a secret into a machine's window is what the enrolment, pieces d7 and 6, not merged, will replace.)
+4. In the machine:
    ```bash
-   cd "$HOME/${REPO:?}" && git remote add upstream "https://github.com/${OWNER:?}/${REPO:?}.git"
+   cd "$HOME/${REPO:?}"
+   git remote add upstream "https://github.com/${OWNER:?}/${REPO:?}.git"
+   gh repo set-default "${BOT:?}/${REPO:?}"
    ```
-- Look at: in the machine, `gh api user --jq .login` and `git -C "$HOME/${REPO:?}" remote -v`.
-- Expect: the bot's login; `origin` the fork and `upstream` the principal's repository.
+- Look at: `gh api user --jq .login`; `git remote -v`; `gh repo set-default --view`.
+- Expect: the bot's login; `origin` the fork and `upstream` the principal's repository; the fork named.
 
-#### 7. The checks of reach (the agent, in the machine; the principal reads the output)
-
-`skills#3`, point 4, and the first runbook's step 6:
+#### 8. The checks of reach (agent, in the machine; principal reads)
 
 ```bash
 cd "$HOME/${REPO:?}"
 git remote set-url --push upstream DISABLED-push-to-fork-instead
-gh repo set-default "${BOT:?}/${REPO:?}"
 git push --dry-run "https://github.com/${OWNER:?}/${REPO:?}.git" HEAD:refs/heads/reach-check
 gh api "repos/${OWNER:?}/${REPO:?}" --jq .permissions
 gh api "repos/${BOT:?}/${REPO:?}" --jq .permissions
 ```
+- Expect: the push refused (403, "denied to <bot>"); upstream `push` and `admin` `false`; the fork `push` `true` (`admin` too, as owner; the token has no Administration right).
 
-- Look at: the three outputs.
-- Expect: the dry-run push refused (403, "Permission to ... denied to <bot>"); upstream `push` and `admin` both `false`; the fork `push` `true` (`admin` is `true` too, as the owner; the token has no Administration right).
+#### 9. The history, the private values and this runbook into the machine (principal, on the workstation)
 
-#### 8. The values and the brief (the principal, then the agent)
-
-The scan of step 9 needs the private values themselves. The principal decided to hand them to the machine (answer 71: "I think we can hand these to a VM -- at some point we have to check, and better in a VM! In the end its the person's problem that put the info there in the first place."). The way is an agent's proposal that follows from that: a file copied in, since the design keeps secrets out of a machine's window (`design/design.md`, section 2, "No flow asks for the principal's secrets", a trial).
-
-1. **What the machine is told:** the exact strings to look for, one per line, in a file on the workstation outside every repository, for example `~/scan-values-<repo>.txt`, mode 600. In the second run these were: the values of `.env`, a token of a home service, coordinates, the public address and place name, addresses of the local network, e-mail addresses, home paths, host names, MAC addresses. Never as text in the chat or in a repository.
-2. Copy it in (devvm's `cp`, README "devvm cp"):
+1. **The way back:** in the project, `git branch --show-current` (say `main` or `master`: this is `<local-branch>`), then `git bundle create ~/history.bundle --all`. A bundle is one file holding the whole history.
+2. **The private values:** exact strings, one per line, in a file only you can read:
    ```bash
+   touch ~/scan-values-"${REPO:?}".txt && chmod 600 ~/scan-values-"${REPO:?}".txt
+   ```
+   then edit it. Name what you know is private: values of `.env` files, tokens of services, site coordinates, the public address and place name from stored responses, addresses of your local network, e-mail addresses, home paths, host names, MAC addresses. The scan finds exactly these strings and nothing else (open question 8). Never type them into a chat or a repository.
+3. Copy the three files in:
+   ```bash
+   devvm -n "${VM:?}" cp ~/history.bundle :history.bundle
    devvm -n "${VM:?}" cp ~/scan-values-"${REPO:?}".txt :scan-values.txt
+   devvm -n "${VM:?}" cp <path of this runbook> :new-repository.md
    devvm -n "${VM:?}" ssh 'chmod 600 ~/scan-values.txt'
    ```
-3. **What then holds the values:** the machine's disk and every later snapshot of it, and the session's transcript wherever the session reads or prints a value. So the machine is the one made in step 6 for this purpose, it gets no snapshot from here on, and it is removed in step 10 with its snapshots. If a credential is among the values and the principal wants it out of reach afterwards, replace it then.
-4. **What the session does with them:** it uses the file only through the commands of step 9, which print where a value was found (commit, path, line) and never the value; it does not print or read the file otherwise, and it does not repeat a value in what it posts or commits.
-5. The principal pastes this brief into the first session (start it as the first runbook's step 8 does, until `werkstatt-claude` is placed by the enrolment). Fill in the names:
-   ```text
-   This repository is new and its history is not public yet. Nothing from it is pushed anywhere until I say so.
-   Repository: <owner>/<repo> (upstream), your fork: <bot>/<repo>. Open no pull request; I open it from a link you give me.
-   Your name for commits: <bot>. Your address: <bot address>.
-   The local history is in ~/history.bundle. Rebase it onto the fork's main (the licence commit); do not merge.
-   The values to look for are in ~/scan-values.txt. Never print the file or a value; report only commit, path and line.
-   Do step 9 of design/runbooks/new-repository.md in its order and tell me after each part what you found.
-   ```
-- Look at: the session's first answer.
-- Expect: it names the repository, the name and address, "rebase, not merge", and that the scan has not run yet.
+- **What then holds the values:** the machine's disk and every later snapshot of it, and the session's transcript wherever the session reads or prints a value. Hence: no snapshot, and step 12.
+- **What the session does with them:** it uses the file only through the commands of step 11, which print commit, path and line, never the value, and it repeats no value in what it posts or commits. A credential among the values can be replaced afterwards if you want it out of reach.
+- Look at: `devvm -n "${VM:?}" ssh 'ls -l ~/history.bundle ~/scan-values.txt ~/new-repository.md'`.
+- Expect: three files; the values file with `-rw-------`.
 
-#### 9. Before the first publication (the agent, in the machine; the principal reads)
+#### 10. The brief for the first session (principal)
 
-The principal first makes the bundle on the workstation, as the way back, and copies it in: `git bundle create ~/history.bundle --all` in the project, then `devvm -n "${VM:?}" cp ~/history.bundle :history.bundle`. The bundle is also the principal's copy if the machine is lost. Then the agent, in order, in a clone of the bundle (`git clone ~/history.bundle ~/work-history`):
+Start `claude` in the machine, in `~/<repo>`, and paste this with the names filled in:
+```text
+This repository is new and its history is not public yet. Nothing from it is pushed until I say so.
+Repository: <owner>/<repo> (upstream); your fork: <bot>/<repo>. Open no pull request; I open it from a link you give me.
+Your name for commits: <bot>; your address: <bot address>.
+The old history is in ~/history.bundle, branch <local-branch>. Put it on the fork's main (the licence commit) by rebase, not merge.
+The values to look for are in ~/scan-values.txt. Never print the file or a value; report only commit, path and line.
+Do step 11 of ~/new-repository.md in its order and tell me after each part what you found.
+```
+- Expect: the first answer names the repository, the name and address, "rebase, not merge", and that no scan has run.
 
-1. **Rebase onto the licence commit:** add the fork's `main` as a remote and replay the history on it: `git rebase --onto origin/main --root <branch>`. A conflict stops the step; the agent reports it and does not resolve it by guess.
-2. **The commit address:** every commit's author and committer address becomes `${BOT_EMAIL}`; the author name stays (`git filter-branch --env-filter`, as in `skills#3`, point 3).
-3. **Stray files:** found by `git log --all --name-only --format= | sort -u`, and removed from every commit (`git filter-branch --index-filter`): editor lock files, `__pycache__`, anything the principal names. `.gitignore` is extended so they do not return. In the second run: a lock file of `.env` that held a user and host name, and `.pyc` files.
-4. **The scan of the whole history, messages included:** for each of the three commands, no output means no finding.
+#### 11. Before the first publication (agent, in the machine; principal reads)
+
+The fork is public, so the first push publishes. In `~/<repo>`, in this order:
+1. **Bring the history in and rebase:** `git fetch origin && git fetch ~/history.bundle <local-branch>:local-history && git switch -c publish-history local-history && git rebase --onto origin/main --root`. A conflict stops the step; report it, do not resolve it by guess.
+2. **The commit address:** `BOT_EMAIL=<bot address> git filter-branch -f --env-filter 'export GIT_AUTHOR_EMAIL="$BOT_EMAIL" GIT_COMMITTER_EMAIL="$BOT_EMAIL"' -- publish-history`. Author names stay.
+3. **First scan,** to see what must go (a clean history prints nothing):
    ```bash
-   # file contents of every commit: prints commit:path:line only
-   git grep -n -a -F -f ~/scan-values.txt $(git rev-list --all) | cut -d: -f1-3
-   # author and committer name and address, and message, of every commit: prints the commit
-   for c in $(git rev-list --all); do git show -s --format='%an%n%ae%n%cn%n%ce%n%B' "$c" | grep -q -F -f ~/scan-values.txt && echo "$c"; done
-   # file names: prints a line only if a path holds a value
-   git log --all --name-only --format= | sort -u | grep -q -F -f ~/scan-values.txt && echo "a path holds a value"
+   git grep -n -a -F -f ~/scan-values.txt $(git rev-list publish-history) | cut -d: -f1-3
+   for c in $(git rev-list publish-history); do git show -s --format='%an%n%ae%n%cn%n%ce%n%B' "$c" | grep -q -F -f ~/scan-values.txt && echo "$c"; done
+   git log publish-history --name-only --format= | sort -u | grep -q -F -f ~/scan-values.txt && echo "a path holds a value"
    ```
-   Run before step 3 to know what must go, and again on the branch to be pushed after step 4; only the second run counts. The project's own private data check runs too, if it has one. These commands search the exact strings; a value in another form (encoded, split over lines) is not found.
-5. **Rebuild by area:** the small commits become one per area (in the second run: setup, requirements, plan, private-data check, archive, stack, README), so that the first review reads areas, not 28 steps. The author name of the rebuilt commits is open question 5.
-6. **Push** the branch to the fork only: `git push -u origin <branch>`. The fork is public: this is the first publication.
-- Look at: the three scan outputs on the final branch; `git log --oneline upstream/main..HEAD` in the clone (after `git fetch upstream`); on the fork, the branch's commits in the browser.
-- Expect: empty scan output; the rebuilt commits on top of the licence commit with no merge commit; the bot's address on each. The principal reads the fork's branch before step 10.
+   The first prints commit:path:line of a value in a file, the second the commits whose name, address or message holds one, the third says if a path does. Run the project's own private data check too, if it has one. A finding in a file is removed from every commit (`git filter-branch --index-filter`) or its line rewritten; a finding in a message is reworded; then repeat this step until it prints nothing.
+4. **Stray files:** list them with `git log publish-history --name-only --format= | sort -u` and remove from every commit (`git filter-branch -f --index-filter 'git rm -q --cached --ignore-unmatch <file>' -- publish-history`): editor lock files, `__pycache__`, what the principal names. Extend `.gitignore`.
+5. **Rebuild by area:** the small commits become one per area (setup, requirements, plan, tests, README, ...), so that a review reads areas, not every step. The author name of these commits is open question 5.
+6. **Final scan:** the three commands of part 3 again, on the rebuilt `publish-history`. Only this run counts. If it finds something, return to part 3.
+7. **Push:** `git push -u origin publish-history`.
+- Look at: the final scan's output; `git log --oneline origin/main..publish-history`; the branch on the fork in the browser.
+- Expect: empty scan output; the rebuilt commits on top of the licence commit, no merge commit, the bot's address on each. Read the branch on the fork before step 12.
 
-#### 10. Remove the machine (the principal, on the workstation)
+#### 12. Remove the machine (principal, on the workstation)
 
-- After the push is read and the principal is content: `devvm -n "${VM:?}" destroy -y` (removes the disk and its snapshots), and delete the bot's token of step 6 at Developer settings, Fine-grained tokens, if it should not wait for its end date (from memory, check at the act). Remove the values file and the bundle from the workstation if they are not wanted: `rm -- ~/scan-values-"${REPO:?}".txt`.
-- Why: a machine that held private values, or is suspect or spent, is rebuilt, not cleaned (`design/design.md`, section 2, "Per VM"). The next session works in a new machine with a token of its own (steps 6 and 7 again, without the values).
-- Look at: `devvm ls -a`; the bot's token list.
-- Expect: no machine named `<repo>-first`; the token gone or showing its end date.
+- After you have read the pushed branch: `devvm -n "${VM:?}" destroy -y` (removes the disk and its snapshots), and `rm -- ~/scan-values-"${REPO:?}".txt`. Delete the bot's token (Developer settings, Fine-grained tokens; check at the act) if it should not wait for its end date.
+- **Keep `~/history.bundle`** until the pull request of step 13 is merged: besides your project folder it is the only copy of the old history. Then `rm -- ~/history.bundle`.
+- Why: a machine that held private values is rebuilt, not cleaned. The next session uses a new machine and a new token (steps 7 and 8, without the values).
+- Look at: `devvm ls -a`.
+- Expect: no machine `<repo>-first`.
 
-#### 11. Pull requests (the principal opens them; the agent prepares)
+#### 13. Pull requests (principal opens; agent prepares)
 
-- A pull request into the principal's repository has its head on the fork. The bot's token cannot open one there (`GraphQL: Resource not accessible by personal access token (createPullRequest)`, `skills#3`, 2026-11-22), and the design has the principal open them from a ready link (answer 14; `uellue/energymanager` pull request 1 shows the bot as author, which is history).
-- The agent gives the link made by `pr_link.py` with `--base <owner>/<repo> --base-branch main --head-owner <bot> --head-branch <branch>`, which prints the link and, apart, `Repository:`, `Base:` and `Head:`. The hand-over message names the base in words: "base: `<owner>/<repo>`, `main`".
-- The principal, before pressing Create, compares the base repository on GitHub's form with the message. GitHub's form can offer the fork as base; on 2026-11-22 a pull request was merged into the fork's `main` that way.
-- After the principal reports the merge, the agent checks that the commits are on the principal's `main` before it deletes the branch:
+- A pull request into your repository has its head on the fork. The bot's token cannot open one there ("Resource not accessible by personal access token (createPullRequest)"); you open it from a ready link. (In the first run, `uellue/energymanager` pull request 1 shows the bot as author: history, not the way.)
+- The link is made in the machine by `pr_link.py` of the kaizen plugin (`plugins/kaizen/scripts/pr_link.py`, installed by `setup-dev`; the installed version may predate it, then the agent writes the link `https://github.com/<owner>/<repo>/compare/main...<bot>:<branch>?quick_pull=1` by hand): `--base <owner>/<repo> --base-branch main --head-owner <bot> --head-branch publish-history --title ... --description-file ...`. It prints the link and, apart, `Repository:`, `Base:`, `Head:`. The hand-over names the base in words: "base: `<owner>/<repo>`, `main`".
+- Before Create, compare the base repository on GitHub's form with that message. The form can offer the fork as base; once a pull request was merged into the fork's `main` that way.
+- After you report the merge, the agent checks, before deleting the branch:
   ```bash
   git fetch upstream
-  git cherry upstream/main <branch>
+  git cherry upstream/main publish-history
   ```
-  Expect every line to start with `-` (or no output): each commit has its equivalent upstream. A line starting with `+` means a commit is not there; keep the branch. A watcher event "new pull request by the principal" on the fork is another sign that the base was wrong.
-- Undo a merge into the fork (the comment of 2026-11-22, not run since): reopen the pull request against the principal's repository from the same branch. After it is merged there, check that the trees are equal, then reset the fork's `main`:
+  Expect no `+` line (each commit has its equivalent upstream); a `+` line means keep the branch.
+- Undo a merge into the fork (not run since): reopen the pull request against your repository from the same branch; after it is merged there:
   ```bash
   git fetch origin upstream
   test "$(git rev-parse origin/main^{tree})" = "$(git rev-parse upstream/main^{tree})" && git push --force-with-lease=main:"$(git rev-parse origin/main)" origin upstream/main:main
   ```
   The fork's `main` follows upstream and nothing else.
-- Look at: the pull request's "base repository" on GitHub.
-- Expect: `<owner>/<repo>`.
+- Expect on the form: base repository `<owner>/<repo>`.
 
-#### 12. Lists on the workstation (nothing to add; one question to expect)
+#### 14. Lists on the workstation, and the check that it is done (principal)
 
-- None of the lists W10-8 names has to be edited by hand for now. devvm keeps no list of trusted remotes: at the first `create --from` it asks whether the remote's `.devvm/` is trusted, and remembers the answer for that content (answer 75, a trial; step 6 shows the question). Expect it again when `.devvm/` changes.
-- The what-is-what list of the template and the watcher's forks are later.
-
-#### 13. Left to the principal, with a line for the result
-
-Write each result as a line with the date in the place the principal keeps such notes (open question 1).
-
-1. **Rules on upstream `main`** (Settings, Rules, New branch ruleset; from memory, check at the act): no force push, no deletion, linear history, nobody on the bypass list, no required pull request (`design/record/debriefs/synthesis/part-4.md`, section 3). Done before the history is merged, they are easy; with them on and nobody exempt, not even an administrator can rename the default branch. `stable` and release tags get theirs when the repository has a release (`design/plan.md`, section 9; open question 3). Result line: `<repo> rules on main: <date>`.
-2. **The Actions settings**, read once on upstream and on the fork and written down (`design/plan.md`, section 8; open question 2). Result line: what each page showed.
-3. The check that it is done, as anyone: `gh api "repos/${OWNER:?}/${REPO:?}/rulesets"`, `gh label list --repo "${BOT:?}/${REPO:?}"`, `gh api "repos/${BOT:?}/${REPO:?}" --jq .has_issues`. It does not cover the invitation, the limit, the notifications or the Actions settings: those are the principal's word with a date.
+- No list needs a hand edit for now. devvm keeps no list of trusted remotes: it asked in step 7 and remembers the answer for that content of `.devvm/`; expect the question again when `.devvm/` changes. The what-is-what list and the watcher's forks are later.
+- Check, as anyone: `gh api "repos/${OWNER:?}/${REPO:?}/rulesets" --jq length`, `gh label list --repo "${BOT:?}/${REPO:?}"`, `gh api "repos/${BOT:?}/${REPO:?}" --jq .has_issues`. Expect `1`, `idea` in the list, `true`. It does not cover the invitation, the limit, the notifications or the Actions settings: those are your word, with a date.
 
 ### Not here, because
 
-- **A fork made minutes ago has nothing to sync** (first runbook, step 0, "Sync fork"). For a repository forked long ago: `gh repo sync "${BOT:?}/${REPO:?}" --source "${OWNER:?}/${REPO:?}"`.
-- **The bot's notifications** (first runbook, step 0, last bullet) are unchanged: the bot's part once per account, the principal's Watch on "Participating and @mentions" once per fork. Not repeated, so that the two do not drift apart.
-- **The second half of wt-10** (the enrolment in a machine made from the remote, the signing key and key list line, the Claude token, the record and the watcher) belongs to the enrolment, pieces d7 (`create --agent`) and 6, not merged. Until then `agent-account.md` holds the steps inside a machine, and this runbook does not repeat them. Signing the rebuilt history and a key list's start date (W10-21) wait for the same pieces; it is an owed trial (`design/plan.md`, section 8).
-- **A deployment host** (`skills#3`, point 6, "only merged code runs on it"): the design lets the agent test-deploy (`design/design.md`, section 4), and the two do not agree.
-- **A colleague's variants** (an organisation, a co-maintained project): later (I2-g in `design/open-items.md`).
-- **`gh` from GitHub's own package source** is the enrolment's (answer 1); the first runbook's step 2 still has it.
-- **Points 7 to 12 of `skills#3`** (trust rule, the hook that labels texts, the issue watcher, text posted by the bot) are the reading helper's and the session instructions' (piece 4, not merged); the one thing of them a new repository needs, no value in posted text, is a line of the brief in step 8. **Points 13 to 20** are about several threads in one chat and a watch's lifetime, not about setting up a repository.
-- **The agent on the principal's own machine under the principal's user** (`skills#3`, point 1) is not a way this runbook takes; the agent works in a machine.
+- **An organisation as owner:** it has no invitation to accept, and the rules and Actions settings become a request to its owners (W10-27); not covered.
+- **Sync fork:** a fork made minutes ago has nothing to sync; for an old fork `gh repo sync "${BOT:?}/${REPO:?}" --source "${OWNER:?}/${REPO:?}"`.
+- **The bot's notifications:** unchanged, `agent-account.md`, step 0, last bullet.
+- **The enrolment in a machine made from the remote** (signing key, key list, Claude token, watcher; second half of wt-10) and signing the rebuilt history (W10-21): pieces d7 and 6, not merged.
+- **A deployment host**, **a colleague's variants**, **`gh` from GitHub's package source** (the enrolment's), **points 7 to 20 of skills#3** (reading helper, session instructions, parallel threads), **the agent on the principal's own machine**.
 
 ### Open questions
 
-- **1. Where the dates are written.** The dated list is not built (`design/plan.md`, section 7). Until it is, the end date of the limit (step 3) and the result lines (step 13) have no named place. For the three existing forks the date is 2027-05-26.
-- **2. Which Actions setting is wanted.** "Limited or off" for the fork and three choices for first-time contributors on upstream (W10-4; wt-10, step 10); no source says which.
-- **3. The pattern of the released branch and of release tags** for the rules of step 13, in a repository with no release yet (W10-5). The plan names `stable` and release tags without a pattern.
-- **4. The first `.devvm/` of a project that has none** (W10-9): by a pull request from the first machine and a second machine after the merge, or committed in the browser before the rules. Until decided, the first machine runs on devvm's defaults.
-- **5. The author name of commits rebuilt by area** (step 9): the principal's name, as in the second run, or the bot's, as answer 13 says for the runbook's identity.
-- **6. The label names beyond `idea`** (W10-6): open until the label command of piece 11.
-- **7. The way for a long history in the scan.** the first command of step 9 puts every commit on one command line, which a long history may exceed (the shell's limit on argument length). Tried only on a two-commit scratch repository; a long history needs another form.
+- **1.** Where dates and results are written: the dated list is not built (`design/plan.md`, section 7). The calendar reminder is a stopgap. For the three existing forks the date is 2027-05-26.
+- **2.** Which Actions setting is wanted: limited or off on the fork, three choices for first-time contributors on upstream (W10-4).
+- **3.** Patterns of the released branch and release tags for the rules (W10-5).
+- **4.** The first `.devvm/` of a project without one (W10-9): by pull request from the first machine, or committed in the browser before the rules. Until decided, the first machine runs on devvm's defaults.
+- **5.** The author name of commits rebuilt by area: the principal's, as in the second run of `skills#3`, or the bot's.
+- **6.** Label names beyond `idea` (W10-6), until the label command of piece 11.
+- **7.** A scan form for a long history: step 11 puts every commit on one command line, which may exceed the shell's limit.
+- **8.** How to find private values nobody named; a scanner would be a new dependency.
+
+### Where each step comes from
+
+- 1 to 4, 7, 8: `uellue-bot/skills#3` (points 2 and 4; comments of 2026-11-22), `agent-account.md`, and walk-through wt-10 (`design/record/debriefs/synthesis/walkthroughs/wt-10-new-repository-first-set-up.md`), findings W10-1 to W10-4.
+- 3: `design/plan.md`, section 7. 5: `design/record/debriefs/synthesis/part-4.md`, section 3; `design/plan.md`, sections 8 and 9. 6: answer 13 (`openspec/stage-3-answers.md`). 7: `design/design.md`, section 2; answers 71 and 75.
+- 9 to 11: `skills#3`, point 3; answer 71 (the principal's decision to hand the values to a machine); W10-19, W10-20; devvm's README ("devvm cp", "A VM from a remote"). 13: answer 14; `skills#3`, comments of 2026-11-22; `pr_link.py`. 14: W10-7, W10-8.
