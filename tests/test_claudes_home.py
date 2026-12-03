@@ -1011,16 +1011,31 @@ class OwnFolder(unittest.TestCase):
         empty = "\n".join(self.mod.auto_memory(os.path.join(self.tmp, "none"), "/opt/werkstatt/claude-home"))
         self.assertIn("none yet", empty)
 
-    def test_shown_after_the_list(self):
-        self.fill()
+    def run_loaded(self):
         state = os.path.join(self.tmp, "state")
         env = {"PATH": os.environ["PATH"], "XDG_STATE_HOME": state, "HOME": os.path.join(self.tmp, "home")}
         subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-instructions-loaded")],
                        input=json.dumps({"session_id": "s1", "file_path": "/etc/claude-code/CLAUDE.md",
                                          "memory_type": "Managed", "load_reason": "session_start"}).encode(),
                        env=env, check=True)
-        proc = subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-loaded"), "s1"],
-                              capture_output=True, text=True, env=env)
+        return subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-loaded"), "s1"],
+                              capture_output=True, text=True, env=env, timeout=20)
+
+    def test_a_fifo_does_not_hang_it(self):
+        # Third review of piece 3, point 1: only regular files are opened.
+        memory = "projects/-opt-werkstatt-claude-home/memory"
+        for rel in ("settings.json", "CLAUDE.md", "rules/r.md", "plugins/installed_plugins.json",
+                    memory + "/MEMORY.md", memory + "/note.md"):
+            os.makedirs(os.path.dirname(os.path.join(self.claude, rel)), exist_ok=True)
+            os.mkfifo(os.path.join(self.claude, rel))
+        proc = self.run_loaded()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("settings.json  not a regular file", proc.stdout)
+        self.assertIn("MEMORY.md  not a regular file", proc.stdout)
+
+    def test_shown_after_the_list(self):
+        self.fill()
+        proc = self.run_loaded()
         self.assertIn("Nothing unexpected", proc.stdout)
         self.assertLess(proc.stdout.index("Nothing unexpected"), proc.stdout.index("own Claude folder"))
         self.assertIn("user-skill", proc.stdout)

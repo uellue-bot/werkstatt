@@ -35,6 +35,7 @@ import re
 import datetime
 import json
 import os
+import stat
 import sys
 
 PLACED = "/etc/claude-code/CLAUDE.md"
@@ -77,13 +78,51 @@ def when(path):
     return stamp.strftime("%Y-%m-%d %H:%M UTC")
 
 
-def read_json(path):
+READ_LIMIT = 1024 * 1024
+LIST_LIMIT = 4 * 1024 * 1024
+
+
+def read_regular(path, limit=READ_LIMIT):
+    """At most limit bytes of path when it is a regular file; None for a link, a FIFO, a folder or
+    anything else, and when it cannot be read. Everything this command reads, the machine's user can
+    write: it opens no link and nothing that could block."""
     try:
-        with open(path, encoding="utf-8") as f:
-            value = json.load(f)
-        return value if isinstance(value, dict) else None
-    except (OSError, ValueError):
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
         return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        chunks, left = [], limit
+        while left > 0:
+            chunk = os.read(fd, min(left, 65536))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def is_regular(path):
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def read_json(path):
+    data = read_regular(path)
+    try:
+        value = json.loads(data.decode("utf-8")) if data is not None else None
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def placed_settings(managed_dir):
@@ -116,11 +155,10 @@ def loads(kind, strict):
 
 
 def lines_of(path):
-    try:
-        with open(path, "rb") as f:
-            n = f.read(1024 * 1024).count(b"\n")
-    except OSError:
-        return "unreadable"
+    data = read_regular(path)
+    if data is None:
+        return "not a regular file"
+    n = data.count(b"\n")
     return f"{n} line{'s' if n != 1 else ''}"
 
 
@@ -133,7 +171,9 @@ def own_folder(claude_dir, managed_dir):
     rows = []
     settings_path = os.path.join(claude_dir, "settings.json")
     settings = {}
-    if os.path.isfile(settings_path):
+    if os.path.lexists(settings_path) and not is_regular(settings_path):
+        rows.append("  settings.json  not a regular file: not read here")
+    elif os.path.lexists(settings_path):
         settings = read_json(settings_path)
         if settings is None:
             rows.append(f"  settings.json  {when(settings_path)}  not a JSON object: no session starts")
@@ -152,7 +192,7 @@ def own_folder(claude_dir, managed_dir):
                 rows.append(line)
     for rel in ("CLAUDE.md",):
         path = os.path.join(claude_dir, rel)
-        if os.path.isfile(path):
+        if os.path.lexists(path):
             rows.append(f"  {rel}  {when(path)}  {lines_of(path)}  loads")
     for kind, files in (("rules", True), ("skills", False), ("agents", False), ("commands", False)):
         folder = os.path.join(claude_dir, kind)
@@ -163,7 +203,7 @@ def own_folder(claude_dir, managed_dir):
         status = "loads" if kind == "rules" else loads(kind, strict)
         for name in names[:MAX_ENTRIES]:
             path = os.path.join(folder, name)
-            extra = f"  {lines_of(path)}" if files and os.path.isfile(path) else ""
+            extra = f"  {lines_of(path)}" if files and not os.path.isdir(path) else ""
             rows.append(f"  {kind}/{printable(name)}  {when(path)}{extra}  {status}")
         if len(names) > MAX_ENTRIES:
             rows.append(f"  {kind}/: and {len(names) - MAX_ENTRIES} more")
@@ -197,18 +237,20 @@ def auto_memory(claude_dir, start_dir):
         return out + ["  none yet."]
     for name in names[:MAX_ENTRIES]:
         path = os.path.join(folder, name)
+        if not is_regular(path):
+            out.append(f"  {printable(name)}  not a regular file")
+            continue
         size = os.lstat(path).st_size
         out.append(f"  {printable(name)}  {size} bytes  {when(path)}  {lines_of(path)}")
     if len(names) > MAX_ENTRIES:
         out.append(f"  and {len(names) - MAX_ENTRIES} more")
     if not names:
         out.append("  none yet.")
-    index = os.path.join(folder, "MEMORY.md")
-    if os.path.isfile(index):
+    data = read_regular(os.path.join(folder, "MEMORY.md"), FIRST_LINES * LINE_WIDTH * 4)
+    if data is not None:
         out.append(f"First lines of MEMORY.md (at most {FIRST_LINES}, printable characters only):")
-        with open(index, encoding="utf-8", errors="replace") as f:
-            for _, line in zip(range(FIRST_LINES), f):
-                out.append("  | " + printable(line.rstrip("\n"))[:LINE_WIDTH])
+        for line in data.decode("utf-8", "replace").split("\n")[:FIRST_LINES]:
+            out.append("  | " + printable(line)[:LINE_WIDTH])
     return out
 
 
@@ -225,32 +267,34 @@ def main(argv):
               file=sys.stderr)
         return 2
     path = os.path.join(state_dir(), session + ".jsonl")
-    if not os.path.isfile(path):
+    data = read_regular(path, LIST_LIMIT)
+    if data is None:
         print(f"No list was recorded for session {session}: its InstructionsLoaded hook wrote nothing to "
-              f"{state_dir()}. Which instruction files it loaded is not known; this is not "
-              "\"nothing unexpected\".")
+              f"{state_dir()}, or what is there is not a regular file. Which instruction files it loaded "
+              "is not known; this is not \"nothing unexpected\".")
         return 1
     changed = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
     print(f"Instruction files loaded by session {printable(session)} "
           f"(list last changed {changed.strftime('%Y-%m-%d %H:%M:%S UTC')}):")
     unexpected = 0
     placed_seen = False
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                print(f"  UNREADABLE  a line of {path}")
-                unexpected += 1
-                continue
-            file_path = str(entry.get("file_path", ""))
-            kind = f"({printable(str(entry.get('memory_type', '')))}, {printable(str(entry.get('load_reason', '')))})"
-            if file_path == PLACED:
-                placed_seen = True
-                print(f"  placed      {PLACED} {kind}")
-            else:
-                unexpected += 1
-                print(f"  UNEXPECTED  {printable(file_path)} {kind}")
+    for line in data.decode("utf-8", "replace").splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            entry = None
+        if not isinstance(entry, dict):
+            print(f"  UNREADABLE  a line of {path}")
+            unexpected += 1
+            continue
+        file_path = str(entry.get("file_path", ""))
+        kind = f"({printable(str(entry.get('memory_type', '')))}, {printable(str(entry.get('load_reason', '')))})"
+        if file_path == PLACED:
+            placed_seen = True
+            print(f"  placed      {PLACED} {kind}")
+        else:
+            unexpected += 1
+            print(f"  UNEXPECTED  {printable(file_path)} {kind}")
     status = 0
     if not placed_seen:
         print(f"The placed instruction text {PLACED} is not in the list: the session runs without "
