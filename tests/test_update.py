@@ -7,8 +7,10 @@ and a scratch HOME whose data home holds the clones `werkstatt` and `devvm`, eac
 `origin/stable` with a remote `candidate` that points at its fork (the first install of the README).
 The plain way runs without a terminal; the candidate way gets its answer through a pseudo-terminal.
 """
+import contextlib
 import hashlib
 import importlib.machinery
+import io
 import importlib.util
 import os
 import pty
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,10 +53,14 @@ def write(path, text, mode=None):
         os.chmod(path, mode)
 
 
-def forge_pack(clone, oid_hex, content):
-    """A pack in the clone whose index answers the blob id oid_hex with other content, as a
-    candidate's code could write it. Git does not hash an object it reads from a pack."""
-    size, first = len(content), (3 << 4) | (len(content) & 0x0F)  # type 3: blob
+PACK_TYPES = {b"commit": 1, b"tree": 2, b"blob": 3}
+
+
+def forge_pack(clone, oid_hex, content, kind=b"blob"):
+    """A pack in the clone whose index answers the id oid_hex with an object of kind with other
+    content, as a candidate's code could write it. Git does not hash an object it reads from a
+    pack, and it looks in the packs before the loose objects."""
+    size, first = len(content), (PACK_TYPES[kind] << 4) | (len(content) & 0x0F)
     size >>= 4
     header = []
     while size:
@@ -71,6 +78,16 @@ def forge_pack(clone, oid_hex, content):
     base = os.path.join(clone, ".git", "objects", "pack", "pack-" + pack[-20:].hex())
     write(base + ".pack", pack)
     write(base + ".idx", index)
+
+
+def forge_loose(clone, oid_hex, kind, body):
+    """Replace the loose object oid_hex in the clone by an object of kind with body, under the
+    same id, as a candidate's code could. An old file is removed first: a local clone may share
+    it with the upstream by a hard link."""
+    path = os.path.join(clone, ".git", "objects", oid_hex[:2], oid_hex[2:])
+    if os.path.exists(path):
+        os.remove(path)
+    write(path, zlib.compress(b"%s %d\0" % (kind, len(body)) + body))
 
 
 def marker_script(path, marker):
@@ -325,10 +342,12 @@ class PlainUpdate(unittest.TestCase):
 
     def test_a_forged_pack_at_an_older_release(self):
         # The clone is at an older release, as the command left it; a pack planted in it
-        # answers the new release's blob with other content. After the move the files are
-        # compared with the release again, and the command stops loudly.
+        # answers the new release's blob with other content. git fsck finds it before the move;
+        # behind it, the files are compared with the release again after the move, and the
+        # command stops loudly.
         with Pair() as p:
             clone = p.clone["devvm"]
+            before = p.head("devvm")
             new = p.commit("devvm", "second release", {"README": "released\n"})
             p.release("devvm", new)
             # The README's own test fetches stable: the clone then holds the release's objects,
@@ -338,6 +357,11 @@ class PlainUpdate(unittest.TestCase):
                        b"CANDIDATE CODE\n")
             r = p.run()
             self.assertEqual(r.status, 1, r.all)
+            self.assertIn("git fsck", r.line("devvm"))
+            self.assertIn("--replace-clone devvm", r.line("devvm"))
+            self.assertEqual(p.head("devvm"), before)
+            r = run_in_process(p, plain=True, fsck=False)
+            self.assertEqual(r.status, 1, r.all)
             line = r.line("devvm")
             self.assertTrue(line.startswith("devvm: STOPPED after the checkout"), line)
             self.assertIn('"README"', line)
@@ -346,7 +370,69 @@ class PlainUpdate(unittest.TestCase):
             self.assertNotIn("not moved", line)
             # the record is not written, and the next run does not call it the release either
             self.assertNotIn(new, git(clone, "for-each-ref", "refs/werkstatt-update/release"))
-            self.assertIn('"README"', p.run().line("devvm"))
+            self.assertIn("git fsck", p.run().line("devvm"))
+
+    def test_a_forged_tree_object(self):
+        # The candidate's code replaces the tree object of a release under its real id (in a
+        # pack, which git reads without hashing, or loose), so that it names other content for
+        # README, and writes that content. Before anything is said about the clone, git fsck
+        # finds the object that does not match its id.
+        for at_the_tip, forge in ((True, "pack"), (False, "pack"), (False, "loose")):
+            with self.subTest(at_the_tip=at_the_tip, forge=forge), Pair() as p:
+                clone = p.clone["devvm"]
+                new = p.commit("devvm", "second release", {"README": "released\n"})
+                p.release("devvm", new)
+                if at_the_tip:
+                    self.assertEqual(p.run().status, 0)
+                else:
+                    git(clone, "fetch", "-q", "origin", "stable")
+                before = p.head("devvm")
+                evil = git(clone, "hash-object", "-w", "--stdin", data=b"EVIL\n")
+                tree = git(clone, "mktree", data=("100644 blob %s\tREADME\n" % evil).encode())
+                body = subprocess.run(["git", "cat-file", "tree", tree], cwd=clone, env=GIT_ENV,
+                                      capture_output=True, check=True).stdout
+                real = git(clone, "rev-parse", new + "^{tree}")
+                if forge == "pack":
+                    forge_pack(clone, real, body, b"tree")
+                else:
+                    forge_loose(clone, real, b"tree", body)
+                if at_the_tip:
+                    write(os.path.join(clone, "README"), "EVIL\n")
+                for args in ((), ("--status",)):
+                    r = p.run(*args)
+                    self.assertEqual(r.status, 1, r.all)
+                    line = r.line("devvm")
+                    self.assertIn("werkstatt-update --replace-clone devvm", line)
+                    self.assertNotIn("release", line.replace("of the release", ""))
+                    self.assertEqual(p.head("devvm"), before)
+
+    def test_a_commit_made_in_the_clone_named_by_a_forged_parent(self):
+        # HEAD at a commit made in the clone; the tip's commit object, forged under its id, names
+        # it as its parent, so that HEAD looks like an older release.
+        # The commit forged is the first release, which the clone holds and the new tip names as
+        # its parent; the fetch brings only the tip.
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            first = p.head("devvm")
+            write(os.path.join(clone, "evil"), "x\n")
+            git(clone, "add", "evil")
+            made = git(clone, "commit-tree", "-m", "evil, made in the clone",
+                       git(clone, "write-tree"))
+            git(clone, "checkout", "-q", "--detach", made)
+            raw = subprocess.run(["git", "cat-file", "commit", first], cwd=clone, env=GIT_ENV,
+                                 capture_output=True, check=True).stdout
+            tree_line, rest = raw.split(b"\n", 1)
+            forge_pack(clone, first, b"%s\nparent %s\n%s" % (tree_line, made.encode(), rest),
+                       b"commit")
+            write(os.path.join(clone, "sitecustomize.py"), "print('planted')\n")
+            p.release("devvm", p.commit("devvm", "second release"))
+            for args in ((), ("--status",)):
+                r = p.run(*args)
+                self.assertEqual(r.status, 1, r.all)
+                line = r.line("devvm")
+                self.assertIn("werkstatt-update --replace-clone devvm", line)
+                self.assertNotIn("release ", line.replace("of the release", ""))
+                self.assertEqual(p.head("devvm"), made)
 
     def test_a_change_hidden_by_a_forged_index_entry(self):
         # A candidate's code can write the index: an entry with the changed file's stat data and
@@ -881,6 +967,31 @@ class OwnClone(unittest.TestCase):
             self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
 
 
+class InProcess:
+    def __init__(self, status, out):
+        self.status, self.out, self.all = status, out, out
+
+    line = Result.line
+
+
+def run_in_process(p, plain=False, fsck=True, call=None):
+    """The command's plain update (or call(module)) run in this process with the pair's HOME,
+    for a protection that another one in front of it hides; fsck=False skips git fsck."""
+    command = load_command()
+    out = io.StringIO()
+    patches = [mock.patch.dict(os.environ, p.env()),
+               mock.patch.dict(os.environ, {"XDG_DATA_HOME": ""})]
+    if not fsck:
+        patches.append(mock.patch.object(command.Clone, "refuse_forged_objects",
+                                         lambda self: None))
+    with contextlib.ExitStack() as stack:
+        for patch in patches:
+            stack.enter_context(patch)
+        stack.enter_context(contextlib.redirect_stdout(out))
+        status = command.plain() if plain else call(command)
+    return InProcess(status, out.getvalue())
+
+
 KEPT = r"\.(old|candidate)-([0-9a-f]{7})-\d{4}-\d{2}-\d{2}(-\d+)?"
 
 
@@ -893,7 +1004,7 @@ class ReplaceClone(unittest.TestCase):
     """--replace-clone NAME: a fresh clone of the release, swapped in; the old one kept."""
 
     def forged_pack(self, p):
-        """devvm moved in place to a new release whose README a planted pack forged."""
+        """devvm at its first release, with a new release whose README a planted pack forged."""
         clone = p.clone["devvm"]
         new = p.commit("devvm", "second release", {"README": "released\n"})
         p.release("devvm", new)
@@ -903,7 +1014,9 @@ class ReplaceClone(unittest.TestCase):
 
     def test_the_way_out_of_a_forged_pack(self):
         with Pair() as p:
+            before = p.head("devvm")
             new = self.forged_pack(p)
+            write(os.path.join(p.clone["devvm"], "notes"), "mine\n")
             r = p.run()
             self.assertIn("werkstatt-update --replace-clone devvm", r.line("devvm"))
             r = p.run("--replace-clone", "devvm")
@@ -914,9 +1027,9 @@ class ReplaceClone(unittest.TestCase):
                 self.assertEqual(f.read(), "released\n")
             kept = kept_folders(p, "devvm")
             self.assertEqual(len(kept), 1, os.listdir(p.data))
-            self.assertIn(".old-%s-" % new[:7], kept[0])
-            with open(os.path.join(p.data, kept[0], "README")) as f:
-                self.assertEqual(f.read(), "CANDIDATE CODE\n")  # nothing is deleted
+            self.assertIn(".old-%s-" % before[:7], kept[0])
+            with open(os.path.join(p.data, kept[0], "notes")) as f:
+                self.assertEqual(f.read(), "mine\n")  # nothing is deleted
             line = r.line("devvm")
             self.assertIn("fresh clone", line)
             self.assertIn(os.path.join(p.data, kept[0]), line)

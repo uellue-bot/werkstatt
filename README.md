@@ -145,6 +145,7 @@ It stops for a clone, leaves it where it is, says why and ends with status 1, wh
 
 - tracked files in a clone at a release are changed (it names them; a clone at a candidate is replaced instead, see "The way back"; untracked files are left alone and do not stop it, unless the release would overwrite one);
 - `origin` has no branch `stable`, or the fetch fails;
+- `git fsck` finds an object in the clone that is not what its id says, or one that is missing: code that ran in the clone can replace an object under its id, and git would trust it. Then nothing is said of where the clone stands, and the line names `--replace-clone` (below). `git fsck` reads every object of the clone on each run;
 - the new tip of `stable` does not contain the release the last plain update took: `stable` moved backwards or sideways, or code that ran in the clone (a candidate's) changed the command's record of it, and the command cannot tell which. The line gives the command that takes the new tip as the release.
 
 After the checkout it compares the clone's files with the release once more. Where they differ, the clone's objects are not what their ids say (code that ran in the clone can plant them): the line starts with `STOPPED after the checkout`, names the files, and the status is 1; do not run code from that clone.

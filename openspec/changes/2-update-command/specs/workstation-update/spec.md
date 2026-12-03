@@ -103,8 +103,18 @@ The plain update SHALL move a clone that is at a candidate to the tip of `stable
 - **WHEN** the principal runs the command without an argument
 - **THEN** both clones are moved in place, no folder is made beside them, and the output has one line per clone
 
+#### Scenario: An object replaced under its id (assumed)
+- **GIVEN** a clone at the release, or at an older one, in which code that ran there replaced the tree object of the release under its real id, so that it names other content, and wrote that content
+- **WHEN** the principal runs the command without an argument, or with the option for the state
+- **THEN** before it says anything of where the clone stands, `git fsck` finds the object; the clone's line says so, does not say "release", names `werkstatt-update --replace-clone NAME`, the clone is where it was, and the status is other than 0. Source: the review of the build, last look, finding 1
+
+#### Scenario: A commit made in the clone, named by a forged parent (assumed)
+- **GIVEN** a clone whose `HEAD` is a commit made in the clone, and the commit object of the tip of `stable` forged under its id to name that commit as its parent
+- **WHEN** the principal runs the command without an argument, or with the option for the state
+- **THEN** neither says "release" of the clone; both name `werkstatt-update --replace-clone NAME`, and the clone is where it was. Source: the review of the build, last look, finding 2
+
 #### Scenario: Files that differ from the release after the checkout (assumed)
-- **GIVEN** a clone at an older release whose objects were forged so that a file of the new release has other content
+- **GIVEN** a clone at an older release whose objects were forged so that a file of the new release has other content, where `git fsck` did not stop it first
 - **WHEN** the principal runs the command without an argument
 - **THEN** the clone's line starts with "STOPPED after the checkout", names the file, and names `werkstatt-update --replace-clone NAME`; the status is other than 0, and the record of the release is not written
 

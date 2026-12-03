@@ -15,8 +15,10 @@ of the branch `stable` of a clone's remote `origin`; only the principal moves `s
       The line gives the candidate's full id and where the old clone is.
       It stops for a clone, says why, leaves it where it is and handles the other clone, when:
       tracked files in the clone are changed; `origin` has no branch `stable`; the fetch fails;
-      or the new tip of `stable` does not contain the release the last plain update took, kept
-      in the clone as refs/werkstatt-update/release (`stable` moved backwards or sideways, or
+      git fsck finds an object in the clone that is not what its id says, or a missing one
+      (then nothing is said of where the clone stands; --status stops alike); or the new tip
+      of `stable` does not contain the release the last plain update took, kept in the clone
+      as refs/werkstatt-update/release (`stable` moved backwards or sideways, or
       code that ran in the clone changed that record; the line gives the command that takes
       the new tip). The exit status is then 1. "release" is said only from the tip of `stable`
       fetched in the same run, never from a ref found in the clone.
@@ -125,6 +127,10 @@ class Stop(Exception):
 class Mismatch(Stop):
     """The clone was moved, but its files differ from the commit: its objects are not what
     they claim to be."""
+
+
+class Untrusted(Stop):
+    """The clone's objects are not what their ids say: nothing is said of where it stands."""
 
 
 class Refused(Exception):
@@ -347,6 +353,18 @@ class Clone:
             self.env = saved
         return sorted(set(p for p in out.split(b"\0") if p))
 
+    def refuse_forged_objects(self):
+        """Code that ran in the clone can replace an object under its id (git hashes no object
+        it reads); git fsck hashes every object and checks that what they name is there."""
+        proc = self.git("fsck", "--no-dangling", "--no-progress", ok=range(256),
+                        timeout=FETCH_TIMEOUT)
+        if proc.returncode != 0:
+            lines = [l for l in (proc.stderr + proc.stdout).splitlines() if l.strip()]
+            raise Untrusted("git fsck finds objects in the clone that are not what their ids say "
+                            "or are missing (%s), so nothing it holds can be judged; %s"
+                            % (shown(b" | ".join(lines[:3]) or b"no message"),
+                               way_out(self.name)))
+
     def refuse_changed(self):
         changed = self.changed_files()
         if changed:
@@ -430,7 +448,9 @@ class Clone:
 
 def stopped(name, clone, reason):
     where = ""
-    if clone is not None and clone.head is not None:
+    if isinstance(reason, Untrusted):
+        where = " It stays at %s." % clone.head
+    elif clone is not None and clone.head is not None:
         try:
             where = " It stays at %s%s." % (clone.head, clone.state())
         except Stop:
@@ -456,6 +476,7 @@ def plain():
         try:
             clone = Clone(name)
             url, tip = clone.fetch_stable()
+            clone.refuse_forged_objects()
             old = clone.head
             from_candidate = old != tip and not clone.contains(old, tip)
             if not from_candidate:  # a candidate's changes are kept in the old folder
@@ -616,6 +637,7 @@ def status():
                       (name, clone.describe(clone.head), clone.state(), stop))
                 code = 1
                 continue
+            clone.refuse_forged_objects()
             at = "stable of origin %s" % shown(url)
             head = clone.describe(clone.head)
             disagrees = clone.record_disagrees()
