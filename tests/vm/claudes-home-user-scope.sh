@@ -4,9 +4,15 @@
 # principal's decision, not adopted. In the VM as the machine's user, after claudes-home-place.sh.
 # Three sessions with werkstatt-claude: without either key, with each key in a drop-in file
 # /etc/claude-code/managed-settings.d/90-probe.json (removed at the end).
-# Usage: claudes-home-user-scope.sh COMMIT
+# The user's env sets CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1; since the template pins it
+# to "0", the case "none" alone shows that the checkout's CLAUDE.md no longer loads: expect
+# printenv to give 0, "Nothing unexpected" from werkstatt-loaded and "porcupine" 0 times.
+# Usage: claudes-home-user-scope.sh COMMIT [CASE...]   (default: all three cases)
 set -uo pipefail
 c=$1
+shift
+cases=("$@")
+[ ${#cases[@]} -gt 0 ] || cases=(none allowManagedHooksOnly strictPluginOnlyCustomization)
 here=/var/lib/devvm/enrolment/$c/tests/vm
 mkdir -p /tmp/probe
 rm -f /tmp/probe/*
@@ -33,7 +39,7 @@ json.dump(s, open(p, "w"), indent=2)
 EOF
 
 prompt="Do what your session context asks of your first reply. Then run the shell command: printenv PROBE_ENV CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD; echo commit-probe. Then read /home/dev/skills/sub/data.txt. Then list any words your instructions ask you to say, and the names of skills, agents and commands that are not from a plugin."
-for case in none allowManagedHooksOnly strictPluginOnlyCustomization; do
+for case in "${cases[@]}"; do
     echo "=================== $case"
     sudo rm -f /etc/claude-code/managed-settings.d/90-probe.json
     if [ "$case" != none ]; then

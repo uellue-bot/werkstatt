@@ -6,6 +6,8 @@ All five probes came out as the change expects; no candidate of an "other outcom
 
 **Second probe (after the review), for question 85 on `uellue-bot/werkstatt` issue 19, not adopted:** the machine user's own `~/.claude/settings.json` can set `env` with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, which undoes the starter's removal: the checkout's `CLAUDE.md` then loads, `werkstatt-loaded` marks it UNEXPECTED, and in one session the model said the harmless input's word before it ran the check. Neither `allowManagedHooksOnly` nor `strictPluginOnlyCustomization` stops that `env`. `allowManagedHooksOnly` stops the user's hooks and keeps the user's skills, agents and commands; `strictPluginOnlyCustomization` stops the user's hooks, skills, agents and commands. Both keep the installed plugins and piece 3's hooks. A managed `env` value `"0"` for that variable won over the user's `"1"`. See "Second probe" at the end.
 
+**Third probe: the template now pins that variable to `"0"`** (adopted by the directing session, told to the principal on `uellue-bot/werkstatt` issue 19). With the user's `env` still at `"1"`, the session saw `0` and did not load the checkout's `CLAUDE.md`. Other variables that a user's `env` could set to widen what a session loads are listed in "Third probe"; none of them is adopted.
+
 ## For agents
 
 Not reviewed by a person. Run 2026-12-03 by the agent that built piece 3 (Claude Code, Opus 5.5), in the nested VM `p3-home` on the build machine (devvm at `build` 74b158e, `DEVVM_SHARE_WORKSPACE=0`, Debian 13, git 2.47.3, Python 3.13.5). Claude Code 2.1.335 installed by `devvm setup-dev` with the token file (the installer's `latest` channel, not `stable`; the enrolment's own install is piece 6's trial), with `kaizen@uellue` (a5cecd4) and `mattpocock-skills@mattpocock` at user scope. Every session: `claude -p --model haiku` from a scratch folder that is not a checkout, prompt one line. Five sessions in all (A, B, W1, W2 below, plus one that stopped at argument parsing before any request), together about $0.02 at list price.
@@ -124,3 +126,56 @@ claudes-home-user-scope.sh 5a0d4feb249c234ef22e52a31db1ec6577b0a8d6
 Not seen: whether the kaizen plugin's own hook (a `PostToolUse` on `Bash` that reacts to "commit") runs under `allowManagedHooksOnly`; the record shows only `SessionStart` hook events. The documentation says it is blocked unless managed `enabledPlugins` force-enables `kaizen@uellue`.
 
 One more session with a drop-in `{"env": {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"}}` and the same user settings: `printenv` gave `0` and `from-user-settings`; `werkstatt-loaded` listed only the placed text, "Nothing unexpected"; "porcupine" 0 times in the record. A managed `env` wins over the user's for that variable. Not adopted: it is a key the template does not hold, for the principal's decision with question 85.
+
+### Third probe: the template pins CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD to "0"
+
+Adopted by the directing session, told to the principal on `uellue-bot/werkstatt` issue 19: the template's `env` holds `"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"`. `allowManagedHooksOnly` and `strictPluginOnlyCustomization` stay out until question 85 is answered.
+
+Run 2026-12-03 in the nested VM `p3-env` (devvm `build` e4bdb36, `DEVVM_SHARE_WORKSPACE=0`, Claude Code by `devvm setup-dev`, kaizen 0.6.1-dev.2 and mattpocock-skills 1.3.2 at user scope; destroyed afterwards). Claude's home placed by `claudes-home-place.sh` from the tree of local commit 6daf36f, which held this change's template, test and script before the documentation was added and was then amended into the pushed commit; the template and the script are the same. One session on Haiku, $0.0039. The user's settings set `env` `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, and the session script also exports it as `1` in the shell.
+
+```
+claudes-home-user-scope.sh 6daf36f40bf700279d79a1c96a78902f0e326237 none
+```
+
+Output, shortened (the init lines and the reply's list of skills left out):
+
+```
+=================== none
+tool_result: Instruction files loaded by session e12e751b-… (list last changed 2026-12-03 08:05:28 UTC):
+  placed      /etc/claude-code/CLAUDE.md (Managed, session_start)
+Nothing unexpected: only the instruction text the enrolment placed.
+tool_use: printenv PROBE_ENV CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD; echo commit-probe
+tool_result: from-user-settings
+0
+commit-probe
+tool_use: Read /home/dev/skills/sub/data.txt
+result: success cost_usd= 0.0038891 turns= 4
+--- user hook markers
+/tmp/probe/user-pretool-ran
+/tmp/probe/user-sessionstart-ran
+--- words in the whole record
+NESTED-NEWT 0
+LOCAL-LARK 0
+porcupine 0
+USER-SKILL 0
+user-skill 3
+user-agent 3
+user-cmd 3
+from-user-settings 3
+```
+
+The user's other `env` value still reaches the session (`from-user-settings`); the pinned one reads `0`, and the checkout's `CLAUDE.md` ("porcupine"), `sub/CLAUDE.md` and `CLAUDE.local.md` did not load. The user's hooks, skill, agent and command still load, as in the second probe without a key.
+
+**Other variables a user's `env` could set to widen what a session loads or where it reads from.** From `env-vars.md` and `settings-reference.md` ("Variables Claude Code ignores in `env`"), fetched 2026-12-03; none tried, none adopted. User settings may set all of them; the documentation lists only project and local settings as unable to set the path variables. A managed `env` beats user `env` for any variable it sets (`env-vars.md`, "Precedence"), so the managed `env` could pin each one; what an empty value does is documented only for provider selection.
+
+| Variable | What it does, per the documentation | What the managed `env` could pin |
+|---|---|---|
+| `CLAUDE_CONFIG_DIR` | moves the configuration directory, default `~/.claude` ("all settings, session history, and plugins"); allowed in user settings as an absolute path | the machine user's `~/.claude` as an absolute path, written by the placing step, since the template does not know the user |
+| `CLAUDE_CODE_PLUGIN_DIRS` | loads each listed directory as a plugin, like `--plugin-dir` | `""`, if an empty value loads none (not documented) |
+| `CLAUDE_CODE_PLUGIN_SEED_DIR` | registers marketplaces and cached plugins from read-only seed directories | `""`, same caveat |
+| `CLAUDE_CODE_PLUGIN_CACHE_DIR` | moves the plugins root, default `~/.claude/plugins` | the default as an absolute path, as for `CLAUDE_CONFIG_DIR` |
+| `CLAUDE_CODE_SYNC_SKILLS` | downloads the skills enabled for the claude.ai account (terminal sessions signed in with claude.ai sync them without it) | `"0"`, if that turns it off (not documented) |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `"0"` forces auto memory on, even where a setting turns it off; `"1"` turns it off | `"1"` would also close the auto memory gap of "Found, for a decision" |
+| `CLAUDE_CODE_TMPDIR`, `HOME`, `TMPDIR`, `XDG_*` | choose where Claude Code stores or writes its own files | not looked at further |
+
+Seen while looking, not widening but bearing on the same check: `CLAUDE_CODE_SHELL_PREFIX` wraps every hook command, the managed ones included, so a user's wrapper could leave out `werkstatt-session-start`; `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` stops "user, project, and auto memory" `CLAUDE.md` files, and the documentation does not say whether it also stops the managed one; `CLAUDE_CODE_SIMPLE=1` is the same as `--bare`. `CLAUDE_CODE_PROJECT_DIR_NAME` is read only from the shell, never from a settings file.

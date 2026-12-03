@@ -3,6 +3,9 @@
   "disableClaudeAiConnectors": true,
   "disableRemoteControl": true,
   "autoUpdatesChannel": "stable",
+  "env": {
+    "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"
+  },
   "hooks": {
     "InstructionsLoaded": [
       {

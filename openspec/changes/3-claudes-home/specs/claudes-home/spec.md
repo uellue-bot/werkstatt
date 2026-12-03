@@ -16,7 +16,7 @@ The placed `/etc/claude-code/managed-settings.json` SHALL be this piece's templa
 #### Scenario: The first template
 
 - **WHEN** the settings are placed
-- **THEN** `managed-settings.json` holds `crossSessionInbound: "refuse"` (D 13 to 15), `disableClaudeAiConnectors: true` (D 15), `disableRemoteControl: true` (D 44: 117), `autoUpdatesChannel: "stable"` (D 50: 128), and the two hooks of the requirement "A session says which instruction files it loaded"
+- **THEN** `managed-settings.json` holds `crossSessionInbound: "refuse"` (D 13 to 15), `disableClaudeAiConnectors: true` (D 15), `disableRemoteControl: true` (D 44: 117), `autoUpdatesChannel: "stable"` (D 50: 128), `env` with only `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "0"` (so that the machine user's own `env` cannot load the checkout's `CLAUDE.md`; `probes.md`, "Third probe"; adopted by the directing session, told to the principal on `uellue-bot/werkstatt` issue 19), and the two hooks of the requirement "A session says which instruction files it loaded"
 
 ### Requirement: A later piece adds settings and instruction lines as files of its own
 

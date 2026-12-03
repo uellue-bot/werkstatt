@@ -537,7 +537,10 @@ class Template(unittest.TestCase):
         with open(os.path.join(HOME_FILES, "managed-settings.json")) as f:
             settings = json.load(f)
         self.assertEqual(set(settings), {"crossSessionInbound", "disableClaudeAiConnectors",
-                                         "disableRemoteControl", "autoUpdatesChannel", "hooks"})
+                                         "disableRemoteControl", "autoUpdatesChannel", "hooks",
+                                         "env"})
+        # A managed env value beats the user's: probes.md, third probe.
+        self.assertEqual(settings["env"], {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"})
         self.assertEqual(settings["crossSessionInbound"], "refuse")
         self.assertIs(settings["disableClaudeAiConnectors"], True)
         self.assertIs(settings["disableRemoteControl"], True)
