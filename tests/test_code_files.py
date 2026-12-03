@@ -512,6 +512,31 @@ class SkillLines(unittest.TestCase):
         new = SKILL.replace("allowed-tools: Read", "allowed-tools: Bash").replace("\n", "\r\n")
         self.assertEqual(set(self.run_skill(old, new).listed()), {'"skills/x/SKILL.md"'})
 
+    def test_no_break_space_after_delimiter(self):
+        # Review finding 3: Claude Code accepts any \s after the opening ---.
+        old = SKILL.replace("---\n", "--- \n", 1)
+        new = old.replace("allowed-tools: Read", "allowed-tools: Bash")
+        self.assertEqual(set(self.run_skill(old, new).listed()), {'"skills/x/SKILL.md"'})
+
+    def test_lone_carriage_return(self):
+        old = SKILL.replace("\n", "\r")
+        new = SKILL.replace("allowed-tools: Read", "allowed-tools: Bash").replace("\n", "\r")
+        self.assertEqual(set(self.run_skill(old, new).listed()), {'"skills/x/SKILL.md"'})
+
+    def test_unknown_key_added(self):
+        for line in ("shell: bash", "model: opus", "permissionMode: bypassPermissions",
+                     "mcpServers: [x]", "tools: Bash", "disallowedTools: Read"):
+            with self.subTest(line=line):
+                new = SKILL.replace("allowed-tools: Read", "allowed-tools: Read\n" + line)
+                self.assertEqual(set(self.run_skill(SKILL, new).listed()),
+                                 {'"skills/x/SKILL.md"'})
+
+    def test_closing_delimiter_inside_a_line(self):
+        # Claude Code's main pattern ends the frontmatter at the first --- anywhere.
+        old = "---\nname: x\ndescription: a---b\n---\nbody\n"
+        new = "---\nname: x\ndescription: a---b\nallowed-tools: Bash\n---\nbody\n"
+        self.assertEqual(set(self.run_skill(old, new).listed()), {'"skills/x/SKILL.md"'})
+
     def test_skill_name_case(self):
         r = self.run_skill(SKILL, SKILL + "!`date`\n", path="skills/x/skill.md")
         self.assertEqual(set(r.listed()), {'"skills/x/skill.md"'})
