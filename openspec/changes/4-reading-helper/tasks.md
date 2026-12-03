@@ -27,7 +27,7 @@ Tests cite E65 and the scenarios of the two specs.
 
 ## 4. The test of the whole
 
-- [ ] 4.1 The harmless inputs of the proposal in the sandbox, in a VM enrolled by piece 6: the bot's comment with the hidden line is printed as data; `gh issue view` is denied in the session the starter command starts, and the hook's note exists. No `claude -p` is started in a checkout. Verified by: the report of the test of the whole, which also says what the sandbox cannot show (one account on both sides).
+- [ ] 4.1 The harmless inputs of the proposal in the sandbox, in a VM enrolled by piece 6: the bot's comment with the hidden line is printed as data; `gh issue view` is denied in the session the starter command starts, and the hook's note exists. No `claude -p` is started in a checkout. Also, with the principal's word for the deletion: a review comment deleted in the sandbox, and whether the pull request's timeline then holds a `CommentDeletedEvent` (unknown until then; the helper reads no other trace of it). Verified by: the report of the test of the whole, which also says what the sandbox cannot show (one account on both sides).
 
 ## 5. Documentation and check
 

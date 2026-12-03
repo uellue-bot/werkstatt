@@ -90,6 +90,7 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 ACCOUNT_LINE = re.compile(r"([0-9]{1,20})[ \t]+([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))")
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 REVIEW_STATE = re.compile(r"[A-Z_]{1,30}")
+OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 MAX_NOTE = 200      # characters of a note line that holds what the tracker supplies (a login, a file name)
 
 
@@ -106,26 +107,44 @@ TEXT = (f"id createdAt lastEditedAt includesCreatedEdit body author {{ {ACTOR} }
         f"userContentEdits(first: {PAGE}) {{ {EDITS} }}")
 MINIMIZED = "isMinimized minimizedReason"
 # totalCount of the timeline counts every kind of event; filteredCount counts the kinds asked for.
-TIMELINE = ("totalCount filteredCount pageInfo { hasNextPage endCursor } nodes { __typename "
-            f"... on RenamedTitleEvent {{ createdAt actor {{ {ACTOR} }} }} "
-            f"... on CommentDeletedEvent {{ createdAt actor {{ {ACTOR} }} deletedCommentAuthor {{ {ACTOR} }} }} }}")
+EVENTS = (f"... on RenamedTitleEvent {{ createdAt actor {{ {ACTOR} }} }} "
+          f"... on CommentDeletedEvent {{ createdAt actor {{ {ACTOR} }} deletedCommentAuthor {{ {ACTOR} }} }}")
+# The kinds of events asked for, and what of each; an issue's timeline has no dismissed reviews.
+EVENT_TYPES = {"Issue": "[RENAMED_TITLE_EVENT, COMMENT_DELETED_EVENT]",
+               "PullRequest": "[RENAMED_TITLE_EVENT, COMMENT_DELETED_EVENT, REVIEW_DISMISSED_EVENT]"}
+EVENT_FIELDS = {"Issue": EVENTS,
+                "PullRequest": EVENTS + f" ... on ReviewDismissedEvent {{ createdAt actor {{ {ACTOR} }} review {{ id }} }}"}
+
+
+def timeline(typename):
+    return ("totalCount filteredCount pageInfo { hasNextPage endCursor } nodes { __typename "
+            f"{EVENT_FIELDS[typename]} }}")
+
+
 COMMENTS = f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} }}"
 REVIEW_COMMENTS = f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} path }}"
 REVIEWS_PAGE = 50
-REVIEWS = (f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} state "
+REVIEWS = (f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} state commit {{ oid }} "
            f"comments(first: {REVIEWS_PAGE}) {{ {REVIEW_COMMENTS} }} }}")
-THREAD_FIELDS = (f"{TEXT} title number "
-                 f"timelineItems(first: {PAGE}, itemTypes: [RENAMED_TITLE_EVENT, COMMENT_DELETED_EVENT]) "
-                 f"{{ {TIMELINE} }} comments(first: {PAGE}) {{ {COMMENTS} }}")
+# The pull request's last commits, enough to say how far a review lies behind the head.
+LAST_COMMITS = f"headRefOid commits(last: {PAGE}) {{ totalCount nodes {{ commit {{ oid }} }} }}"
+
+
+def thread_fields(typename):
+    return (f"{TEXT} title number timelineItems(first: {PAGE}, itemTypes: {EVENT_TYPES[typename]}) "
+            f"{{ {timeline(typename)} }} comments(first: {PAGE}) {{ {COMMENTS} }}")
+
+
 THREAD_QUERY = ("query Thread($owner: String!, $name: String!, $number: Int!) { viewer { login } "
                 "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename "
-                f"... on Issue {{ {THREAD_FIELDS} }} "
-                f"... on PullRequest {{ {THREAD_FIELDS} reviews(first: {REVIEWS_PAGE}) {{ {REVIEWS} }} }} }} }} }}")
+                f"... on Issue {{ {thread_fields('Issue')} }} "
+                f"... on PullRequest {{ {thread_fields('PullRequest')} {LAST_COMMITS} "
+                f"reviews(first: {REVIEWS_PAGE}) {{ {REVIEWS} }} }} }} }} }}")
 
 # For a connection with more pages: (the type that holds it, its field, what each node holds).
 PAGES = {
     "edits": ("Comment", "userContentEdits", EDITS),
-    "timeline": (None, "timelineItems", TIMELINE),
+    "timeline": (None, "timelineItems", None),     # what it holds depends on the thread's type
     "comments": (None, "comments", COMMENTS),
     "reviews": ("PullRequest", "reviews", REVIEWS),
     "review_comments": ("PullRequestReview", "comments", REVIEW_COMMENTS),
@@ -136,10 +155,11 @@ def page_query(kind):
     holder, field, fields = PAGES[kind]
     # 100 reviews with their comments and edit histories ask for more than GitHub's 500,000 nodes.
     args = f"first: {REVIEWS_PAGE if kind == 'reviews' else PAGE}, after: $cursor"
-    if kind == "timeline":
-        args += ", itemTypes: [RENAMED_TITLE_EVENT, COMMENT_DELETED_EVENT]"
     if holder is None:
-        inner = " ".join(f"... on {t} {{ {field}({args}) {{ {fields} }} }}" for t in ("Issue", "PullRequest"))
+        inner = " ".join(f"... on {t} {{ {field}({args}"
+                         f"{', itemTypes: ' + EVENT_TYPES[t] if kind == 'timeline' else ''}) "
+                         f"{{ {timeline(t) if kind == 'timeline' else fields} }} }}"
+                         for t in ("Issue", "PullRequest"))
     else:
         inner = f"... on {holder} {{ {field}({args}) {{ {fields} }} }}"
     return f"query Page_{kind}($id: ID!, $cursor: String!) {{ node(id: $id) {{ {inner} }} }}"
@@ -367,11 +387,45 @@ def judge_text(kind, raw, accounts, viewer, thread_doubtful):
     return Text(kind, raw, "principal")
 
 
+def oid(value, what):
+    if not isinstance(value, str) or not OID.fullmatch(value):
+        raise Failed(f"an answer of GitHub gives {what} in a form the helper does not take")
+    return value
+
+
+def last_commits(thread):
+    """(the head's commit id, the ids of the pull request's last commits, oldest first)."""
+    head = oid(thread.get("headRefOid"), "the head commit")
+    conn = need(thread.get("commits"), dict, "the pull request's commits")
+    nodes = need(conn.get("nodes"), list, "the list of the pull request's commits")
+    return head, [oid(need(need(n, dict, "a commit").get("commit"), dict, "a commit").get("oid"), "a commit")
+                  for n in nodes]
+
+
+def given_for(review, i, head, last):
+    """A note on the commit a review was given for and how far the head has moved since."""
+    if "commit" not in review:
+        raise Failed(f"an answer of GitHub lacks the commit of review {i + 1}")
+    commit = review["commit"]
+    if commit is None:
+        return f"the commit it was given for cannot be read; the head is now {head[:7]}"
+    given = oid(need(commit, dict, f"the commit of review {i + 1}").get("oid"), f"the commit of review {i + 1}")
+    if given == head:
+        return f"given for {given[:7]}, the pull request's head now"
+    if given in last and head in last:
+        n = last.index(head) - last.index(given)
+        if n > 0:
+            return f"given for {given[:7]}; the head is now {head[:7]}, {n} commit{'s' if n != 1 else ''} later"
+    return (f"given for {given[:7]}, not among the pull request's last {len(last)} commits; "
+            f"the head is now {head[:7]}")
+
+
 def judge(viewer, thread, accounts):
     """(notes for the top, the title's judgement, the texts in order)."""
     top = []
     thread_doubtful = []
     renames = []
+    dismissals = {}     # review id: who dismissed it and when
     for event in thread["timelineItems"]["nodes"]:
         need(event, dict, "an event of the timeline")
         kind = event.get("__typename")
@@ -393,6 +447,11 @@ def judge(viewer, thread, accounts):
                                        f"{who(event.get('actor'), viewer)} at {when}")
         elif kind == "RenamedTitleEvent":
             renames.append(event)
+        elif kind == "ReviewDismissedEvent" and thread["__typename"] == "PullRequest":
+            review = event.get("review")
+            if isinstance(review, dict) and isinstance(review.get("id"), str):
+                dismissals[review["id"]] = (f"dismissed by {account_label(event.get('actor'), accounts)}"
+                                            f"{',' if is_principal(event.get('actor'), accounts) else ''} at {when}")
         else:
             raise Failed("an event of the timeline is of a kind the helper did not ask for")
 
@@ -416,12 +475,16 @@ def judge(viewer, thread, accounts):
     for i, c in enumerate(thread["comments"]["nodes"]):
         entries.append((f"comment {i + 1} of {len(thread['comments']['nodes'])}", c, []))
     if thread["__typename"] == "PullRequest":
+        head, last = last_commits(thread)
         reviews = thread["reviews"]["nodes"]
         for i, r in enumerate(reviews):
             state = r.get("state")
             if not isinstance(state, str) or not REVIEW_STATE.fullmatch(state):
                 raise Failed(f"an answer of GitHub lacks the state of review {i + 1}")
-            entries.append((f"review {i + 1} of {len(reviews)} ({state})", r, []))
+            lead = [given_for(r, i, head, last)]
+            if state == "DISMISSED":
+                lead.append(dismissals.get(r.get("id"), "dismissed by an account GitHub's timeline does not name"))
+            entries.append((f"review {i + 1} of {len(reviews)} ({state})", r, lead))
             rcs = r["comments"]["nodes"]
             for j, rc in enumerate(rcs):
                 entries.append((f"review comment {j + 1} of {len(rcs)} of review {i + 1}", rc,

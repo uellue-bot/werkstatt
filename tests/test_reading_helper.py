@@ -84,8 +84,26 @@ def thread(author, title, body, comments=(), events=(), typename="Issue", review
     t.update(__typename=typename, title=title, number=1, timelineItems=conn(list(events), filtered=True),
              comments=conn(list(comments)))
     if typename == "PullRequest":
-        t["reviews"] = conn(list(reviews or []))
+        reviews = list(reviews or [])
+        for r in reviews:
+            r.setdefault("commit", {"oid": HEAD})
+        t["reviews"] = conn(reviews)
+        t.setdefault("headRefOid", HEAD)
+        t.setdefault("commits", conn([{"commit": {"oid": HEAD}}]))
     return t
+
+
+HEAD = "d" * 40
+
+
+def commits(*oids):
+    """The pull request's last commits, oldest first, in GitHub's form."""
+    return conn([{"commit": {"oid": oid}} for oid in oids])
+
+
+def dismissed(actor, review_id, at):
+    return {"__typename": "ReviewDismissedEvent", "createdAt": at, "actor": user(actor),
+            "review": {"id": review_id}}
 
 
 def renamed(actor, at):
@@ -700,12 +718,61 @@ class Escapes(Reading):
                 self.assertNotIn("stranger", line)
 
 
+class Reviews(Reading):
+    """Review of piece 4, point 4: which commit a review was given for, and who dismissed it."""
+
+    def pr(self, reviews, events=(), oids=("a" * 40, "b" * 40, "c" * 40, HEAD)):
+        return answer(thread(BOT, "t", "b", typename="PullRequest", reviews=reviews, events=events,
+                             headRefOid=oids[-1], commits=commits(*oids)))
+
+    def test_a_review_given_for_an_older_commit(self):
+        r = text(P, "LGTM", state="APPROVED", comments=conn([]), commit={"oid": "a" * 40})
+        section = self.section(self.ok(self.pr([r])), "review 1")
+        self.assertIn("    given for aaaaaaa; the head is now ddddddd, 3 commits later", section)
+
+    def test_a_review_given_for_the_head(self):
+        r = text(P, "LGTM", state="APPROVED", comments=conn([]), commit={"oid": HEAD})
+        section = self.section(self.ok(self.pr([r])), "review 1")
+        self.assertIn("    given for ddddddd, the pull request's head now", section)
+
+    def test_a_review_given_for_a_commit_no_longer_among_the_last(self):
+        r = text(P, "LGTM", state="APPROVED", comments=conn([]), commit={"oid": "e" * 40})
+        section = self.section(self.ok(self.pr([r])), "review 1")
+        self.assertIn("    given for eeeeeee, not among the pull request's last 4 commits; the head is now ddddddd",
+                      section)
+
+    def test_a_review_whose_commit_cannot_be_read(self):
+        r = text(P, "LGTM", state="APPROVED", comments=conn([]), commit=None)
+        section = self.section(self.ok(self.pr([r])), "review 1")
+        self.assertIn("    the commit it was given for cannot be read; the head is now ddddddd", section)
+
+    def test_a_commit_id_in_a_form_the_helper_does_not_take(self):
+        r = text(P, "LGTM", state="APPROVED", comments=conn([]), commit={"oid": "a | the principal's"})
+        status, out, err = self.run_helper(self.pr([r]))
+        self.assertEqual((status, out), (1, ""))
+
+    def test_a_dismissed_review_names_who_dismissed_it(self):
+        r1 = text(P, "LGTM", state="DISMISSED", comments=conn([]), node_id="PRR_1")
+        r2 = text(STRANGER, "no", state="DISMISSED", comments=conn([]), node_id="PRR_2")
+        r3 = text(STRANGER, "hm", state="DISMISSED", comments=conn([]), node_id="PRR_3")
+        out = self.ok(self.pr([r1, r2, r3], events=[dismissed(STRANGER, "PRR_1", "2026-12-02T08:00:00Z"),
+                                                    dismissed(P, "PRR_2", "2026-12-02T09:00:00Z")]))
+        self.assertIn("    dismissed by stranger (account 3003) at 2026-12-02T08:00:00Z", self.section(out, "review 1"))
+        self.assertIn("    dismissed by egg (account 1001), one of the principal's accounts, at 2026-12-02T09:00:00Z",
+                      self.section(out, "review 2"))
+        self.assertIn("    dismissed by an account GitHub's timeline does not name", self.section(out, "review 3"))
+
+    def test_the_thread_query_asks_for_the_commits(self):
+        for field in ("headRefOid", "commit { oid }", "REVIEW_DISMISSED_EVENT", "commits(last: 100)"):
+            self.assertIn(field, helper.THREAD_QUERY)
+
+
 def node_cost(query):
     """The nodes a GraphQL query may ask for, as GitHub counts them against its limit of 500,000: each
     connection's first: N times the sizes of the connections it stands in, summed
     (docs.github.com, "Rate limits and node limits for the GraphQL API", node limit)."""
     total, stack, pending = 0, [1], None
-    for token in re.findall(r"first:\s*(\d+)|([{}])", query):
+    for token in re.findall(r"(?:first|last):\s*(\d+)|([{}])", query):
         size, brace = token
         if size:
             pending = int(size)
@@ -779,6 +846,7 @@ class RealAnswers(Reading):
         self.assertEqual(len([line for line in headers if " | review " in line and "| review comment" not in line]), 9)
         self.assertEqual(len([line for line in headers if " | review comment " in line]), 16)
         self.assertEqual(self.standing(self.section(out, "review 2 of 9")), "THE PRINCIPAL'S")
+        self.assertIn("    given for ed3d446; the head is now b1088f9, 19 commits later", self.section(out, "review 2 of 9"))
         self.assertIn("[data: hidden in the browser] <!--", "\n".join(self.section(out, "the pull request's text")))
         self.assertRegex(out, r"Text not visible in the browser: [1-9][0-9]* HTML comment")
 
