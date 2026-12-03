@@ -146,6 +146,7 @@ The tops after the review were put to the principal on `uellue-bot/werkstatt` is
 ## During the build
 
 - **d6, loose files.** The hallway test found that a file outside any repository is lost by `reset` without a question when no repository has unpushed work. Put to the principal as "documented, not built; say so if you want loose files looked at too". In the chat, 2026-12-03: "Loose files: document only, as you did".
+- **d4, socket forwards and plain `ssh`.** The review found that `devvm ssh -R /tmp/a.sock:$SSH_AUTH_SOCK` does what `-A` does and is not refused; put to the principal as documented, not refused. In the chat, 2026-12-03: "Socket forwards: document only, as you did. Also, if users use SSH on the VM's IP address as opposed to `devvm ssh`, I think we just let them". So devvm guards its own connections only; a person's own `ssh` to the VM's address is theirs.
 
 ## Cost, model, merging
 
