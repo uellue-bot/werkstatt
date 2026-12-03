@@ -1,0 +1,6 @@
+# The kaizen plugin's pinned commit: the placing step 30-claudes-home takes the plugin's standing
+# instructions from this commit (change 3-claudes-home, decision 9). One place for the pin: the
+# enrolment's installs install the plugin at the same commit.
+repository=https://github.com/uellue/skills
+commit=a5cecd42dccc4fb8c5b79ab59863aaaedd23505b
+path=plugins/kaizen/references/standing-instructions.md

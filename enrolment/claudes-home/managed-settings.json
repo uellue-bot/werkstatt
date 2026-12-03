@@ -1,0 +1,28 @@
+{
+  "crossSessionInbound": "refuse",
+  "disableClaudeAiConnectors": true,
+  "disableRemoteControl": true,
+  "autoUpdatesChannel": "stable",
+  "hooks": {
+    "InstructionsLoaded": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/werkstatt/bin/werkstatt-instructions-loaded"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Werkstatt: run the command werkstatt-loaded and show its output unchanged in your first reply. It lists the instruction files this session loaded and marks every file that the enrolment did not place.'"
+          }
+        ]
+      }
+    ]
+  }
+}

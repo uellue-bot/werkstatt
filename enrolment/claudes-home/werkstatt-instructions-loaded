@@ -1,0 +1,46 @@
+#!/usr/bin/python3 -I
+"""The InstructionsLoaded hook of Claude's home (change 3-claudes-home).
+
+Claude Code runs it once for each instruction file a session loads, with the event as JSON on
+standard input. It appends one line to the session's list,
+~/.local/state/werkstatt/instructions-loaded/<session id>.jsonl (under $XDG_STATE_HOME when set):
+the time, the file's path, its kind (memory_type) and why it was loaded (load_reason).
+werkstatt-loaded prints the list. The hook ends with status 0 whatever happens: it never stops a
+session, and a fault is said on standard error.
+"""
+import datetime
+import json
+import os
+import re
+import sys
+
+MAX_INPUT = 1024 * 1024
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "werkstatt", "instructions-loaded")
+
+
+def main():
+    event = json.loads(sys.stdin.buffer.read(MAX_INPUT).decode("utf-8"))
+    session = str(event.get("session_id", ""))
+    if not SESSION_ID.fullmatch(session):
+        raise ValueError("the event names no usable session_id")
+    entry = {"time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
+             "file_path": str(event.get("file_path", "")),
+             "memory_type": str(event.get("memory_type", "")),
+             "load_reason": str(event.get("load_reason", ""))}
+    folder = state_dir()
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    with open(os.path.join(folder, session + ".jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=True) + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # never stop a session: say it and end with 0
+        print(f"werkstatt-instructions-loaded: not recorded: {type(e).__name__}: {e}", file=sys.stderr)
+    sys.exit(0)
