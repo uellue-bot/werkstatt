@@ -99,6 +99,8 @@ It stops for a clone, leaves it where it is, says why and ends with status 1, wh
 - `origin` has no branch `stable`, or the fetch fails;
 - the new tip of `stable` does not contain the release the last plain update took: `stable` moved backwards or sideways, or code that ran in the clone (a candidate's) changed the command's record of it, and the command cannot tell which. The line gives the command that takes the new tip as the release.
 
+After the checkout it compares the clone's files with the release once more. Where they differ, the clone's objects are not what their ids say (code that ran in the clone can plant them): the line starts with `STOPPED after the checkout`, names the files, and the status is 1; do not run code from that clone.
+
 The other clone is still handled. A stopped clone's line ends with the commit it stays at and whether that is the release, an older release or a candidate, judged against the tip of `stable` fetched in the same run; when the fetch failed, it says that this is not known.
 
 It takes no commit, branch or other name: `werkstatt-update 3f2c…` is refused. A commit that is not a release goes by `--candidate`.

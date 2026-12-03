@@ -109,6 +109,11 @@ class Stop(Exception):
     """This clone is not moved; the message says why."""
 
 
+class Mismatch(Stop):
+    """The clone was moved, but its files differ from the commit: its objects are not what
+    they claim to be."""
+
+
 class Refused(Exception):
     def __init__(self, message, status=1):
         super().__init__(message)
@@ -150,6 +155,12 @@ def base_env(config):
         env["GIT_CONFIG_KEY_%d" % i] = key
         env["GIT_CONFIG_VALUE_%d" % i] = value
     return env
+
+
+def named_files(paths):
+    named = ", ".join(shown(p) for p in paths[:MAX_NAMED])
+    more = len(paths) - MAX_NAMED
+    return named + (" and %d more" % more if more > 0 else "")
 
 
 def data_home():
@@ -311,11 +322,8 @@ class Clone:
     def refuse_changed(self):
         changed = self.changed_files()
         if changed:
-            named = ", ".join(shown(p) for p in changed[:MAX_NAMED])
-            more = len(changed) - MAX_NAMED
-            raise Stop("tracked files are changed: %s%s; commit or undo the changes first (git "
-                       "-C %s status)" % (named, " and %d more" % more if more > 0 else "",
-                                          shown(self.path)))
+            raise Stop("tracked files are changed: %s; commit or undo the changes first (git "
+                       "-C %s status)" % (named_files(changed), shown(self.path)))
 
     def drop_branches(self):
         """Delete every ref under BRANCHES, so that only what this run fetches is there."""
@@ -369,6 +377,14 @@ class Clone:
         if head != commit or not detached:
             raise Stop("after the checkout the clone is not at %s, detached" % commit)
         self.head = head
+        # The objects in the clone may not be what their ids say (a planted pack): hash the
+        # files that were written and compare them with the commit's ids once more.
+        changed = self.changed_files()
+        self.drop_fresh_index()
+        if changed:
+            raise Mismatch("the clone is at %s, but its files %s differ from the release: the "
+                           "clone's objects are not what their ids say; do not run code from it"
+                           % (commit, named_files(changed)))
 
 
 def stopped(name, clone, reason):
@@ -432,6 +448,9 @@ def plain():
             print("%s: %s" % (name, line))
             if name == "devvm" and old != tip:
                 devvm_note(clone)
+        except Mismatch as mismatch:
+            print("%s: STOPPED after the checkout: %s." % (name, mismatch))
+            status = 1
         except Stop as stop:
             stopped(name, clone, stop)
             status = 1
@@ -562,6 +581,8 @@ def ask_and_move(name, commit, clone):
         raise Refused("%s: not moved, the answer was not yes." % name)
     try:
         clone.move(commit)
+    except Mismatch as mismatch:
+        raise Refused("%s: STOPPED after the checkout: %s." % (name, mismatch)) from None
     except Stop as stop:
         raise Refused("%s: not moved: %s." % (name, stop)) from None
     at = "stable of origin %s" % shown(urls.get("origin", ""))

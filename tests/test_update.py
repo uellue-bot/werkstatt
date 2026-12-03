@@ -14,11 +14,13 @@ import os
 import pty
 import re
 import shutil
+import struct
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "bin", "werkstatt-update")
@@ -46,6 +48,29 @@ def write(path, text, mode=None):
         f.write(text if isinstance(text, bytes) else text.encode())
     if mode is not None:
         os.chmod(path, mode)
+
+
+def forge_pack(clone, oid_hex, content):
+    """A pack in the clone whose index answers the blob id oid_hex with other content, as a
+    candidate's code could write it. Git does not hash an object it reads from a pack."""
+    size, first = len(content), (3 << 4) | (len(content) & 0x0F)  # type 3: blob
+    size >>= 4
+    header = []
+    while size:
+        header.append(first | 0x80)
+        first, size = size & 0x7F, size >> 7
+    header.append(first)
+    entry = bytes(header) + zlib.compress(content)
+    pack = b"PACK" + struct.pack(">II", 2, 1) + entry
+    pack += hashlib.sha1(pack).digest()
+    oid = bytes.fromhex(oid_hex)
+    fanout = b"".join(struct.pack(">I", 1 if i >= oid[0] else 0) for i in range(256))
+    index = (b"\xfftOc" + struct.pack(">I", 2) + fanout + oid +
+             struct.pack(">II", zlib.crc32(entry), 12) + pack[-20:])
+    index += hashlib.sha1(index).digest()
+    base = os.path.join(clone, ".git", "objects", "pack", "pack-" + pack[-20:].hex())
+    write(base + ".pack", pack)
+    write(base + ".idx", index)
 
 
 def marker_script(path, marker):
@@ -296,6 +321,31 @@ class PlainUpdate(unittest.TestCase):
             self.assertNotEqual(r.status, 0, r.all)
             self.assertEqual(p.head("devvm"), before)
             self.assertIn('"README"', r.line("devvm"))
+
+    def test_a_forged_pack_at_an_older_release(self):
+        # The clone is at an older release, as the command left it; a pack planted in it
+        # answers the new release's blob with other content. After the move the files are
+        # compared with the release again, and the command stops loudly.
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            new = p.commit("devvm", "second release", {"README": "released\n"})
+            p.release("devvm", new)
+            # The README's own test fetches stable: the clone then holds the release's objects,
+            # and a fetch brings nothing that could collide with the planted pack.
+            git(clone, "fetch", "-q", "origin", "stable")
+            forge_pack(clone, git(p.up["devvm"], "rev-parse", new + ":README"),
+                       b"CANDIDATE CODE\n")
+            r = p.run()
+            self.assertEqual(r.status, 1, r.all)
+            line = r.line("devvm")
+            self.assertTrue(line.startswith("devvm: STOPPED after the checkout"), line)
+            self.assertIn('"README"', line)
+            self.assertIn("differ from the release", line)
+            self.assertNotIn("release, moved", line)
+            self.assertNotIn("not moved", line)
+            # the record is not written, and the next run does not call it the release either
+            self.assertNotIn(new, git(clone, "for-each-ref", "refs/werkstatt-update/release"))
+            self.assertIn('"README"', p.run().line("devvm"))
 
     def test_a_change_hidden_by_a_forged_index_entry(self):
         # A candidate's code can write the index: an entry with the changed file's stat data and
