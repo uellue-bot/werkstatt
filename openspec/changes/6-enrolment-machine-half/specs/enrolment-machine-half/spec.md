@@ -58,10 +58,10 @@ The machine half SHALL leave the checkout with the remote `upstream` at the upst
 - **WHEN** the path given with `--checkout` does not exist, as after `create` could not clone a private work repository without credentials
 - **THEN** the steps that need no checkout complete; each step that needs one is skipped and named; the machine half ends with a status that is not 0, and its last lines give the order: type the GitHub token, clone with the command it prints, run `devvm setup-dev` again
 
-#### Scenario: Upstream is the fork (pending the principal's answer to question d7-e of `d7-6-enrolment-interface`; review finding V4)
+#### Scenario: Upstream is the bot's fork (answer 78 P: "Warn, say what is what, but no refusal."; D 117: 296)
 
-- **WHEN** the URL given with `--upstream` is the address the machine half derives for the bot's fork
-- **THEN** pending: whether the machine half stops, warns or goes on is not decided. As specified today it checks nothing, `origin` and `upstream` are one repository, and the fork's default branch counts as upstream for the placed rules and for `werkstatt-incoming`
+- **WHEN** the URL given with `--upstream` is a repository of `bot_login`
+- **THEN** the machine half goes on: `origin` and `upstream` name that one repository, `/etc/werkstatt/enrolment` records that upstream is the bot's fork, and the last lines say so in plain words, with what follows: the session's rules come from the fork's default branch, and commits on the fork count as from upstream
 
 ### Requirement: What a machine gets is Werkstatt's list, pinned
 
@@ -140,6 +140,11 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 - **WHEN** `--accept` is given a commit the repository does not hold, or no text
 - **THEN** the command writes nothing and says why; that the text is the principal's sentence is the session's word, which the command cannot check
 
+#### Scenario: The check when upstream is the bot's fork (answer 78 P; D 117: 296)
+
+- **WHEN** the enrolment recorded that upstream is the bot's fork and `werkstatt-incoming REF` runs
+- **THEN** it sorts as always, and its first line says that upstream is the bot's fork, that every commit on a branch of that fork counts as from upstream, and that a status of 0 therefore says nothing about who wrote them; the status is as for any other upstream
+
 #### Scenario: No upstream to compare with (assumed)
 
 - **WHEN** the checkout has no remote with the recorded upstream URL
@@ -153,6 +158,11 @@ The enrolment SHALL place `werkstatt-done`. It SHALL report one line per item, e
 
 - **WHEN** `werkstatt-done` runs after the GitHub token was typed
 - **THEN** it reports the refused dry-run push to upstream and the accepted dry-run push to the fork; an accepted push to upstream or a refused push to the fork fails the check
+
+#### Scenario: The reach of the token when upstream is the bot's fork (answer 78 P; the outcome is an agent's proposal)
+
+- **WHEN** the enrolment recorded that upstream is the bot's fork and `werkstatt-done` runs after the GitHub token was typed
+- **THEN** the item "a push to upstream refused" is reported as not checked, with the sentence that upstream is the bot's fork and that this machine therefore cannot show that its token is kept out of the principal's repository; the push to the fork must be allowed, and the not-checked item alone does not make the check end non-zero
 
 #### Scenario: Before the GitHub token (assumed)
 
