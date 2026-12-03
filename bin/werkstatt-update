@@ -81,9 +81,10 @@ EXPECTED_KEYS = re.compile(
 
 # Settings for every git call. Filters named in any configuration are switched off per clone;
 # of all attributes, only a filter runs a program, so the attributes files need no setting.
+# submodule.recurse=false, read after the user's configuration, also overrides a
+# fetch.recurseSubmodules there: it keeps switch and fetch out of submodules alike.
 SAFE_CONFIG = (("core.hooksPath", os.devnull), ("core.fsmonitor", "false"),
-               ("submodule.recurse", "false"),
-               ("fetch.recurseSubmodules", "false"), ("gc.auto", "0"),
+               ("submodule.recurse", "false"), ("gc.auto", "0"),
                ("maintenance.auto", "false"), ("transfer.fsckObjects", "true"),
                ("protocol.allow", "never"), ("protocol.https.allow", "always"),
                ("protocol.ssh.allow", "always"), ("protocol.file.allow", "always"),
@@ -312,8 +313,7 @@ class Clone:
 
     def fetch(self, url, refspec, what):
         self.git("update-ref", "-d", FETCHED, ok=(0, 1))
-        proc = self.git("fetch", "--quiet", "--no-tags", "--no-recurse-submodules",
-                        "--no-write-fetch-head",
+        proc = self.git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
                         "--end-of-options", url, refspec, ok=(0, 1, 128), timeout=FETCH_TIMEOUT)
         if proc.returncode != 0:
             if b"couldn't find remote ref" in proc.stderr:
@@ -340,8 +340,8 @@ class Clone:
         if not os.path.isfile(self.fresh_index) or os.path.islink(self.fresh_index):
             raise Stop("the index built from HEAD is missing")
         os.replace(self.fresh_index, os.path.join(self.gitdir, "index"))
-        proc = self.git("switch", "--quiet", "--detach", "--no-recurse-submodules",
-                        "--no-overwrite-ignore", commit, ok=(0, 1, 128))
+        proc = self.git("switch", "--quiet", "--detach", "--no-overwrite-ignore", commit,
+                        ok=(0, 1, 128))
         if proc.returncode != 0:
             raise Stop("git refused to check out %s: %s" % (commit, git_message(proc)))
         head = self.commit_of("HEAD")

@@ -593,6 +593,18 @@ class Candidate(unittest.TestCase):
             self.assertIn("terminal", r.err)
             self.assertEqual(p.head("werkstatt"), before)
 
+    def test_the_id_of_a_tag_object(self):
+        # An annotated tag of the fork's commit, its object in the clone: it is not a commit.
+        with Pair() as p:
+            git(p.fork["werkstatt"], "tag", "-a", "-m", "a tag", "t", p.feature["werkstatt"])
+            git(p.clone["werkstatt"], "fetch", "-q", p.fork["werkstatt"], "refs/tags/t:refs/tags/t")
+            tag = git(p.clone["werkstatt"], "rev-parse", "refs/tags/t")
+            before = p.head("werkstatt")
+            r = p.run("--candidate", "werkstatt", tag, answer="yes")
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), before)
+            self.assertIn("is on no branch", r.err)
+
     def test_a_shortened_id(self):
         # Scenario: A shortened id
         with Pair() as p:
@@ -952,32 +964,60 @@ class TheRecordIsNotTheRelease(unittest.TestCase):
 class Protections(unittest.TestCase):
     """One test per protection of the git calls; each fails with that protection removed."""
 
+    @staticmethod
+    def release_with_submodule(p):
+        """A release of devvm with a submodule s; returns the git folder planted for it at
+        .git/modules/s of the clone, as a candidate's code could leave it."""
+        sub = os.path.join(p.top, "sub")
+        os.makedirs(sub)
+        git(sub, "init", "-q", "-b", "main")
+        write(os.path.join(sub, "inside"), "from the submodule\n")
+        git(sub, "add", "-A")
+        git(sub, "commit", "-q", "-m", "sub")
+        sub_id = git(sub, "rev-parse", "HEAD")
+        up = p.up["devvm"]
+        write(os.path.join(up, ".gitmodules"), '[submodule "s"]\n\tpath = s\n\turl = %s\n' % sub)
+        git(up, "add", ".gitmodules")
+        git(up, "update-index", "--add", "--cacheinfo", "160000,%s,s" % sub_id)
+        git(up, "commit", "-q", "-m", "adds a submodule")
+        p.release("devvm", git(up, "rev-parse", "HEAD"))
+        modules = os.path.join(p.clone["devvm"], ".git", "modules", "s")
+        git(p.top, "clone", "-q", "--bare", sub, modules)
+        git(modules, "config", "core.bare", "false")
+        git(modules, "config", "core.worktree", "../../../s")
+        return modules
+
     def test_a_submodule_with_its_git_folder_planted_is_not_checked_out(self):
-        # The user's configuration turns recursion on; a candidate left .git/modules/s.
+        # The user's configuration turns recursion on (switch and checkout).
         with Pair() as p:
-            sub = os.path.join(p.top, "sub")
-            os.makedirs(sub)
-            git(sub, "init", "-q", "-b", "main")
-            write(os.path.join(sub, "inside"), "from the submodule\n")
-            git(sub, "add", "-A")
-            git(sub, "commit", "-q", "-m", "sub")
-            sub_id = git(sub, "rev-parse", "HEAD")
-            up = p.up["devvm"]
-            write(os.path.join(up, ".gitmodules"), '[submodule "s"]\n\tpath = s\n\turl = %s\n' % sub)
-            git(up, "add", ".gitmodules")
-            git(up, "update-index", "--add", "--cacheinfo", "160000,%s,s" % sub_id)
-            git(up, "commit", "-q", "-m", "adds a submodule")
-            p.release("devvm", git(up, "rev-parse", "HEAD"))
-            modules = os.path.join(p.clone["devvm"], ".git", "modules", "s")
-            git(p.top, "clone", "-q", "--bare", sub, modules)
-            git(modules, "config", "core.bare", "false")
-            git(modules, "config", "core.worktree", "../../../s")
-            write(os.path.join(p.home, ".gitconfig"),
-                  "[submodule]\n\trecurse = true\n\tactive = .\n"
-                  "[fetch]\n\trecurseSubmodules = true\n")
+            self.release_with_submodule(p)
+            write(os.path.join(p.home, ".gitconfig"), "[submodule]\n\trecurse = true\n\tactive = .\n")
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
             self.assertEqual(os.listdir(os.path.join(p.clone["devvm"], "s")), [])
+
+    def test_a_populated_submodule_is_not_fetched(self):
+        # The user's configuration turns recursion on for fetch; the submodule's own git folder,
+        # planted, names a program that a fetch in it would run.
+        with Pair() as p:
+            modules = self.release_with_submodule(p)
+            shutil.rmtree(modules)
+            self.assertEqual(p.run().status, 0)
+            clone = p.clone["devvm"]
+            git(clone, "-c", "protocol.file.allow=always", "submodule", "update", "--init")
+            git(clone, "config", "--remove-section", "submodule.s")  # that key would stop it
+            marks = os.path.join(p.top, "marks")
+            os.makedirs(marks)
+            write(os.path.join(p.top, "ssh"), "#!/bin/sh\ntouch '%s'\nexit 1\n"
+                  % os.path.join(marks, "ssh"), 0o755)
+            git(modules, "config", "remote.origin.url", "ssh://example.invalid/x")
+            git(modules, "config", "core.sshCommand", os.path.join(p.top, "ssh"))
+            write(os.path.join(p.home, ".gitconfig"),
+                  "[fetch]\n\trecurseSubmodules = true\n[submodule]\n\tactive = .\n")
+            p.release("devvm", p.commit("devvm", "next release", {"other": "x\n"}))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(os.listdir(marks), [], r.all)
 
     def test_no_tag_comes_with_the_fetch(self):
         with Pair() as p:
