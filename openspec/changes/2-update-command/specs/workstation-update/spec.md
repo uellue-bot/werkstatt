@@ -93,6 +93,26 @@ The plain update SHALL move a clone that is at a candidate to the tip of `stable
 - **WHEN** the principal runs the command without an argument
 - **THEN** `werkstatt` is at the tip of its `stable`, its line says that it left the candidate C and gives C in full, and `devvm`'s line says that it is at the release
 
+#### Scenario: A candidate is left by a fresh clone (assumed)
+- **GIVEN** the clone `werkstatt` at a candidate C, with untracked and changed files in it, and the links of the first install in `~/.local/bin`
+- **WHEN** the principal runs the command without an argument
+- **THEN** the clone `werkstatt` is a fresh clone at the tip of `stable`, the old clone lies beside it under a name with C's short id and the date, with its files, nothing is deleted, the line says where the old clone is and that it can be removed, and the links lead into the fresh clone. Source: the review of the build, second look, point 17; adopted by the directing session on 2026-12-03
+
+#### Scenario: An ordinary day stays in place (assumed)
+- **GIVEN** both clones at a release, and `stable` moved forward
+- **WHEN** the principal runs the command without an argument
+- **THEN** both clones are moved in place, no folder is made beside them, and the output has one line per clone
+
+#### Scenario: Files that differ from the release after the checkout (assumed)
+- **GIVEN** a clone at an older release whose objects were forged so that a file of the new release has other content
+- **WHEN** the principal runs the command without an argument
+- **THEN** the clone's line starts with "STOPPED after the checkout", names the file, and names `werkstatt-update --replace-clone NAME`; the status is other than 0, and the record of the release is not written
+
+#### Scenario: The way out of a state the command cannot explain (assumed)
+- **GIVEN** a clone that a stop named as being in a state the command cannot explain
+- **WHEN** the principal runs `werkstatt-update --replace-clone NAME`
+- **THEN** the clone is a fresh clone at the tip of `stable`, the old one lies beside it, and the clone's own configuration did not decide where the fresh clone came from. Source: the review of the build, second look, points 12 and 17
+
 #### Scenario: A candidate that became the release (assumed)
 - **GIVEN** a clone at a candidate C, and a `stable` whose tip now is C
 - **WHEN** the principal runs the command with the option for the state
@@ -107,7 +127,7 @@ Werkstatt SHALL move a clone on the workstation only when this command is run; i
 - **THEN** the clone is still at A
 
 ### Requirement: A changed clone is not moved
-The command SHALL refuse to move a clone whose tracked files differ from its present commit, and SHALL name the changed files. Source: agent's proposal (safety: code on the workstation is only what a release or a named candidate holds).
+The command SHALL refuse to move a clone whose tracked files differ from its present commit, and SHALL name the changed files. A clone at a candidate is not moved either: a plain update replaces it by a fresh clone and keeps it beside it with its files. Source: agent's proposal (safety: code on the workstation is only what a release or a named candidate holds); the second sentence from the review of the build, second look, point 17; adopted by the directing session on 2026-12-03.
 
 #### Scenario: A file edited in the clone (assumed)
 - **GIVEN** a clone in which a tracked file was edited

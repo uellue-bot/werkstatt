@@ -197,6 +197,7 @@ class PlainUpdate(unittest.TestCase):
                 self.assertEqual(git(p.clone[n], "status", "--porcelain"), "")
                 self.assertFalse(os.path.lexists(
                     os.path.join(p.clone[n], ".git", "werkstatt-update.index")))
+            self.assertEqual(sorted(os.listdir(p.data)), sorted(NAMES))  # moved in place
             self.assertNotIn("yes", r.all)
             # devvm is moved before werkstatt, so that the command changes its own files last
             self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
@@ -746,8 +747,19 @@ class BackToTheRelease(unittest.TestCase):
             self.assertIn("left the candidate " + c, line)
             self.assertIn("--candidate werkstatt " + c, line)
             self.assertIn("already at the release", r.line("devvm"))
+            # Leaving a candidate is done by a fresh clone; the old one is kept beside it.
+            kept = kept_folders(p, "werkstatt")
+            self.assertEqual(kept, ["werkstatt.candidate-%s-%s" % (c[:7], kept[0][-10:])])
+            self.assertEqual(git(os.path.join(p.data, kept[0]), "rev-parse", "HEAD"), c)
+            self.assertIn("fresh clone", line)
+            self.assertIn(os.path.join(p.data, kept[0]), line)
+            self.assertIn("remove it", line)
+            self.assertEqual(kept_folders(p, "devvm"), [])
+            # the candidate can be tried again from the fresh clone
+            r = p.run("--candidate", "werkstatt", c, answer="yes")
+            self.assertEqual(r.status, 0, r.all)
 
-    def test_untracked_files_a_candidate_left_are_counted(self):
+    def test_what_a_candidate_left_stays_in_the_old_folder(self):
         with Pair() as p:
             c = p.feature["werkstatt"]
             self.assertEqual(p.run("--candidate", "werkstatt", c, answer="yes").status, 0)
@@ -755,12 +767,48 @@ class BackToTheRelease(unittest.TestCase):
             write(os.path.join(clone, ".gitignore"), "__pycache__/\n")
             write(os.path.join(clone, "__pycache__", "x.pyc"), "x")
             write(os.path.join(clone, "sitecustomize.py"), "print('left')\n")
+            write(os.path.join(clone, "README"), "changed by the candidate\n")
+            git(clone, "update-index", "--assume-unchanged", "README")
+            write(os.path.join(clone, ".git", "info", "attributes"), "* text eol=crlf\n")
+            r = p.run()
+            # an attributes file stops it, as for any clone; removed, the swap goes on
+            self.assertNotEqual(r.status, 0, r.all)
+            os.remove(os.path.join(clone, ".git", "info", "attributes"))
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), p.stable("werkstatt"))
+            self.assertEqual(git(clone, "status", "--porcelain", "--ignored"), "")
             line = r.line("werkstatt")
-            self.assertIn("3 untracked files", line)
-            self.assertIn("ls-files --others", line)
-            self.assertTrue(os.path.exists(os.path.join(clone, "sitecustomize.py")))
+            self.assertIn("untracked", line)
+            old = os.path.join(p.data, kept_folders(p, "werkstatt")[0])
+            self.assertTrue(os.path.exists(os.path.join(old, "sitecustomize.py")))
+            with open(os.path.join(old, "README")) as f:
+                self.assertEqual(f.read(), "changed by the candidate\n")
+
+    def test_the_installed_links_after_the_swap(self):
+        # The README's first install links the two commands into ~/.local/bin by their paths
+        # in the clones; after a swap they lead into the fresh clones.
+        files = {"werkstatt": "bin/werkstatt-update", "devvm": "devvm"}
+        with Pair() as p:
+            bin_dir = os.path.join(p.home, ".local", "bin")
+            os.makedirs(bin_dir)
+            for n in NAMES:
+                p.release(n, p.commit(n, "release with the command", {files[n]: "release\n"}))
+            self.assertEqual(p.run().status, 0)
+            for n in NAMES:
+                os.symlink(os.path.join(p.clone[n], files[n]),
+                           os.path.join(bin_dir, os.path.basename(files[n])))
+                c = p.commit(n, "merged, not released", {files[n]: "candidate\n"})
+                self.assertEqual(p.run("--candidate", n, c, answer="yes").status, 0)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            for n in NAMES:
+                self.assertEqual(len(kept_folders(p, n)), 1, r.out)
+                link = os.path.join(bin_dir, os.path.basename(files[n]))
+                self.assertEqual(os.path.realpath(link),
+                                 os.path.realpath(os.path.join(p.clone[n], files[n])))
+                with open(link) as f:
+                    self.assertEqual(f.read(), "release\n")
 
     def test_a_candidate_that_became_the_release(self):
         # Scenario: A candidate that became the release

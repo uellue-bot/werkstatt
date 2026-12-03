@@ -8,8 +8,11 @@ of the branch `stable` of a clone's remote `origin`; only the principal moves `s
   werkstatt-update
       Asks nothing. For devvm, then werkstatt: fetches only the branch `stable` of `origin`
       and checks out its tip, detached. One line per clone: the commit it moved from and to, or
-      that it is already at the release. A clone at a candidate goes back to the release; its line
-      gives the candidate's full id. Untracked files are left alone.
+      that it is already at the release. A clone at a release is moved in place; untracked files
+      are left alone. A clone at a candidate is not repaired in place: a fresh clone of the
+      release is made beside it, checked, and swapped in, and the old clone is kept beside it as
+      NAME.candidate-<short id>-<date>, with any changed and untracked files; nothing is deleted.
+      The line gives the candidate's full id and where the old clone is.
       It stops for a clone, says why, leaves it where it is and handles the other clone, when:
       tracked files in the clone are changed; `origin` has no branch `stable`; the fetch fails;
       or the new tip of `stable` does not contain the release the last plain update took, kept
@@ -344,11 +347,6 @@ class Clone:
             self.env = saved
         return sorted(set(p for p in out.split(b"\0") if p))
 
-    def untracked_count(self):
-        """Files in the work tree that git does not track, ignored ones included."""
-        out = self.git("ls-files", "--others", "-z").stdout
-        return len([p for p in out.split(b"\0") if p])
-
     def refuse_changed(self):
         changed = self.changed_files()
         if changed:
@@ -458,28 +456,27 @@ def plain():
         try:
             clone = Clone(name)
             url, tip = clone.fetch_stable()
-            clone.refuse_changed()
+            old = clone.head
+            from_candidate = old != tip and not clone.contains(old, tip)
+            if not from_candidate:  # a candidate's changes are kept in the old folder
+                clone.refuse_changed()
             at = "stable of origin %s" % shown(url)
             disagrees = clone.record_disagrees()
             if disagrees:
                 raise Stop("%s no longer contains %s: %s" % (at, clone.accepted, disagrees))
-            old = clone.head
             if old == tip:
                 line = "release, already at the release %s, %s" % (clone.describe(tip), at)
+            elif from_candidate:
+                # Not repaired in place: the candidate's code may have changed anything in .git.
+                described, url, kept = fresh_clone(name, "candidate", old, tip, mark=False)
+                line = ("release, left the candidate %s for %s, stable of origin %s, in a fresh "
+                        "clone; the clone at the candidate is kept as %s, with any changed and "
+                        "untracked files it held; remove it when you no longer need it; to try "
+                        "the candidate again: werkstatt-update --candidate %s %s"
+                        % (old, described, shown(url), shown(kept), name, old))
             else:
-                from_candidate = not clone.contains(old, tip)
                 clone.move(tip)
-                if from_candidate:
-                    line = ("release, left the candidate %s for %s, %s; to try the candidate "
-                            "again: werkstatt-update --candidate %s %s"
-                            % (old, clone.describe(tip), at, name, old))
-                    untracked = clone.untracked_count()
-                    if untracked:
-                        line += ("; the clone holds %d untracked files (ignored ones included), "
-                                 "which werkstatt-update leaves where they are; git -C %s "
-                                 "ls-files --others lists them" % (untracked, shown(clone.path)))
-                else:
-                    line = "release, moved from %s to %s, %s" % (old, clone.describe(tip), at)
+                line = "release, moved from %s to %s, %s" % (old, clone.describe(tip), at)
             try:
                 for ref in (ACCEPTED, ORIGIN_STABLE):
                     clone.git("update-ref", "-m", "werkstatt-update", ref, tip)
@@ -511,7 +508,7 @@ def cleanup(clone):
         pass
 
 
-def fresh_clone(name, word, old_head=None, expected=None):
+def fresh_clone(name, word, old_head=None, expected=None, mark=True):
     """Make a fresh clone of the release beside the clone NAME, as the README's first install
     does (no checkout of main, no tags), check it, and swap it in. The old folder is kept beside
     it under a name with its commit's short id and the date; nothing is deleted. Of the old
@@ -552,7 +549,8 @@ def fresh_clone(name, word, old_head=None, expected=None):
         if proc.returncode != 0:
             raise Stop("the fresh clone from %s failed: %s" % (what, git_message(proc)))
         fresh = Clone(name, new)
-        fresh.mark_address(url)
+        if mark:  # the plain update marked it already
+            fresh.mark_address(url)
         tip = fresh.git("rev-parse", "--verify", "--quiet", ORIGIN_STABLE, ok=(0, 1)).stdout
         tip = tip.strip().decode("ascii", "replace")
         if not tip:
@@ -628,7 +626,8 @@ def status():
             else:
                 line = "candidate: not on %s: %s" % (at, head)
                 if not disagrees:
-                    line += "; a plain werkstatt-update goes back to the release %s" % tip
+                    line += ("; a plain werkstatt-update goes back to the release %s in a fresh "
+                             "clone and keeps this one beside it" % tip)
             if disagrees:
                 line += "; a plain werkstatt-update stops for this clone: %s" % disagrees
             changed = clone.changed_files()
