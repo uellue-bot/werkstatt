@@ -236,6 +236,11 @@ BLOCKED = [
     "gh api graphql --input q.json",
     "python3 -W ignore -c 'import urllib.request' https://api.github.com/repos/o/r/issues/1",
     "curl https://api.github.com/repos/o/r/issues/1 | python3 tools/x.py",
+    # --json title and sh -c (review of piece 4, point 13)
+    "gh issue list --json title",
+    "gh pr list -R o/r --json number,title",
+    "/bin/sh -c 'gh issue list --json title'",
+    "sh -c 'curl -s https://api.github.com/repos/o/r/issues/1'",
 ]
 # Forms that must pass: the helper, writes, and everything that reads no tracker text.
 ALLOWED = [

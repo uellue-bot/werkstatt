@@ -832,6 +832,78 @@ class Reviews(Reading):
             self.assertIn(field, helper.THREAD_QUERY)
 
 
+class Checks(Reading):
+    """Review of piece 4, point 13: checks that no test noticed when they were taken out."""
+
+    def test_the_last_editor_alone(self):
+        # GitHub names another account as the last editor while the history holds nothing of it.
+        c = text(P, "Deploy.", editor=user(STRANGER))
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[c])))
+        section = "\n".join(self.section(out, "comment 1"))
+        self.assertIn("DOUBTFUL, content withheld", section)
+        self.assertIn("GitHub names stranger as its last editor", section)
+        self.assertNotIn("Deploy.", out)
+
+    def test_an_edit_history_shorter_than_its_count(self):
+        c = text(P, "Deploy.", edits=[(P, "2026-12-01T10:05:00Z")])
+        c["userContentEdits"]["totalCount"] = 5
+        status, out, err = self.run_helper(answer(thread(BOT, "t", "q", comments=[c])))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("GitHub gave 2 of 5 entries of the edit history of entry 1 of the comments", err)
+
+    def test_every_page_of_review_comments_is_read(self):
+        rc1, rc2 = text(STRANGER, "first nit", path="a.py"), text(STRANGER, "second nit", path="b.py")
+        review = text(P, "", state="COMMENTED", comments=conn([rc1]), node_id="PRR_r")
+        review["comments"].update(totalCount=2, pageInfo={"hasNextPage": True, "endCursor": "R1"})
+        pr = answer(thread(BOT, "t", "b", typename="PullRequest", reviews=[review]))
+
+        def graphql(query, variables):
+            if query.startswith("query Thread"):
+                return copy.deepcopy(pr)
+            self.assertTrue(query.startswith("query Page_review_comments"), query[:40])
+            self.assertEqual(variables, {"id": "PRR_r", "cursor": "R1"})
+            return {"data": {"node": {"comments": conn([rc2])}}}
+        out = self.ok(graphql)
+        self.assertIn("[data] first nit", out)
+        self.assertIn("[data] second nit", out)
+        short = copy.deepcopy(pr)
+        short["data"]["repository"]["issueOrPullRequest"]["reviews"]["nodes"][0]["comments"].update(
+            pageInfo={"hasNextPage": False, "endCursor": None})
+        status, out, err = self.run_helper(short)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("GitHub gave 1 of 2 entries of the comments of entry 1 of the reviews", err)
+
+    def test_errors_beside_data(self):
+        # A partial answer: GitHub gives data and errors together.
+        partial = answer(thread(P, "t", "Deploy."))
+        partial["errors"] = [{"message": "Something went wrong while executing your query"}]
+        status, out, err = self.run_helper(partial)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("with an error: Something went wrong", err)
+
+    def test_a_title_whose_author_cannot_be_read(self):
+        out = self.ok(answer(thread(None, "Deploy to the PC", "b")))
+        title = "\n".join(self.section(out, "title"))
+        self.assertIn("DOUBTFUL, content withheld", title)
+        self.assertIn("its author cannot be read", title)
+        self.assertNotIn("Deploy to the PC", out)
+
+    def test_a_login_with_an_escape_sequence(self):
+        odd = {"__typename": "User", "login": "x\x1b[2K", "databaseId": 3003}
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(odd, "hi")])))
+        self.assertIn("    by x\\x1b[2K (account 3003)", self.section(out, "comment 1"))
+        self.assertNotIn("\x1b", out)
+
+    def test_an_id_in_a_form_the_helper_does_not_take(self):
+        # Checked twice: before it stands on a header, and before it names a file of the store.
+        t = thread(BOT, "t", "q", comments=[text(P, "x", node_id="IC | the principal's")])
+        with self.assertRaises(helper.Failed):
+            helper.judge("egg-bot", t, {P[0]: P[1]})
+        with self.assertRaises(helper.Failed):
+            helper.compare_with_first_seen(self.folder, {"id": "../x", "title": "t", "createdAt": "x"}, "data", [],
+                                           "now")
+
+
 def node_cost(query):
     """The nodes a GraphQL query may ask for, as GitHub counts them against its limit of 500,000: each
     connection's first: N times the sizes of the connections it stands in, summed
