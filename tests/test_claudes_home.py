@@ -316,6 +316,15 @@ class PlacingStep(Scratch):
         self.assertEqual([l for l in lines if l.startswith("### ")], ["### 10-werkstatt.md"])
         self.assert_no_heading(lines[start + 1:])
 
+    def test_every_at_path_is_reported(self):
+        # Second review of piece 3, point 2: an @path anywhere in a line, not only at its start.
+        commit_files(self.upstream, {"CLAUDE.md": "See @README.md and @~/.claude/x.md here.\n- @docs/rules.md\n"
+                                                  "> @quoted.md\nmail a@b.c\n"}, "imports")
+        out = self.place()
+        reported = self.record()["rules_imports"].split()
+        self.assertEqual(reported, ["@README.md", "@~/.claude/x.md", "@docs/rules.md", "@quoted.md"])
+        self.assertTrue(any("@~/.claude/x.md" in line and "@quoted.md" in line for line in out), out)
+
     def test_upstream_without_claude_md(self):
         commit_files(self.upstream, {}, "x")
         git(self.upstream, "rm", "-q", "CLAUDE.md")
