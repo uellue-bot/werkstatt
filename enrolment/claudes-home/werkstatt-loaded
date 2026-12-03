@@ -1,25 +1,36 @@
 #!/usr/bin/python3 -I
-"""werkstatt-loaded: which instruction files the latest Claude Code session loaded.
+"""werkstatt-loaded: which instruction files a Claude Code session loaded.
 
-Usage: werkstatt-loaded [--help]
+Usage: werkstatt-loaded SESSION-ID
+       werkstatt-loaded            (lists the sessions that recorded a list; no verdict)
+       werkstatt-loaded --help
 
-Prints the list that the InstructionsLoaded hook of Claude's home recorded for the latest session
-of this user (the list changed last), one file per line with its kind and why it was loaded.
-Every file but the instruction text the enrolment placed, /etc/claude-code/CLAUDE.md, is marked
-UNEXPECTED: a session started with werkstatt-claude loads that file alone. A CLAUDE.md of the
-checkout in the list means the session was not started with werkstatt-claude, or the checkout's
-instructions reached it another way; ~/.claude/CLAUDE.md and ~/.claude/rules/ are written by the
-machine's user, not by the enrolment.
+Prints the list that the InstructionsLoaded hook of Claude's home recorded for the session
+SESSION-ID, one file per line with its kind and why it was loaded. A session started with
+werkstatt-claude is told its id by the SessionStart hook, with the command to run. Every file
+but the instruction text the enrolment placed, /etc/claude-code/CLAUDE.md, is marked UNEXPECTED:
+a session started with werkstatt-claude loads that file alone. A CLAUDE.md of the checkout in the
+list means the session was not started with werkstatt-claude, or the checkout's instructions
+reached it another way; ~/.claude/CLAUDE.md and ~/.claude/rules/ are written by the machine's
+user, not by the enrolment. When no list was recorded for the session, it says so: that is not
+"nothing unexpected".
+
+The lists lie in ~/.local/state/werkstatt/instructions-loaded/. That folder is one that
+the machine's user can write, and so can every command a session runs: a list is what the hook
+wrote unless someone in the machine changed it. It shows a mistake, not an attack.
 
 Exit status: 0 when the placed text is listed and nothing is unexpected; 1 when a file is
-unexpected, the placed text is missing, or no session has recorded a list yet.
+unexpected, the placed text is missing, or no list was recorded for the session; 2 without a
+session id or with one that is not an id.
 """
+import re
 import datetime
 import json
 import os
 import sys
 
 PLACED = "/etc/claude-code/CLAUDE.md"
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
 
 def state_dir():
@@ -32,29 +43,40 @@ def printable(text):
                    for c in text)
 
 
-def latest_list(folder):
+def list_sessions(folder):
     try:
         names = [n for n in os.listdir(folder) if n.endswith(".jsonl")]
     except FileNotFoundError:
-        return None
-    if not names:
-        return None
-    return max((os.path.join(folder, n) for n in names), key=os.path.getmtime)
+        names = []
+    print("werkstatt-loaded needs the id of a session; the SessionStart hook tells each session "
+          "started with werkstatt-claude its id. Lists recorded, the latest change first "
+          "(their dates are the folder's, which the machine's user can set):")
+    paths = sorted((os.path.join(folder, n) for n in names), key=os.path.getmtime, reverse=True)
+    for path in paths:
+        changed = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
+        print(f"  {printable(os.path.basename(path)[:-len('.jsonl')])}  {changed.strftime('%Y-%m-%d %H:%M:%S UTC')}")
+    if not paths:
+        print(f"  none (nothing in {state_dir()})")
 
 
 def main(argv):
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
-    if argv:
-        print("werkstatt-loaded takes no arguments; see werkstatt-loaded --help", file=sys.stderr)
+    if not argv:
+        list_sessions(state_dir())
         return 2
-    path = latest_list(state_dir())
-    if path is None:
-        print(f"No session has recorded its instruction files yet (nothing in {state_dir()}). "
-              "Start a session with werkstatt-claude; its InstructionsLoaded hook writes the list.")
+    session = argv[0]
+    if len(argv) > 1 or not SESSION_ID.fullmatch(session):
+        print("werkstatt-loaded takes one session id (letters, digits, '-' and '_'); see werkstatt-loaded --help",
+              file=sys.stderr)
+        return 2
+    path = os.path.join(state_dir(), session + ".jsonl")
+    if not os.path.isfile(path):
+        print(f"No list was recorded for session {session}: its InstructionsLoaded hook wrote nothing to "
+              f"{state_dir()}. Which instruction files it loaded is not known; this is not "
+              "\"nothing unexpected\".")
         return 1
-    session = os.path.basename(path)[:-len(".jsonl")]
     changed = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
     print(f"Instruction files loaded by session {printable(session)} "
           f"(list last changed {changed.strftime('%Y-%m-%d %H:%M:%S UTC')}):")

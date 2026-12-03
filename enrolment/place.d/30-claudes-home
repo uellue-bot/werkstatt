@@ -13,6 +13,7 @@ machine half, with the values of row I3 of the enrolment interface. It places:
                                            and CLAUDE.md of upstream's default branch
   /opt/werkstatt/claude-home               the starting folder of a session; it stays empty
   /opt/werkstatt/bin/werkstatt-instructions-loaded   the InstructionsLoaded hook
+  /opt/werkstatt/bin/werkstatt-session-start         the SessionStart hook
   /usr/local/bin/werkstatt-claude          the starter command
   /usr/local/bin/werkstatt-loaded          lists a session's loaded instruction files
   /etc/werkstatt/claude-home               what the starter reads: checkout, upstream, the
@@ -44,7 +45,8 @@ START_DIR = "opt/werkstatt/claude-home"
 HOOK = "opt/werkstatt/bin/werkstatt-instructions-loaded"
 COMMANDS = {"werkstatt-claude": "usr/local/bin/werkstatt-claude",
             "werkstatt-loaded": "usr/local/bin/werkstatt-loaded",
-            "werkstatt-instructions-loaded": HOOK}
+            "werkstatt-instructions-loaded": HOOK,
+            "werkstatt-session-start": "opt/werkstatt/bin/werkstatt-session-start"}
 RECORD = "etc/werkstatt/claude-home"
 OUR_DROP_INS = "*-werkstatt-*.json"
 

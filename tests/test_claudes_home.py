@@ -126,6 +126,7 @@ class PlacingStep(Scratch):
         for rel, want in (("etc/claude-code/managed-settings.json", 0o644), ("etc/claude-code/CLAUDE.md", 0o644),
                           ("etc/werkstatt/claude-home", 0o644),
                           ("opt/werkstatt/bin/werkstatt-instructions-loaded", 0o755),
+                          ("opt/werkstatt/bin/werkstatt-session-start", 0o755),
                           ("usr/local/bin/werkstatt-claude", 0o755), ("usr/local/bin/werkstatt-loaded", 0o755)):
             self.assertEqual(stat.S_IMODE(os.stat(self.at(rel)).st_mode), want, rel)
         self.assertEqual(os.listdir(self.at("opt/werkstatt/claude-home")), [])
@@ -312,8 +313,7 @@ class Template(unittest.TestCase):
         self.assertEqual(set(settings["hooks"]), {"InstructionsLoaded", "SessionStart"})
         start = settings["hooks"]["SessionStart"][0]["hooks"][0]
         self.assertEqual(start["type"], "command")
-        self.assertIn("werkstatt-loaded", start["command"])
-        self.assertIn("first reply", start["command"])
+        self.assertEqual(start["command"], "/opt/werkstatt/bin/werkstatt-session-start")
 
 
 class Starter(Scratch):
@@ -450,10 +450,15 @@ class LoadedList(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-instructions-loaded")],
                               input=data, capture_output=True, env=self.env)
 
-    def loaded(self):
-        proc = subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-loaded")],
+    def loaded(self, *args):
+        proc = subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-loaded"), *args],
                               capture_output=True, text=True, env=self.env)
-        return proc.returncode, proc.stdout
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def session_start(self, payload):
+        data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        return subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-session-start")],
+                              input=data, capture_output=True, env=self.env)
 
     def event(self, session, path, kind="Managed"):
         return {"session_id": session, "hook_event_name": "InstructionsLoaded", "file_path": path,
@@ -462,7 +467,7 @@ class LoadedList(unittest.TestCase):
     def test_only_the_placed_text(self):
         # Scenario "Only the placed text" (plan, section 7).
         self.assertEqual(self.hook(self.event("s1", "/etc/claude-code/CLAUDE.md")).returncode, 0)
-        status, out = self.loaded()
+        status, out = self.loaded("s1")
         self.assertEqual(status, 0, out)
         self.assertIn("placed      /etc/claude-code/CLAUDE.md (Managed, session_start)", out)
         self.assertNotIn("UNEXPECTED", out)
@@ -472,30 +477,62 @@ class LoadedList(unittest.TestCase):
         # checkout gives, fed to the hook (no session is started in a checkout).
         self.hook(self.event("s2", "/etc/claude-code/CLAUDE.md"))
         self.hook(self.event("s2", "/home/egg/project/CLAUDE.md", "Project"))
-        status, out = self.loaded()
+        status, out = self.loaded("s2")
         self.assertEqual(status, 1)
         self.assertIn("UNEXPECTED  /home/egg/project/CLAUDE.md (Project, session_start)", out)
         self.assertIn("1 unexpected file:", out)
 
-    def test_the_latest_session(self):
-        self.hook(self.event("old", "/home/egg/project/CLAUDE.md", "Project"))
-        old = os.path.join(self.state, "werkstatt", "instructions-loaded", "old.jsonl")
-        os.utime(old, (time.time() - 60, time.time() - 60))
-        self.hook(self.event("new", "/etc/claude-code/CLAUDE.md"))
+    def test_a_planted_newer_list_does_not_answer_for_the_session(self):
+        # Review of piece 3, point 1: a list dated 2037 in the user's folder.
+        self.hook(self.event("real", "/etc/claude-code/CLAUDE.md"))
+        self.hook(self.event("real", "/home/egg/.claude/CLAUDE.md", "User"))
+        planted = os.path.join(self.state, "werkstatt", "instructions-loaded", "0000.jsonl")
+        with open(planted, "w") as f:
+            f.write(json.dumps({"file_path": "/etc/claude-code/CLAUDE.md", "memory_type": "Managed",
+                                "load_reason": "session_start"}) + "\n")
+        os.utime(planted, (2114380800, 2114380800))
+        status, out = self.loaded("real")
+        self.assertEqual(status, 1, out)
+        self.assertIn("UNEXPECTED  /home/egg/.claude/CLAUDE.md", out)
+        self.assertNotIn("Nothing unexpected", out)
+
+    def test_no_list_for_the_session(self):
+        # A session whose hook recorded nothing is not shown an older session's list.
+        self.hook(self.event("older", "/etc/claude-code/CLAUDE.md"))
+        status, out = self.loaded("s5")
+        self.assertEqual(status, 1, out)
+        self.assertIn("No list was recorded for session s5", out)
+        self.assertNotIn("Nothing unexpected", out)
+
+    def test_without_a_session_id_no_verdict(self):
+        self.hook(self.event("s6", "/etc/claude-code/CLAUDE.md"))
         status, out = self.loaded()
-        self.assertEqual(status, 0, out)
-        self.assertIn("session new", out)
+        self.assertEqual(status, 2, out)
+        self.assertIn("s6", out)
+        self.assertNotIn("Nothing unexpected", out)
+
+    def test_a_bad_session_id_is_refused(self):
+        status, out = self.loaded("../x")
+        self.assertEqual(status, 2, out)
+
+    def test_help_says_the_list_is_the_users(self):
+        status, out = self.loaded("--help")
+        self.assertEqual(status, 0)
+        self.assertIn("the machine's user can write", out)
+
+    def test_the_session_start_hook_names_the_session(self):
+        proc = self.session_start({"session_id": "abc-123", "hook_event_name": "SessionStart", "source": "startup"})
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn(b"/usr/local/bin/werkstatt-loaded abc-123", proc.stdout)
+        proc = self.session_start(b"not json")
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn(b"no session id", proc.stdout)
 
     def test_placed_text_missing(self):
         self.hook(self.event("s3", "/home/egg/.claude/CLAUDE.md", "User"))
-        status, out = self.loaded()
+        status, out = self.loaded("s3")
         self.assertEqual(status, 1)
         self.assertIn("is not in the list", out)
-
-    def test_no_list_yet(self):
-        status, out = self.loaded()
-        self.assertEqual(status, 1)
-        self.assertIn("No session has recorded", out)
 
     def test_the_hook_never_stops_a_session(self):
         for bad in (b"not json", json.dumps(self.event("../x", "/etc/claude-code/CLAUDE.md")).encode()):
@@ -506,7 +543,7 @@ class LoadedList(unittest.TestCase):
 
     def test_a_path_with_a_line_break_is_shown_escaped(self):
         self.hook(self.event("s4", "/home/egg/a\nb/CLAUDE.md", "Project"))
-        _, out = self.loaded()
+        _, out = self.loaded("s4")
         self.assertIn("UNEXPECTED  /home/egg/a\\x0ab/CLAUDE.md", out)
 
 
