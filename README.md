@@ -7,6 +7,65 @@ Run `./check.sh` before calling any change ready. It checks that every `[D …]`
 
 On a failure it prints the file, the line and a "What to do" line, and exits non-zero. A passing run ends with `check.sh: all parts passed` and exit status 0. Only files git tracks are checked: untracked `.md` and `.sh` files are not, and the output says how many were left out (`git add` includes them). It needs `python3` and `shellcheck`; no hook or CI runs it for you.
 
+## Enrolling an agent machine
+
+The enrolment sets up an agent machine that devvm made: the bot's git identity, a signing key of the machine's own, the checkout's remotes, Claude Code with pinned plugins, the Claude token, Claude's home and the commands below. devvm runs it in the machine at `setup-dev`; it is this repository's `enrolment/enrol` at a commit you name.
+
+**Once, on the workstation.** In `~/.config/devvm/site.env` (devvm's README, "setup-dev on an agent machine"):
+
+```
+DEVVM_ENROL_REMOTE=https://github.com/uellue-bot/werkstatt
+DEVVM_ENROL_COMMIT=<the full id of the Werkstatt commit to run>
+DEVVM_ENROL_SCRIPT=enrolment/enrol
+DEVVM_ENROL_PARAMS=/home/me/.config/devvm/enrol-params
+```
+
+and the parameter file, lines `name=value`, no secret:
+
+```
+bot_name=Egg Bot              # git's user.name in the machine
+bot_email=egg@example.org     # git's user.email
+bot_login=egg-bot             # the bot's GitHub login; the fork is https://github.com/egg-bot/<repository>
+principal_id=12345678         # for werkstatt-read (below)
+principal_login=LOGIN
+```
+
+**Each machine.**
+
+1. On the workstation: `devvm -n agent-1 create --agent --from https://github.com/<principal-login>/project`, then a Claude token for this machine with `claude setup-token` into a file of mode 600, then `devvm -n agent-1 setup-dev --claude-token-file FILE`. The token reaches the machine on standard input, never as an argument, and is stored in `~/.config/werkstatt/claude-oauth-token` (mode 600). The enrolment asks for nothing; without `--claude-token-file` it completes the rest and says how to hand a token over.
+2. In the machine (`devvm -n agent-1 ssh`): type the bot's GitHub token as step 4 of `design/runbooks/agent-account.md` says (`gh auth login`, `gh auth setup-git`). Until the host half exists, this is the one secret typed in a machine.
+3. In the machine: `werkstatt-done`. It reports, one line each, passed or FAILED: the enrolment record, the bot's identity, a signed test commit, the Claude token, each placed command, and two dry-run pushes: to upstream, which must be refused, and to the fork, which must be allowed. It ends with status 0 only when no item failed. Before the GitHub token, the two pushes fail with "no GitHub token yet".
+
+**What the machine gets.** `/etc/werkstatt/enrolment`, the record: the machine's name, Werkstatt's commit, upstream, the fork, the checkout, the date. In the checkout: `origin` the bot's fork (gh's default repository), `upstream` the remote of `create --from`, fetched. Git signs every commit and tag with `~/.ssh/werkstatt-signing-key` (ed25519, made on the first run, kept after), whose public key is in `/etc/werkstatt/own-key`. What `enrolment/installs` lists, and nothing else: Debian's `xvfb xterm xdotool imagemagick gh`, Claude Code on the `stable` channel, the kaizen plugin at the commit of `enrolment/kaizen.pin` and Matt Pocock's skills at a commit, Node.js 22, OpenSpec. The steps are the files of `enrolment/place.d/`, run as root in the order of their names; a step that fails stops the enrolment, which names it, and `setup-dev` can simply run again (the key is kept, the token replaced).
+
+**What the enrolment does not prove**, as its last lines and `werkstatt-done` say: the signing key is in no key list and not on the bot's account, so GitHub shows the machine's commits as unverified and nobody outside the machine can tell which machine signed. Nothing is observed from the workstation; every line is the machine's own word. The GitHub token's scope and end date are set by you and checked only by the two pushes. The machine's snapshots hold the Claude token; if it leaks, remove it in the Claude account's list of tokens.
+
+**A private work repository.** `create` cannot clone it before the GitHub token is in the machine. The enrolment then does everything that needs no checkout, names what it skipped, ends with status 3, and its last lines give the order: type the GitHub token, clone with the `git clone` command it prints, run `devvm -n agent-1 setup-dev` again on the workstation.
+
+**Upstream is the bot's fork.** Allowed (`create --from https://github.com/egg-bot/project`), and said: the enrolment records it, `origin` and `upstream` name that one repository, the session's rules come from the fork's default branch, `werkstatt-incoming` counts every commit on the fork as from upstream and says so in its first line, and `werkstatt-done` reports the push to upstream as "not checked" without failing on it. To tell, the enrolment takes an address on GitHub only as `https://github.com/OWNER/REPO`, `git@github.com:OWNER/REPO` or `ssh://git@github.com/OWNER/REPO`, with or without `.git`, and refuses any other spelling (a port, `www.`, a trailing dot or slash) before it places anything. What it cannot tell: an address that reaches GitHub under another name (an IP address, an SSH host alias, a host that redirects) or a repository that GitHub redirects to the fork after a rename or a transfer. Such an upstream is taken without the warning; `werkstatt-done` then shows "a push to upstream" as failed, because the machine's token can write there.
+
+**After `devvm reset`** the machine is back at the snapshot made before the enrolment: run `setup-dev` again.
+
+## Commits from elsewhere: `werkstatt-incoming`
+
+Before a session merges, rebases onto, cherry-picks or pulls a branch that is not the machine's own, it runs (after `git fetch`):
+
+```sh
+werkstatt-incoming origin/build      # sorts every commit of HEAD..origin/build
+```
+
+Each commit is from upstream (a remote-tracking ref of the remote with the recorded upstream URL reaches it), own (signed with the machine's key), accepted (below), or foreign. Foreign commits are printed with id, author, committer, signature state and subject, as printable ASCII; the command then ends with status 1, and its last line is the command that would accept the branch at its present commit. Without a foreign commit it prints the count of each kind and ends with 0. Status 2: nothing to compare with (no remote with the upstream URL, or not fetched) or wrong use. It changes nothing in the repository.
+
+**Accepting a branch once.** When you say in the chat "take `origin/build` up to commit abc123", the session runs, with the full id from the check's last line and your sentence:
+
+```sh
+werkstatt-incoming --accept <40 hexadecimal digits> --because "take origin/build up to commit abc123"
+```
+
+Everything that commit reaches counts as accepted from then on; a commit that comes later is foreign again. A short id is refused even when it is unique: another machine with the bot's token could push a commit whose id starts with the same digits. The list is `~/.local/state/werkstatt/accepted-tips`, one line per tip: full id, time, the sentence. A new machine that continues another's branch starts with an empty list.
+
+It is a safeguard, not a barrier: root in the machine can change it, the key file and the list, and it knows a foreign commit only as "not mine, not upstream", not whose it is.
+
 ## Starting a session in an agent machine: `werkstatt-claude`
 
 In an agent machine that the enrolment has set up, start Claude Code with

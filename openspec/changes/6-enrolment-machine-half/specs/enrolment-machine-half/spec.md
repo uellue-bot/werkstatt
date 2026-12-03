@@ -58,6 +58,11 @@ The machine half SHALL leave the checkout with the remote `upstream` at the upst
 - **WHEN** the path given with `--checkout` does not exist, as after `create` could not clone a private work repository without credentials
 - **THEN** the steps that need no checkout complete; each step that needs one is skipped and named; the machine half ends with a status that is not 0, and its last lines give the order: type the GitHub token, clone with the command it prints, run `devvm setup-dev` again
 
+#### Scenario: A GitHub address in another form is refused (the review of the build, finding 1)
+
+- **WHEN** the URL given with `--upstream` is on github.com or a host name below it, but not in a canonical form (`https://github.com/OWNER/REPOSITORY`, `git@github.com:OWNER/REPOSITORY` or `ssh://git@github.com/OWNER/REPOSITORY`, each with or without `.git`), such as `https://github.com:443/egg-bot/project`, `https://www.github.com/…`, a trailing dot, `//`, a `.` or `..` segment, upper case in the host, a user part, a trailing slash or a percent sign
+- **THEN** the machine half stops at its first step before it places anything, and the message shows the canonical forms; such an address would otherwise hide that upstream is the bot's fork
+
 #### Scenario: Upstream is the bot's fork (answer 78 P: "Warn, say what is what, but no refusal."; D 117: 296)
 
 - **WHEN** the URL given with `--upstream` is a repository of `bot_login`
@@ -149,6 +154,11 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 
 - **WHEN** the checkout has no remote with the recorded upstream URL
 - **THEN** the command ends non-zero and says so, and passes nothing as "from upstream"
+
+#### Scenario: History rewritten by a local write (the review of the build, finding 2)
+
+- **WHEN** the checkout holds a ref under `refs/replace/` that puts an own commit in place of a foreign one, or a file `info/grafts` or `shallow` in its git folder
+- **THEN** the replace ref is not followed and the foreign commit is reported; with grafts or a shallow file the command ends with status 2 and says which file to remove or to unshallow, and sorts nothing
 
 ### Requirement: One check says whether the enrolment is done
 
