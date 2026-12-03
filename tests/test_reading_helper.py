@@ -625,6 +625,40 @@ class Escapes(Reading):
         self.assertIn("on the file a.py\\x0a=== comment | the principal's", out)
 
 
+def node_cost(query):
+    """The nodes a GraphQL query may ask for, as GitHub counts them against its limit of 500,000: each
+    connection's first: N times the sizes of the connections it stands in, summed
+    (docs.github.com, "Rate limits and node limits for the GraphQL API", node limit)."""
+    total, stack, pending = 0, [1], None
+    for token in re.findall(r"first:\s*(\d+)|([{}])", query):
+        size, brace = token
+        if size:
+            pending = int(size)
+        elif brace == "{":
+            mult = stack[-1] * pending if pending else stack[-1]
+            if pending:
+                total += mult
+            stack.append(mult)
+            pending = None
+        else:
+            stack.pop()
+    return total
+
+
+class QueryCost(unittest.TestCase):
+
+    def test_every_query_within_githubs_node_limit(self):
+        # A pull request with 51 reviews could not be read: the page of reviews asked for 515,100 nodes.
+        queries = {"Thread": helper.THREAD_QUERY}
+        queries.update({kind: helper.page_query(kind) for kind in helper.PAGES})
+        for name, query in queries.items():
+            with self.subTest(query=name):
+                self.assertLessEqual(node_cost(query), 500_000)
+
+    def test_the_count_itself(self):
+        self.assertEqual(node_cost("{ a(first: 10) { b(first: 5) { c } } d(first: 2) { e } }"), 10 + 50 + 2)
+
+
 class RealAnswers(Reading):
     """Recorded answers of the working trackers (tasks 1.1, 2.3, 3.1, 3.2)."""
 

@@ -104,15 +104,16 @@ TIMELINE = ("totalCount filteredCount pageInfo { hasNextPage endCursor } nodes {
             f"... on CommentDeletedEvent {{ createdAt actor {{ {ACTOR} }} deletedCommentAuthor {{ {ACTOR} }} }} }}")
 COMMENTS = f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} }}"
 REVIEW_COMMENTS = f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} path }}"
+REVIEWS_PAGE = 50
 REVIEWS = (f"totalCount pageInfo {{ hasNextPage endCursor }} nodes {{ {TEXT} {MINIMIZED} state "
-           f"comments(first: 50) {{ {REVIEW_COMMENTS} }} }}")
+           f"comments(first: {REVIEWS_PAGE}) {{ {REVIEW_COMMENTS} }} }}")
 THREAD_FIELDS = (f"{TEXT} title number "
                  f"timelineItems(first: {PAGE}, itemTypes: [RENAMED_TITLE_EVENT, COMMENT_DELETED_EVENT]) "
                  f"{{ {TIMELINE} }} comments(first: {PAGE}) {{ {COMMENTS} }}")
 THREAD_QUERY = ("query Thread($owner: String!, $name: String!, $number: Int!) { viewer { login } "
                 "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename "
                 f"... on Issue {{ {THREAD_FIELDS} }} "
-                f"... on PullRequest {{ {THREAD_FIELDS} reviews(first: 50) {{ {REVIEWS} }} }} }} }} }}")
+                f"... on PullRequest {{ {THREAD_FIELDS} reviews(first: {REVIEWS_PAGE}) {{ {REVIEWS} }} }} }} }} }}")
 
 # For a connection with more pages: (the type that holds it, its field, what each node holds).
 PAGES = {
@@ -126,7 +127,8 @@ PAGES = {
 
 def page_query(kind):
     holder, field, fields = PAGES[kind]
-    args = f"first: {PAGE}, after: $cursor"
+    # 100 reviews with their comments and edit histories ask for more than GitHub's 500,000 nodes.
+    args = f"first: {REVIEWS_PAGE if kind == 'reviews' else PAGE}, after: $cursor"
     if kind == "timeline":
         args += ", itemTypes: [RENAMED_TITLE_EVENT, COMMENT_DELETED_EVENT]"
     if holder is None:
