@@ -28,6 +28,11 @@ Before the session starts:
     CLAUDE_CODE_MANAGED_SETTINGS_PATH (another folder of managed settings). claude itself and
     ~/.claude belong to the machine's user, so this catches mistakes and ordinary paths, not a
     user who sets out to get around them.
+  - Variables that would run the session on another account or endpoint than the machine's token,
+    or in another mode, are removed, and one line names those that were set: ANTHROPIC_API_KEY,
+    ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX,
+    CLAUDE_CODE_USE_FOUNDRY, CLAUDE_CODE_USE_MANTLE, CLAUDE_CODE_USE_ANTHROPIC_AWS,
+    CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD and CLAUDE_CODE_SIMPLE.
   - One line says when upstream's CLAUDE.md has changed since the enrolment ("the placed rules are
     behind"), or that it could not compare. The session still starts with the placed text; to place
     the new rules, run the enrolment again on the workstation with the command that line names.
@@ -58,6 +63,11 @@ OID = re.compile(r"[0-9a-f]{40}")
 # Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
 REMOVED = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS",
            "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_MANAGED_SETTINGS_PATH"}
+# Another account, endpoint or mode than the machine's token gives (env-vars.md, read 2026-12-03);
+# removed and named in one line, so that the person learns it.
+ANOTHER_ACCOUNT = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
+                   "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_MANTLE",
+                   "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_SIMPLE")
 
 
 class NoSession(Exception):
@@ -157,7 +167,11 @@ def prepare(argv, environ):
         args += ["--plugin-dir", plugin]
         lines.append(f"werkstatt-claude: plugin_dir is set: the plugin in {plugin} is loaded with "
                      "--plugin-dir; its skills, agents, commands and hooks come from the work branch.")
-    env = {k: v for k, v in environ.items() if k not in REMOVED}
+    other = [name for name in ANOTHER_ACCOUNT if name in environ]
+    if other:
+        lines.append(f"werkstatt-claude: removed from the environment, so that the session runs on this "
+                     f"machine's Claude token in the usual mode: {', '.join(other)}")
+    env = {k: v for k, v in environ.items() if k not in REMOVED and k not in ANOTHER_ACCOUNT}
     env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     return args + list(argv), env, lines
 

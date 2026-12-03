@@ -724,6 +724,35 @@ class Starter(Scratch):
             self.assertIn(name, out)
         self.assertIn("not a user who sets out to get around them", " ".join(out.split()))
 
+    def test_another_account_endpoint_or_mode_is_removed_and_said(self):
+        # Third review of piece 3, point 5: an ordinary mistake in the shell would run the session
+        # on another account or endpoint than the machine's token, or in another mode.
+        names = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
+                 "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_MANTLE",
+                 "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_SIMPLE")
+        kept = ("NODE_OPTIONS", "LD_PRELOAD", "XDG_CONFIG_HOME")
+        for name in names + kept:
+            os.environ[name] = "x"
+            self.addCleanup(os.environ.pop, name, None)
+        status, _, err = self.run_main([])
+        self.assertEqual(status, 0, err)
+        env = self.execs[0][2]
+        for name in names:
+            self.assertFalse(name in env, name)
+        for name in kept:
+            self.assertTrue(name in env, name)
+        lines = [line for line in err.splitlines() if "removed" in line]
+        self.assertEqual(len(lines), 1, err)
+        for name in names:
+            self.assertIn(name, lines[0])
+        self.assertNotIn("=x", lines[0])  # names only, never a value
+        os.environ.pop("ANTHROPIC_API_KEY")
+        for name in names[1:]:
+            os.environ.pop(name)
+        self.execs.clear()
+        _, _, err = self.run_main([])
+        self.assertNotIn("removed", err)
+
     def test_no_claude_token(self):
         # Scenario "No Claude token" (D 106: 265; answer 31 E).
         os.unlink(self.token_file)

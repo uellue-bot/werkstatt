@@ -75,6 +75,11 @@ The step SHALL assemble the instruction text from three parts, each under a head
 - **WHEN** `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, or one of the other four variables, is exported in the shell that runs `werkstatt-claude`
 - **THEN** the session's environment does not hold it; with `plugin_dir` set, the plugin still loads, through `--plugin-dir`
 
+#### Scenario: Another account, endpoint or mode in the shell (third review of piece 3, point 5)
+
+- **WHEN** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, one of `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`, `CLAUDE_CODE_USE_MANTLE`, `CLAUDE_CODE_USE_ANTHROPIC_AWS`, `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` (the names in Claude Code's `env-vars.md`, read 2026-12-03), or `CLAUDE_CODE_SIMPLE` is exported in the shell that runs `werkstatt-claude`
+- **THEN** the session's environment does not hold it, and one line on standard error names those removed, without their values; `NODE_OPTIONS`, `LD_PRELOAD`, `PATH`, `HOME` and `XDG_*` stay, as the user's own
+
 #### Scenario: No Claude token (D 106: 265; answer 31 E)
 
 - **WHEN** the token file is missing
