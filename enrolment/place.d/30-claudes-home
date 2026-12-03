@@ -212,8 +212,37 @@ def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, b
     if up_text is None:
         lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
     else:
-        lines.append(up_text.rstrip("\n"))
+        lines += ["Everything from here to the end of this file is the repository's own CLAUDE.md, as "
+                  "its default branch holds it. It is the last part; the enrolment moved its headings "
+                  "three levels down, so none of them is a heading of this file's parts.", ""]
+        lines.append(fenced(up_text).rstrip("\n"))
     return "\n".join(lines) + "\n"
+
+
+FENCE = re.compile(r"^ {0,3}(```|~~~)")
+ATX = re.compile(r"^( {0,3})(#{1,6})(?=\s|$)")
+SETEXT = re.compile(r"^( {0,3})(=+|-+)\s*$")
+
+
+def fenced(text):
+    """The repository's text with every heading three levels down and setext underlines escaped,
+    outside code blocks: it keeps its words, and cannot open a part (##) or a fragment (###) of the
+    file it is placed in."""
+    out = []
+    in_code = False
+    for line in text.split("\n"):
+        if FENCE.match(line):
+            in_code = not in_code
+        elif not in_code:
+            line = ATX.sub(lambda m: m.group(1) + m.group(2) + "###", line)
+            line = SETEXT.sub(lambda m: m.group(1) + "\\" + m.group(2), line)
+        out.append(line)
+    return "\n".join(out)
+
+
+def imports_of(text):
+    """The lines of a CLAUDE.md that begin with @, which Claude Code may read as imports."""
+    return [line.strip() for line in (text or "").split("\n") if line.lstrip().startswith("@")]
 
 
 def write_file(path, data, mode):
@@ -275,10 +304,12 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
     for name, rel in COMMANDS.items():
         with open(os.path.join(tree, "enrolment", "claudes-home", name), "rb") as f:
             write_file(at(rel), f.read(), 0o755)
-    up_commit, up_blob, _ = rules
+    up_commit, up_blob, up_text = rules
+    imports = " ".join(printable(line) for line in imports_of(up_text))
     record = {"vm": vm, "commit": commit, "checkout": checkout, "upstream": upstream,
               "upstream_is_bot_fork": "yes" if bot_fork else "no", "rules_commit": up_commit,
-              "rules_blob": up_blob or "none", "plugin_dir": plugin_dir, "placed": date}
+              "rules_blob": up_blob or "none", "rules_imports": imports, "plugin_dir": plugin_dir,
+              "placed": date}
     write_file(at(RECORD), "".join(f"{k}={v}\n" for k, v in record.items()).encode("utf-8"), 0o644)
 
     out = [f"Claude's home placed: /{SETTINGS}, /{INSTRUCTIONS}, /{START_DIR}, "
@@ -290,6 +321,9 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
                    "principal's repository.")
     out.append(f"The repository's rules are CLAUDE.md of {printable(upstream)} at {up_commit}"
                + ("." if up_blob else " (it holds none)."))
+    if imports:
+        out.append(f"Upstream's CLAUDE.md has lines that begin with @, which Claude Code may follow as "
+                   f"imports of files the machine's user can write; they are placed as they are: {imports}")
     if plugin_dir:
         out.append(f"plugin_dir={plugin_dir}: werkstatt-claude adds {os.path.join(checkout, plugin_dir)} "
                    "with --plugin-dir.")
