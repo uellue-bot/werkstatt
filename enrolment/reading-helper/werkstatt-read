@@ -597,8 +597,15 @@ def marked_lines(body, standing):
     in_quote = False
     block_depth = 0
     # Line breaks as Python knows them all (CR, U+2028 and the like) end a line here, so that no
-    # character of the text can start a line of the output.
-    for line in body.splitlines():
+    # character of the text can start a line of the output. Markdown breaks lines only at \n and \r:
+    # only a line between those that holds nothing but spaces and tabs ends a quote (GitHub's
+    # renderer keeps a quote going over a line of U+2028, form feeds or U+00A0).
+    real_lines = re.split(r"\r\n|\r|\n", body)
+    if real_lines and real_lines[-1] == "":
+        real_lines.pop()
+    lines = [(sub, re.fullmatch(r"[ \t]*", real) is not None)
+             for real in real_lines for sub in (real.splitlines() or [""])]
+    for line, blank in lines:
         pieces = []          # (hidden?, text)
         rest = line
         while rest:
@@ -636,14 +643,16 @@ def marked_lines(body, standing):
         opened = len(BLOCKQUOTE_OPEN.findall(visible))
         in_block = block_depth > 0 or opened > 0
         block_depth = max(0, block_depth + opened - len(BLOCKQUOTE_CLOSE.findall(visible)))
-        if visible.strip() == "":
-            in_quote = False if not any(h for h, _ in pieces) else in_quote
+        if blank and not any(h for h, _ in pieces):
+            in_quote = False
+        elif visible.strip() == "":
+            pass
         elif QUOTE_START.match(visible):
             in_quote = True
         for h, t in pieces:
             if h:
                 mark = MARK_HIDDEN
-            elif standing == "principal" and (in_quote or in_block) and t.strip():
+            elif standing == "principal" and (in_quote or in_block) and (t.strip() or not blank):
                 mark = MARK_QUOTE
             else:
                 mark = base

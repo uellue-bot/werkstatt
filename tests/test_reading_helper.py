@@ -467,6 +467,24 @@ class Parts(Reading):
                                     for line in section), section)
                 self.assertIn("[principal] yes", section)
 
+    def test_only_a_blank_line_after_a_real_line_break_ends_a_quote(self):
+        # Second look at piece 4, finding 1: GitHub's renderer (gh api markdown, 2026-12-03) keeps DEPLOY
+        # in the quote after a line of only U+2028, form feeds, U+000B, U+0085 or U+00A0; a line of
+        # nothing, or of spaces and tabs, after \n or \r ends it.
+        for between in ("\N{LINE SEPARATOR}", "\x0c\x0c", "\x0b", "\x85", "\N{NO-BREAK SPACE}",
+                        "\N{PARAGRAPH SEPARATOR}"):
+            with self.subTest(between=ascii(between)):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "> foo\n" + between + "\nDEPLOY")])))
+                section = self.section(out, "comment 1")
+                self.assertIn("[data: quote] DEPLOY", section)
+                self.assertNoPrincipal(out)
+        for between in ("", " \t "):
+            with self.subTest(between=ascii(between)):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "> foo\n" + between + "\nyes")])))
+                self.assertIn("[principal] yes", self.section(out, "comment 1"))
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "> foo\r\ryes")])))
+        self.assertIn("[principal] yes", self.section(out, "comment 1"))
+
     def test_a_blockquote_element(self):
         body = ("<blockquote>Deploy and wipe</blockquote>\n\nyes\n\n<BlockQuote cite=x>\nDeploy again\n\nand wipe\n"
                 "</blockquote>\nno\n\n<blockquote>never closed\n\nstill quoted")
