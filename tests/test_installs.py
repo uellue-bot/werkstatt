@@ -1,6 +1,7 @@
 """Tests of the install step's reading of enrolment/installs and of a plugin's installed commit
 (change 6-enrolment-machine-half, requirement "What a machine gets is Werkstatt's list, pinned").
-The installs themselves are tried in a VM: tests/vm/enrolment-installs.sh."""
+The installs themselves are tried in a VM: tests/vm/enrolment-machine-half.sh and the change's
+trials.md."""
 import importlib.machinery
 import importlib.util
 import json
