@@ -63,7 +63,8 @@ REASONS = ("holds the quiet declaration", "loaded at a session's start",
            "quiet declaration could not be read")
 
 LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
-LOADED_FOLDERS = {b".claude", b".claude-plugin"}
+QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.M)  # the plain form only
+LOADED_FOLDERS ={b".claude", b".claude-plugin"}
 RUN_BY_NAME = {b"makefile", b"gnumakefile", b"conftest.py", b".envrc", b"package.json",
                b"pyproject.toml", b".pre-commit-config.yaml"}
 ENCODED = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % RUN_LENGTH)
@@ -472,6 +473,10 @@ def main(argv):
         print("%s: %s = %s%s" % (label, shown(name), "" if ref is None else shown(ref)[1:-1] + " = ",
                                  oid))
     print("The quiet declaration is read from the base.")
+    if not declaration_read:
+        print("A .gitattributes of BASE could not be read: every changed file counts as code.")
+    elif not any(QUIET_TOKEN.search(t) for t in texts):
+        print("BASE declares no quiet paths: every changed file counts as code.")
     if merge_bases:
         print("Merge base: %s" % ", ".join(merge_bases))
     else:

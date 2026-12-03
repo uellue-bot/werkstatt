@@ -889,6 +889,25 @@ class InDoubt(unittest.TestCase):
             self.assertFalse(os.path.exists(marker))
             self.assertEqual(r.listed(), {'"docs/a.md"': "content could not be read"})
 
+    def test_base_declares_no_quiet_paths_is_said(self):
+        # First user, finding 8.
+        line = "BASE declares no quiet paths: every changed file counts as code."
+        for attributes in (None, "*.png binary\n", "x -werkstatt-quiet\n"):
+            with self.subTest(attributes=attributes), Scratch() as s:
+                if attributes is not None:
+                    declare(s, attributes)
+                s.write("a.md", "a\n")
+                b = s.commit()
+                s.write("a.md", "b\n")
+                h = s.commit()
+                self.assertIn(line, s.run(b, h).out)
+        with Scratch() as s:
+            s.write("docs/.gitattributes", "*.md werkstatt-quiet\n")
+            b = s.commit()
+            s.write("x.py", "b\n")
+            h = s.commit()
+            self.assertNotIn(line, s.run(b, h).out)
+
     def test_unknown_commit(self):
         # Scenario: An unknown commit
         with Scratch() as s:
