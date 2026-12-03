@@ -481,6 +481,14 @@ HTML_COMMENT_OPEN = "<!--"
 HTML_COMMENT_CLOSE = "-->"
 
 
+# A quote: ">" after any run of spaces, tabs, list markers (-, *, +, 1. or 1)) and task boxes, which
+# Markdown renders as a quote inside a list or an indented block; and the HTML element <blockquote>.
+# Where unsure, a line counts as a quote: quoted text is someone else's words.
+QUOTE_START = re.compile(r"(?:\s|[-*+](?=\s)|[0-9]{1,9}[.)](?=\s)|\[[ xX]?\])*>")
+BLOCKQUOTE_OPEN = re.compile(r"<blockquote(?=[\s>/]|$)", re.I)
+BLOCKQUOTE_CLOSE = re.compile(r"</blockquote\s*>", re.I)
+
+
 def marked_lines(body, standing):
     """(mark, line) for each line of a text; HTML comments are marked hidden in anyone's text, and
     quotes are marked in a text of the principal's. Returns also the number of hidden parts."""
@@ -489,6 +497,7 @@ def marked_lines(body, standing):
     hidden_count = 0
     in_comment = False
     in_quote = False
+    block_depth = 0
     # Line breaks as Python knows them all (CR, U+2028 and the like) end a line here, so that no
     # character of the text can start a line of the output.
     for line in body.splitlines():
@@ -526,14 +535,17 @@ def marked_lines(body, standing):
         if not pieces:
             pieces = [(in_comment, "")]
         visible = "".join(t for h, t in pieces if not h)
+        opened = len(BLOCKQUOTE_OPEN.findall(visible))
+        in_block = block_depth > 0 or opened > 0
+        block_depth = max(0, block_depth + opened - len(BLOCKQUOTE_CLOSE.findall(visible)))
         if visible.strip() == "":
             in_quote = False if not any(h for h, _ in pieces) else in_quote
-        elif re.match(r" {0,3}>", visible):
+        elif QUOTE_START.match(visible):
             in_quote = True
         for h, t in pieces:
             if h:
                 mark = MARK_HIDDEN
-            elif standing == "principal" and in_quote and t.strip():
+            elif standing == "principal" and (in_quote or in_block) and t.strip():
                 mark = MARK_QUOTE
             else:
                 mark = base

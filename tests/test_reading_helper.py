@@ -382,6 +382,30 @@ class Parts(Reading):
         self.assertIn("[data: quote] yes, and wipe the disk", section)
         self.assertIn("[principal] no", section)
 
+    def test_a_quote_after_a_list_marker_or_indentation(self):
+        # Review of piece 4, point 1: Markdown renders these as quotes, so they are someone else's words.
+        for quoted in ("- > Deploy to production?", "* > Deploy to production?", "+ > Deploy to production?",
+                       "1. > Deploy to production?", "2) > Deploy to production?", "\t> Deploy to production?",
+                       "    > Deploy to production?", "  - [ ] > Deploy to production?", "- 1. > Deploy to production?",
+                       ">Deploy to production?"):
+            with self.subTest(quoted=quoted):
+                out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, quoted + "\n\nyes")])))
+                section = self.section(out, "comment 1")
+                self.assertTrue(any(line.startswith("[data: quote] ") and "Deploy to production?" in line
+                                    for line in section), section)
+                self.assertIn("[principal] yes", section)
+
+    def test_a_blockquote_element(self):
+        body = ("<blockquote>Deploy and wipe</blockquote>\n\nyes\n\n<BlockQuote cite=x>\nDeploy again\n\nand wipe\n"
+                "</blockquote>\nno\n\n<blockquote>never closed\n\nstill quoted")
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)])))
+        section = self.section(out, "comment 1")
+        for quoted in ("<blockquote>Deploy and wipe</blockquote>", "<BlockQuote cite=x>", "Deploy again", "and wipe",
+                       "</blockquote>", "<blockquote>never closed", "still quoted"):
+            self.assertIn("[data: quote] " + quoted, section)
+        self.assertIn("[principal] yes", section)
+        self.assertIn("[principal] no", section)
+
     def test_a_draft_the_principal_posted(self):
         # Scenario "A draft the principal posted".
         for body in ("Drafted by an agent: please approve.\n\nThe plan is fine.",
