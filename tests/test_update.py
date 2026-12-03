@@ -259,7 +259,7 @@ class PlainUpdate(unittest.TestCase):
             line = r.line("devvm")
             self.assertIn("fetch", line)
             self.assertIn("stays at " + before, line)
-            self.assertIn("release", line)
+            self.assertIn("is a release is not known", line)
             self.assertEqual(p.head("werkstatt"), new)
 
     def test_a_merge_alone_moves_nothing(self):
@@ -819,6 +819,46 @@ class TheClonesOwnConfiguration(unittest.TestCase):
                     self.assertEqual(r.status, 0, r.all)
                 for n in NAMES:
                     self.assertEqual(p.head(n), p.stable(n))
+
+
+class TheRecordIsNotTheRelease(unittest.TestCase):
+    def test_a_candidate_that_set_the_record_to_itself(self):
+        # The candidate's code sets refs/werkstatt-update/release (and origin/stable) to its own
+        # commit. Nothing then says "release" of it, and the stop names the way out.
+        with Pair() as p:
+            c = p.feature["devvm"]
+            self.assertEqual(p.run("--candidate", "devvm", c, answer="yes").status, 0)
+            for ref in ("refs/werkstatt-update/release", "refs/remotes/origin/stable"):
+                git(p.clone["devvm"], "update-ref", ref, c)
+            tip = p.stable("devvm")
+            r = p.run("--status")
+            line = r.line("devvm")
+            self.assertTrue(line.startswith("devvm: candidate"), line)
+            self.assertNotIn("as of the last update", line)
+            way_out = "update-ref refs/werkstatt-update/release %s" % tip
+            self.assertIn(way_out, line)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            line = r.line("devvm")
+            self.assertIn("It stays at %s, a candidate" % c, line)
+            self.assertNotIn("a release", line)
+            self.assertIn(way_out, line)
+            git(p.clone["devvm"], *way_out.split())
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), tip)
+
+    def test_without_a_fetch_nothing_is_called_a_release(self):
+        with Pair() as p:
+            git(p.clone["devvm"], "remote", "set-url", "origin",
+                os.path.join(p.top, "does-not-exist"))
+            for args in ((), ("--status",)):
+                r = p.run(*args)
+                self.assertNotEqual(r.status, 0, r.all)
+                line = r.line("devvm")
+                self.assertIsNone(re.search(r"(the|an older|, a) release|release[ ,] ?[0-9a-f]{40}",
+                                            line), line)
+                self.assertIn("is a release is not known", line)
 
 
 class ReadmeCommands(unittest.TestCase):

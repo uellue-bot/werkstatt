@@ -95,9 +95,9 @@ It stops for a clone, leaves it where it is, says why and ends with status 1, wh
 
 - tracked files in the clone are changed (it names them; untracked files are left alone and do not stop it, unless the release would overwrite one);
 - `origin` has no branch `stable`, or the fetch fails;
-- the clone is at a release and the new tip of `stable` does not contain it: `stable` moved backwards or sideways. If the principal did that on purpose, the line gives the `--candidate` command that takes the new tip.
+- the new tip of `stable` does not contain the release the last plain update took: `stable` moved backwards or sideways, or code that ran in the clone (a candidate's) changed the command's record of it, and the command cannot tell which. The line gives the command that takes the new tip as the release.
 
-The other clone is still handled. A stopped clone's line ends with the commit it stays at and whether that is a release or a candidate.
+The other clone is still handled. A stopped clone's line ends with the commit it stays at and whether that is the release, an older release or a candidate, judged against the tip of `stable` fetched in the same run; when the fetch failed, it says that this is not known.
 
 It takes no commit, branch or other name: `werkstatt-update 3f2c…` is refused. A commit that is not a release goes by `--candidate`.
 

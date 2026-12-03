@@ -12,10 +12,11 @@ of the branch `stable` of a clone's remote `origin`; only the principal moves `s
       gives the candidate's full id. Untracked files are left alone.
       It stops for a clone, says why, leaves it where it is and handles the other clone, when:
       tracked files in the clone are changed; `origin` has no branch `stable`; the fetch fails;
-      or the clone was at a release and the new tip of `stable` does not contain that commit
-      (`stable` moved backwards or sideways; the release the last plain update took is kept in
-      the clone as refs/werkstatt-update/release, which a fetch by hand does not move). The exit
-      status is then 1.
+      or the new tip of `stable` does not contain the release the last plain update took, kept
+      in the clone as refs/werkstatt-update/release (`stable` moved backwards or sideways, or
+      code that ran in the clone changed that record; the line gives the command that takes
+      the new tip). The exit status is then 1. "release" is said only from the tip of `stable`
+      fetched in the same run, never from a ref found in the clone.
       It takes no commit, branch or other name: a commit that is not a release goes by
       --candidate.
 
@@ -146,6 +147,7 @@ class Clone:
         self.env = base_env(SAFE_CONFIG)
         self.accepted = None
         self.head = None
+        self.tip = None  # the tip of stable of origin fetched in this run
         if not os.path.isdir(self.path) or os.path.islink(self.gitdir) \
                 or not os.path.isdir(self.gitdir):
             raise Stop("%s is not a clone with a .git folder of its own; the README's first "
@@ -218,8 +220,27 @@ class Clone:
         return "%s %s" % (commit, self.subject(commit))
 
     def state(self):
-        """release or candidate, as of the last release this command took."""
-        return "release" if self.contains(self.head, self.accepted) else "candidate"
+        """Where HEAD stands against the tip of stable fetched in this run; never from a ref
+        that was in the clone before the run."""
+        if self.tip is None:
+            return ("; whether that is a release is not known: stable of origin was not "
+                    "fetched in this run")
+        if self.head == self.tip:
+            return ", the release"
+        if self.contains(self.head, self.tip):
+            return ", an older release"
+        return ", a candidate: not on stable of origin"
+
+    def record_disagrees(self):
+        """The release this command took last, when stable of origin no longer contains it."""
+        if self.accepted is None or self.contains(self.accepted, self.tip):
+            return None
+        return ("the release werkstatt-update took last, %s, is not on stable of origin, which "
+                "now points at %s: either stable moved backwards or sideways, or code that ran "
+                "in the clone (a candidate) changed that record, and the command cannot tell "
+                "which. To take %s as the release: git -C %s update-ref %s %s, then "
+                "werkstatt-update" % (self.accepted, self.tip, self.tip, shown(self.path),
+                                      ACCEPTED, self.tip))
 
     def url(self, remote):
         proc = self.git("config", "--get", "remote.%s.url" % remote, ok=(0, 1))
@@ -294,6 +315,7 @@ class Clone:
         if not FULL_ID.fullmatch(tip) or \
                 self.git("cat-file", "-t", tip).stdout.strip() != b"commit":
             raise Stop("stable of %s is not a commit" % what)
+        self.tip = tip
         return url, tip
 
     def move(self, commit):
@@ -315,7 +337,10 @@ class Clone:
 def stopped(name, clone, reason):
     where = ""
     if clone is not None and clone.head is not None:
-        where = " It stays at %s, a %s." % (clone.head, clone.state())
+        try:
+            where = " It stays at %s%s." % (clone.head, clone.state())
+        except Stop:
+            where = " It stays at %s." % clone.head
     print("%s: stopped, not moved: %s.%s" % (name, reason, where))
 
 
@@ -336,15 +361,12 @@ def plain():
         clone = None
         try:
             clone = Clone(name)
-            clone.refuse_changed()
             url, tip = clone.fetch_stable()
+            clone.refuse_changed()
             at = "stable of origin %s" % shown(url)
-            was_release = clone.contains(clone.head, clone.accepted)
-            if was_release and not clone.contains(clone.head, tip):
-                raise Stop("%s no longer contains %s, the release the clone is at: it now "
-                           "points at %s. stable moved backwards or sideways; if the principal "
-                           "moved it so on purpose, take it with werkstatt-update --candidate "
-                           "%s %s" % (at, clone.head, clone.describe(tip), name, tip))
+            disagrees = clone.record_disagrees()
+            if disagrees:
+                raise Stop("%s no longer contains %s: %s" % (at, clone.accepted, disagrees))
             old = clone.head
             if old == tip:
                 line = "release, already at the release %s, %s" % (clone.describe(tip), at)
@@ -389,22 +411,23 @@ def status():
             try:
                 url, tip = clone.fetch_stable()
             except Stop as stop:
-                print("%s: %s %s, as of the last update; %s" %
-                      (name, clone.state(), clone.describe(clone.head), stop))
+                print("%s: at %s%s; %s" %
+                      (name, clone.describe(clone.head), clone.state(), stop))
                 code = 1
                 continue
             at = "stable of origin %s" % shown(url)
             head = clone.describe(clone.head)
+            disagrees = clone.record_disagrees()
             if clone.contains(clone.head, tip):
                 line = "release %s, %s" % (head, at)
                 if clone.head != tip:
                     line += "; a newer release exists: %s; werkstatt-update takes it" % tip
-            elif clone.contains(clone.head, clone.accepted):
-                line = ("release %s as of the last update, but %s no longer contains it: it "
-                        "points at %s; werkstatt-update stops for this clone" % (head, at, tip))
             else:
-                line = ("candidate: not on %s: %s; a plain werkstatt-update goes back to the "
-                        "release %s" % (at, head, tip))
+                line = "candidate: not on %s: %s" % (at, head)
+                if not disagrees:
+                    line += "; a plain werkstatt-update goes back to the release %s" % tip
+            if disagrees:
+                line += "; a plain werkstatt-update stops for this clone: %s" % disagrees
             changed = clone.changed_files()
             if changed:
                 line += "; %d tracked files are changed" % len(changed)
@@ -488,7 +511,7 @@ def ask_and_move(name, commit, clone):
         raise Refused("%s: not moved: %s." % (name, stop)) from None
     at = "stable of origin %s" % shown(urls.get("origin", ""))
     first = branches[0].partition("/")[0]
-    if clone.contains(commit, clone.accepted):
+    if clone.contains(commit, clone.commit_of(BRANCHES + "origin/stable")):
         print("%s: release %s, %s" % (name, clone.describe(commit), at))
     else:
         print("%s: candidate %s, from %s %s; not on %s. The way back to the release: "
