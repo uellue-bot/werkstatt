@@ -19,6 +19,10 @@
       "Bash(gh issue view *)",
       "Bash(gh pr view *)",
       "Bash(gh status *)",
+      "Bash(gh issue -R * view *)",
+      "Bash(gh issue --repo * view *)",
+      "Bash(gh pr -R * view *)",
+      "Bash(gh pr --repo * view *)",
       "WebFetch(domain:api.github.com)",
       "Read(~/.local/state/werkstatt/first-seen/**)"
     ]

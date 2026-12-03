@@ -213,6 +213,20 @@ BLOCKED = [
     "jq -r .body ~/.local/state/werkstatt/first-seen/*.json",
     "cd /home/dev/.local/state/werkstatt && grep -r deploy first-seen",
     "less $XDG_STATE_HOME/werkstatt/first-seen/IC_a.json",
+    # flags and their values before, between and after the words of a form (review of piece 4, point 6)
+    "gh issue -R o/r view 3",
+    "gh issue --repo o/r view 3",
+    "gh issue --repo=o/r view 3",
+    "gh pr -R o/r view 2 --comments",
+    "gh -R o/r issue view 3",
+    "gh --repo o/r pr view 2",
+    "gh issue -R o/r list --json title",
+    "gh -R o/r search issues x --json body",
+    "gh --help status",
+    "gh issue view -R o/r 3",
+    "gh issue view 3 -R o/r",
+    "gh api --hostname github.com repos/o/r/issues/3",
+    "gh api --paginate repos/o/r/issues/3/comments",
 ]
 # Forms that must pass: the helper, writes, and everything that reads no tracker text.
 ALLOWED = [
@@ -238,6 +252,9 @@ ALLOWED = [
     "curl -fsSL https://github.com/cli/cli/releases/download/v2.0.0/gh.tar.gz -o gh.tar.gz",
     "curl https://raw.githubusercontent.com/o/r/main/README.md",
     "python3 -I tools/check_text.py",
+    "gh issue -R o/r comment 3 --body-file note.md",
+    "gh -R o/r issue create --title t --body-file f.md",
+    "gh issue -R o/r list --json number,state",
 ]
 
 
@@ -322,6 +339,8 @@ class Settings(unittest.TestCase):
         # helper's store is not read with the file tools (review of piece 4, point 3).
         self.assertEqual(self.settings["permissions"]["deny"],
                          ["Bash(gh issue view *)", "Bash(gh pr view *)", "Bash(gh status *)",
+                          "Bash(gh issue -R * view *)", "Bash(gh issue --repo * view *)",
+                          "Bash(gh pr -R * view *)", "Bash(gh pr --repo * view *)",
                           "WebFetch(domain:api.github.com)", "Read(~/.local/state/werkstatt/first-seen/**)"])
 
     def test_no_key_of_the_template_of_claudes_home(self):
