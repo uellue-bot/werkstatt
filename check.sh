@@ -7,6 +7,11 @@
 # No git hook and no CI runs it; whoever changes the repository runs it.
 cd "$(dirname "$0")" || exit 1
 
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "check.sh: FAILED: python3 is not installed. Install it (Debian: apt install python3) and run again." >&2
+    exit 1
+fi
+
 echo "check.sh: design text"
 python3 -I tools/check_text.py || {
     echo "check.sh: FAILED in the design text. Do what the 'What to do' line above says; do not change the check to make it pass." >&2

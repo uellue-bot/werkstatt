@@ -95,7 +95,7 @@ class MarksTest(unittest.TestCase):
             r = t.check()
             self.assertNotEqual(r.returncode, 0)
             self.assertIn("999", r.stdout)
-            self.assertNotIn("round 15 ", r.stdout)
+            self.assertNotIn("D 15", r.stdout)
 
     def test_range_with_unknown_round_in_it(self):
         with Tree() as t:
@@ -115,6 +115,69 @@ class MarksTest(unittest.TestCase):
             r = t.check()
             self.assertIn("fmea-collection.md", r.stdout)
             self.assertIn("## Round N", r.stdout)
+
+
+class MarkVariantsTest(unittest.TestCase):
+    def assert_refused(self, line, needle):
+        with Tree() as t:
+            t.design_with(line)
+            r = t.check()
+            self.assertNotEqual(r.returncode, 0, line)
+            self.assertIn(needle, r.stdout, line)
+
+    def test_bracket_with_parentheses_inside(self):
+        self.assert_refused("x [D 999 (as a trial)].", "999")
+
+    def test_spacing_after_d(self):
+        self.assert_refused("x [D  999: 1].", "999")
+        self.assert_refused("x [D999: 1].", "999")
+
+    def test_inverted_range(self):
+        self.assert_refused("x [D 15 to 13].", "inverted")
+
+    def test_range_then_list(self):
+        self.assert_refused("x [D 13 to 15, 20].", "round 20")
+        with Tree() as t:
+            t.design_with("x [D 13 to 15, 26].")
+            self.assertEqual(t.check().returncode, 0)
+
+    def test_tracked_file_missing_on_disk(self):
+        with Tree() as t:
+            t.write("gone.md", "# x\n")
+            t.commit()
+            os.remove(os.path.join(t.root, "gone.md"))
+            r = run_check(t.root)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("gone.md", r.stdout)
+            self.assertNotIn("Traceback", r.stderr)
+
+
+class HeadingVariantsTest(unittest.TestCase):
+    def test_variants_are_refused(self):
+        for h in ("   ## 2. Identity and credentials", "## 2. IDENTITY and Credentials",
+                  "## **2. Identity and credentials**", "## 2.  Identity and credentials ##"):
+            with Tree() as t:
+                t.write("design/second.md", h + "\n")
+                r = t.check()
+                self.assertNotEqual(r.returncode, 0, h)
+                self.assertIn("design/second.md:1:", r.stdout, h)
+
+
+class UntrackedTest(unittest.TestCase):
+    def test_untracked_files_are_counted(self):
+        with Tree() as t:
+            t.commit()
+            t.write("design/second.md", "## 2. Identity and credentials\n")
+            t.write("tools/x.sh", "#!/bin/sh\n")
+            r = run_check(t.root)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("2 untracked", r.stdout)
+            self.assertIn("git add", r.stdout)
+
+    def test_no_note_without_untracked_files(self):
+        with Tree() as t:
+            r = t.check()
+            self.assertNotIn("untracked", r.stdout)
 
 
 class HeadingsTest(unittest.TestCase):
@@ -151,8 +214,19 @@ class HeadingsTest(unittest.TestCase):
         with Tree() as t:
             t.write("design/second.md", "## 2. Identity and credentials\n")
             r = t.check()
-            self.assertIn("design/design.md", r.stdout)
-            self.assertIn("second", r.stdout.lower())
+            self.assertIn("What to do:", r.stdout)
+            self.assertIn("one text of the design", r.stdout)
+
+
+class CheckShTest(unittest.TestCase):
+    def test_missing_python3_is_said(self):
+        with tempfile.TemporaryDirectory() as bin_dir:
+            os.symlink(subprocess.run(["which", "dirname"], capture_output=True, text=True,
+                                      check=True).stdout.strip(), os.path.join(bin_dir, "dirname"))
+            r = subprocess.run(["/bin/sh", os.path.join(REPO, "check.sh")], capture_output=True,
+                               text=True, env={"PATH": bin_dir}, check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("python3 is not installed", r.stderr)
 
 
 class OwnTreeTest(unittest.TestCase):
