@@ -18,7 +18,10 @@ user, not by the enrolment. When no list was recorded for the session, it says s
 After the list it shows what the machine user's own Claude folder, ~/.claude, holds that a session
 can still take in: settings.json (its top-level keys, its hooks and env), CLAUDE.md, rules,
 skills, agents, commands and the enabled plugins with their versions, each with its date and
-whether the placed settings in /etc/claude-code let it load.
+whether the placed settings in /etc/claude-code let it load. Last it shows the auto memory of
+Claude's home, ~/.claude/projects/-opt-werkstatt-claude-home/memory/: each file's size, date and
+lines, and the first lines of MEMORY.md. Every session loads MEMORY.md and may write it; the
+principal reviews it and moves what should last to its proper place.
 
 The lists lie in ~/.local/state/werkstatt/instructions-loaded/. That folder is one that
 the machine's user can write, and so can every command a session runs: a list is what the hook
@@ -175,6 +178,40 @@ def own_folder(claude_dir, managed_dir):
     return out + (rows or ["  holds nothing a session takes in."])
 
 
+START_DIR = "/opt/werkstatt/claude-home"
+FIRST_LINES = 10
+LINE_WIDTH = 160
+
+
+def auto_memory(claude_dir, start_dir):
+    """Lines on the auto memory of Claude's home (answers file, entry 83): its files with size, date
+    and lines, and the first lines of MEMORY.md, bounded and printable only."""
+    folder = os.path.join(claude_dir, "projects", re.sub(r"[^A-Za-z0-9]", "-", start_dir), "memory")
+    out = [f"Auto memory of Claude's home, {printable(folder)}: every session loads it (MEMORY.md, its "
+           "first 200 lines or 25 KB); the machine's user writes it, and so does every session; the "
+           "principal reviews it and moves what should last to its proper place (the machine's "
+           "instruction text, the project's documentation)."]
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out + ["  none yet."]
+    for name in names[:MAX_ENTRIES]:
+        path = os.path.join(folder, name)
+        size = os.lstat(path).st_size
+        out.append(f"  {printable(name)}  {size} bytes  {when(path)}  {lines_of(path)}")
+    if len(names) > MAX_ENTRIES:
+        out.append(f"  and {len(names) - MAX_ENTRIES} more")
+    if not names:
+        out.append("  none yet.")
+    index = os.path.join(folder, "MEMORY.md")
+    if os.path.isfile(index):
+        out.append(f"First lines of MEMORY.md (at most {FIRST_LINES}, printable characters only):")
+        with open(index, encoding="utf-8", errors="replace") as f:
+            for _, line in zip(range(FIRST_LINES), f):
+                out.append("  | " + printable(line.rstrip("\n"))[:LINE_WIDTH])
+    return out
+
+
 def main(argv):
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__.strip())
@@ -226,7 +263,10 @@ def main(argv):
     elif placed_seen:
         print("Nothing unexpected: only the instruction text the enrolment placed.")
     print()
-    print("\n".join(own_folder(os.path.join(os.path.expanduser("~"), ".claude"), MANAGED_DIR)))
+    claude_dir = os.path.join(os.path.expanduser("~"), ".claude")
+    print("\n".join(own_folder(claude_dir, MANAGED_DIR)))
+    print()
+    print("\n".join(auto_memory(claude_dir, START_DIR)))
     return status
 
 

@@ -113,6 +113,15 @@ After a session's list, `werkstatt-loaded` SHALL show what `~/.claude/` holds th
 - **WHEN** `~/.claude/skills/` holds a skill and the placed settings hold `strictPluginOnlyCustomization: true`
 - **THEN** `werkstatt-loaded` lists the skill with its date as stopped by the placed settings, and lists `settings.json` with its keys, its hooks as stopped, and its `env` with the names for which the placed `env` wins
 
+### Requirement: Auto memory stays on and is shown
+
+Auto memory SHALL stay on. `werkstatt-loaded` SHALL show the memory folder of Claude's home, `~/.claude/projects/-opt-werkstatt-claude-home/memory/`: each file's path, size, date and number of lines, the first lines of `MEMORY.md` (at most 10, each at most 160 characters, printable only), and one sentence that every session loads it, that the machine's user writes it, and that the principal reviews it and moves what should last to its proper place. Reviewing and moving is not built here; it belongs to the kaizen plugin's sync and debrief (answers file `openspec/stage-3-answers.md`, entry 83: "I'd leave it on, track/monitor it, and route instructions and info in it to proper places").
+
+#### Scenario: A memory file with a control sequence
+
+- **WHEN** `MEMORY.md` holds 31 lines, one of them with an escape character, and a second file lies beside it
+- **THEN** `werkstatt-loaded` lists both with size, date and lines, shows the first 10 lines of `MEMORY.md` with the escape character as `\x1b`, and says who loads, writes and reviews it
+
 ### Requirement: The placed rules are brought up to date by running the enrolment again
 
 `werkstatt-claude` SHALL, before the session starts, print one line when upstream's `CLAUDE.md` at the head of its default branch differs from the placed part, or when it could not compare, and SHALL change nothing; the enrolment, run again from the workstation, places the new text (answer 58 P, taken as a trial: "sounds about right, let's try that!").

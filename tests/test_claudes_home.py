@@ -978,6 +978,25 @@ class OwnFolder(unittest.TestCase):
         out = self.lines()
         self.assertIn("holds nothing a session takes in", out)
 
+    def test_the_auto_memory_of_claudes_home(self):
+        # Answers file, entry 83: auto memory stays on and is shown.
+        memory = os.path.join(self.claude, "projects", "-opt-werkstatt-claude-home", "memory")
+        self.write("projects/-opt-werkstatt-claude-home/memory/MEMORY.md",
+                   "".join(f"- note {i}\n" for i in range(30)) + "\x1b[31mred\n")
+        self.write("projects/-opt-werkstatt-claude-home/memory/feedback_x.md", "f\n")
+        out = "\n".join(self.mod.auto_memory(self.claude, "/opt/werkstatt/claude-home"))
+        self.assertIn(memory, out)
+        self.assertRegex(out, rf"MEMORY\.md +\d+ bytes +{DATE} +31 lines")
+        self.assertRegex(out, rf"feedback_x\.md +2 bytes +{DATE} +1 line")
+        self.assertIn("every session loads it", out)
+        self.assertIn("the machine's user writes it", out)
+        self.assertIn("the principal reviews it and moves what should last to its proper place", out)
+        self.assertIn("| - note 0", out)
+        self.assertNotIn("note 29", out)
+        self.assertNotIn("\x1b", out)
+        empty = "\n".join(self.mod.auto_memory(os.path.join(self.tmp, "none"), "/opt/werkstatt/claude-home"))
+        self.assertIn("none yet", empty)
+
     def test_shown_after_the_list(self):
         self.fill()
         state = os.path.join(self.tmp, "state")
@@ -991,6 +1010,7 @@ class OwnFolder(unittest.TestCase):
         self.assertIn("Nothing unexpected", proc.stdout)
         self.assertLess(proc.stdout.index("Nothing unexpected"), proc.stdout.index("own Claude folder"))
         self.assertIn("user-skill", proc.stdout)
+        self.assertIn("Auto memory of Claude's home", proc.stdout)
 
 
 if __name__ == "__main__":

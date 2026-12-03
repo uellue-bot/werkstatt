@@ -37,7 +37,7 @@ not with plain `claude`. The session starts in Claude's home, `/opt/werkstatt/cl
 | Auto memory of Claude's home | `~/.claude/projects/-opt-werkstatt-claude-home/memory/` | the machine's user, and every session | loaded, its `MEMORY.md` |
 | Settings served by claude.ai | the account whose token the machine holds | that account's administrators | above the placed file: see below |
 
-`werkstatt-loaded SESSION-ID` shows, after the session's instruction files, what `~/.claude/` holds of these kinds, with dates and whether the placed settings let each load.
+`werkstatt-loaded SESSION-ID` shows, after the session's instruction files, what `~/.claude/` holds of these kinds, with dates and whether the placed settings let each load, and then the auto memory: each file's size, date and lines, and the first lines of `MEMORY.md`. Auto memory stays on, so that a machine can hold notes across its sessions. Every session loads `MEMORY.md` and may write to it; review it now and then and move what should last to its proper place, the machine's instruction text or the project's documentation.
 
 **When the rules are behind.** Before the session starts, `werkstatt-claude` compares upstream's `CLAUDE.md` with the placed one. After a merge that changed it, one line says `the placed rules are behind`, with both commit ids and the command to run on the workstation, `devvm -n VM setup-dev`, which runs the enrolment again. The session still starts, with the placed rules. A line `could not compare` means upstream was out of reach; the session starts all the same. A session that edits `CLAUDE.md` on its branch keeps working by the placed rules until you have merged and run the enrolment again.
 
