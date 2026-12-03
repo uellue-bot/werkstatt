@@ -66,6 +66,20 @@ def commit_files(path, files, message):
     return git(path, "rev-parse", "HEAD")
 
 
+def planted_git(test):
+    """Puts a git first on PATH that leaves a marker and then runs the real one; returns the marker."""
+    folder = tempfile.mkdtemp(prefix="test-planted-")
+    test.addCleanup(shutil.rmtree, folder)
+    marker = os.path.join(folder, "MARKER")
+    with open(os.path.join(folder, "git"), "w") as f:
+        f.write(f"#!/bin/sh\ntouch {marker}\nexec /usr/bin/git \"$@\"\n")
+    os.chmod(os.path.join(folder, "git"), 0o755)
+    old = os.environ["PATH"]
+    os.environ["PATH"] = folder + os.pathsep + old
+    test.addCleanup(os.environ.__setitem__, "PATH", old)
+    return marker
+
+
 class Scratch(unittest.TestCase):
     """A scratch tree of the enrolment, upstream and the kaizen plugin, and a machine root."""
 
@@ -284,6 +298,20 @@ class PlacingStep(Scratch):
         il = settings["hooks"]["InstructionsLoaded"][0]["hooks"][0]["command"]
         self.assertEqual(il, "/" + self.step.HOOK)
 
+    def test_every_program_the_settings_name_is_a_placed_absolute_path(self):
+        # Review of piece 3, point 2: a bare name is looked up on PATH, where ~/.local/bin comes first.
+        settings = json.loads(self.read_template())
+        placed = {"/" + rel for rel in self.step.COMMANDS.values()}
+        commands = [h["command"] for groups in settings["hooks"].values() for g in groups for h in g["hooks"]]
+        self.assertTrue(commands)
+        for command in commands:
+            self.assertIn(command, placed)
+
+    def test_the_step_runs_git_by_its_absolute_path(self):
+        marker = planted_git(self)
+        self.place()
+        self.assertFalse(os.path.exists(marker), "the git on PATH ran")
+
     def read_template(self):
         with open(os.path.join(HOME_FILES, "managed-settings.json")) as f:
             return f.read()
@@ -416,6 +444,13 @@ class Starter(Scratch):
         self.assertIn(placed, lines[0])
         self.assertIn(newer, lines[0])
         self.assertIn("devvm -n w1 setup-dev", lines[0])
+
+    def test_the_starter_runs_git_by_its_absolute_path(self):
+        # Review of piece 3, point 2.
+        marker = planted_git(self)
+        status, _, err = self.run_main([])
+        self.assertEqual(status, 0, err)
+        self.assertFalse(os.path.exists(marker), "the git on PATH ran")
 
     def test_upstream_moved_without_changing_the_rules(self):
         commit_files(self.upstream, {"other.txt": "x"}, "other")

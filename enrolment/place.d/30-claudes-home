@@ -29,7 +29,6 @@ import fnmatch
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,16 +59,19 @@ class Refused(Exception):
     """A reason to place nothing, said in one sentence that names what to do."""
 
 
+GIT = "/usr/bin/git"     # by its path: a git earlier on PATH is not this step's
+
+
 def git_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
-               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", LC_ALL="C")
+               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", LC_ALL="C", PATH="/usr/bin:/bin")
     return env
 
 
 def git(repo, *args, what):
     try:
-        proc = subprocess.run(["git", "-C", repo, *args], env=git_env(), stdin=subprocess.DEVNULL,
+        proc = subprocess.run([GIT, "-C", repo, *args], env=git_env(), stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=FETCH_SECONDS)
     except subprocess.TimeoutExpired:
         raise Refused(f"{what}: git did not finish within {FETCH_SECONDS} seconds")
@@ -102,7 +104,7 @@ def upstream_rules(url, scratch):
     repo = os.path.join(scratch, "upstream.git")
     what = f"upstream's CLAUDE.md ({printable(url)})"
     try:
-        proc = subprocess.run(["git", "clone", "--quiet", "--bare", "--depth", "1", "--filter=blob:none",
+        proc = subprocess.run([GIT, "clone", "--quiet", "--bare", "--depth", "1", "--filter=blob:none",
                                "--no-tags", "--", url, repo], env=git_env(), stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=FETCH_SECONDS)
     except subprocess.TimeoutExpired:
@@ -311,8 +313,8 @@ def main(argv):
     if not os.path.isabs(args.checkout):
         print(f"{STEP}: --checkout must be an absolute path; nothing placed.", file=sys.stderr)
         return 2
-    if shutil.which("git") is None:
-        print(f"{STEP}: git is not installed; nothing placed.", file=sys.stderr)
+    if not os.access(GIT, os.X_OK):
+        print(f"{STEP}: {GIT} is not installed; nothing placed.", file=sys.stderr)
         return 1
     try:
         lines = place(root="/", tree=TREE, vm=args.vm, commit=args.commit, checkout=args.checkout,
