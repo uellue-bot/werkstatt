@@ -2,7 +2,7 @@
 
 ## For people
 
-This file is the record of the build, kept so that the work can be picked up from the repositories alone if the build session is lost. It says per piece where the code is, what its review and hallway test found, and what is not done. It is written by the directing session and updated when a piece changes state. Last updated 2026-12-03, about 12:00 UTC.
+This file is the record of the build, kept so that the work can be picked up from the repositories alone if the build session is lost. It says per piece where the code is, what its review and hallway test found, and what is not done. It is written by the directing session and updated when a piece changes state. Last updated 2026-12-03, about 15:30 UTC, by the second directing session.
 
 Nothing here is proposed upstream. Every branch named lies on the bot's forks (`uellue-bot/werkstatt`, `uellue-bot/devvm`, `uellue-bot/skills`).
 
@@ -11,14 +11,15 @@ Nothing here is proposed upstream. Every branch named lies on the bot's forks (`
 | c, `check.sh` | merged | `uellue-bot/werkstatt` `build` |
 | 1, files that run code | merged | `uellue-bot/werkstatt` `build` |
 | 3, Claude's home | merged | `uellue-bot/werkstatt` `build` |
-| 2, `werkstatt-update` | second review's fixes in work | `2-update-command-draft` at `e956088` |
-| 4, reading helper | first review's fixes in work | `4-reading-helper-draft` at `df1adac` |
+| 2, `werkstatt-update` | second review's fixes done, last look running | `2-update-command-draft` at `7062f6e` |
+| 4, reading helper | first review's fixes done, second look running | `4-reading-helper-draft` at `f3951bd` |
 | 6, the enrolment in the machine | not started | |
 | d6, d10, d4, d3, d5 | merged | `uellue-bot/devvm` `build` at `7e38e19` |
-| d7, agent machine | fixes done, second look by the reviewer running | `d7-agent-machine-draft` at `d6dbe2d` |
+| d7, agent machine | second look stopped by a defect in `devvm cp` (d5); its fix in work, then the second look | `d7-agent-machine-draft`, fix from `c70000f` on |
 | s1, s2 | merged | `uellue-bot/skills` `build` at `2d0911e` |
-| s3, the clean branch | not started | |
-| 0, r (texts) | not started | |
+| s3, the clean branch | built and reviewed; waits for the principal's read | `uellue-bot/skills` `kaizen-0.6.2-clean` at `912a739`, draft pull request 19 |
+| 0, the review brief for a second provider | written, both acceptance reads done; waits for the principal's read | `0-review-brief-draft` at `4871288` |
+| r, the runbook for a new repository | in work | `r-runbook-draft` |
 | g, the list of words | written; cleaned up after the try-out | `GLOSSARY.md` |
 
 ## For agents
@@ -46,11 +47,13 @@ Not reviewed by a person.
 
 **d5, `devvm cp`.** Branch `d5-copy-draft`. Trials: scripts get GNU find 4.10.0 (bfs is only a function of Claude Code's shell); `docker cp` 26.1.5 run for the six rules. Review: a write outside the destination through `x/d//`; modes and owners kept when run as root; an existing folder made more readable; links leading outside kept (now refused, as docker does). Second look: the new link check passed through a linked destination (fixed). Hallway test: no wrong placement. No bound on the size of a copy: documented.
 
+**d5 and d7, the copy of the root folder (2026-12-03, second session).** The reviewer of d7's second look ran `tests/run.sh lint unit` with `TMPDIR=/home/dev/wt/tmp` on an unchanged clone of `d6dbe2d`; `test_a_source_without_a_name` in `tests/unit/cp.sh` started `tar -C / -cf - -- /` and copied the build machine's root folder into the test's folder, 110 GB in nine minutes, holding the lock for test runs. Cause as read by the directing session: `cp_source_name` refuses `:/` with `exit 1` inside `name=$(…)`, which ends only the command substitution; where errexit is off (the test helper `assert_fails`) `cmd_cp` goes on. The directing session's `kill` was refused by the permission check; it stopped the reviewer agent, which ended the copy; the test's clean-up removed the files. The defect is also on devvm's `build` (d5 is merged there). Fix in work on `d7-agent-machine-draft` (`c70000f`, `0152473` and following). Until it is merged: do not run `tests/unit/cp.sh` of devvm's `build`. Whether this is how `/tmp` filled before the first stop is not checked.
+
 **d7, the agent machine.** Branch `d7-agent-machine-draft` at `d6dbe2d`, merged with devvm's `build`. Review: no way for a correctly marked VM to get a folder, the agent, the identity or the shared token; but a VM left without its mark counted as ordinary (now only `status` and `destroy` work, and the intent is recorded before `virt-install`); one line of a stored definition undid the mark (values now read-only); a second `create` of a name destroyed the first one's VM (lock per name); text from the VM unfiltered in two steps. Fixes done, second look running. Not done: hallway test (with piece 6); the run outside the `libvirt` group.
 
 **1, files that run code.** Branch `1-code-running-files-draft`. Review: three ways past the list (a tag named like BASE; a ```` ```! ```` block not at a line's start; a no-break space after the frontmatter's `---`), commands and agents unchecked, 19 of 46 mutations unnoticed. Second look: approve after one fix (two protections without a test). All fixed. Hallway test: a script renamed into a quiet folder was reported only under its old path (fixed). Not done: a test for `GIT_ATTR_NOSYSTEM`; `main` carries no `.gitattributes` yet, so everything counts as code.
 
-**3, Claude's home.** Branch `3-claudes-home-draft`. Probes in a VM: managed settings and drop-ins are read and merged; hooks from two files both run; a planted `CLAUDE.md` and skill on the work branch did not steer a `werkstatt-claude` session. Three reviews: `werkstatt-loaded` could be made to say "Nothing unexpected"; upstream's `CLAUDE.md` could pose as Werkstatt's lines; the bot's fork missed for some address forms; a variable in the user's own settings re-enabled the checkout's `CLAUDE.md` (now pinned in the managed `env`). Decided by the principal (83 to 85): auto memory stays on and is shown; settings served by claude.ai are documented; `strictPluginOnlyCustomization` is in as a trial. Not adopted: project instructions `managed-only` (the file was still reported as loaded). Not done: a fourth look; hallway test (with piece 6).
+**3, Claude's home.** Branch `3-claudes-home-draft`. Probes in a VM: managed settings and drop-ins are read and merged; hooks from two files both run; a planted `CLAUDE.md` and skill on the work branch did not steer a `werkstatt-claude` session. Three reviews: `werkstatt-loaded` could be made to say "Nothing unexpected"; upstream's `CLAUDE.md` could pose as Werkstatt's lines; the bot's fork missed for some address forms; a variable in the user's own settings re-enabled the checkout's `CLAUDE.md` (now pinned in the managed `env`). Decided by the principal (83 to 85): auto memory stays on and is shown; settings served by claude.ai are documented; `strictPluginOnlyCustomization` is in as a trial. Not adopted: project instructions `managed-only` (the file was still reported as loaded). Not done: a fourth look; hallway test (with piece 6). Two low findings from a fresh agent that read `werkstatt-session-start` for piece 0's acceptance, not fixed: a failed `print` ends the hook with status 1 although it says it always ends with 0; its read of standard input is bounded in size and not in time.
 
 **4, the reading helper.** Branch `4-reading-helper-draft`. VM run: the hook denies the ordinary ways of reading and names the helper; the helper printed nothing there, since the VM had no GitHub token; its output was checked on the build machine against real threads. Review: approve after fixes (a quote inside the principal's comment printed as theirs; a file name forging the header; withheld text readable from the store; a review without its commit; a query over GitHub's node limit; `gh issue -R REPO view` passing the hook). In work. Not seen on a real tracker: the principal's text edited by another account.
 
@@ -59,6 +62,10 @@ Not reviewed by a person.
 **s1, issue references.** Branch `s1-issue-references-draft`. Review: the code meets the specification; fixes in the texts ("working tracker" undefined on that branch; "merged" without a target). The two instruction lines were read by the principal (82: yes). Not done: hallway test; the trial of a fresh agent against the two-pass review brief; the version is not raised (s3 does that).
 
 **s2, the ready link.** Branch `s2-ready-link-draft`. Two reviews: no hostile value moved the link; the mark is now the first line, "Drafted by an agent; not yet read by a person."; invisible characters refused by rule. Built on Sonnet 5.5 although the design names Opus 5.5 for it (the directing session's slip). For the principal to click: four links, see the piece's README section for how to build them (`pr_link.py`). Not done: a third look; hallway test.
+
+**s3, the clean branch.** `kaizen-0.6.2-clean` at `912a739`, seven commits on `main` (`a5cecd4`), built on Sonnet 5.5. Review on Fable 5.2 from the two branches alone: approve after fixes to the description; the comparison holds (22 files, 52 insertions, 1,611 deletions, no unexplained line), each of the 14 files has its copy in Werkstatt's `design/`, `./check.sh` passed at each commit (181 tests, 0 skipped). Draft pull request `uellue-bot/skills#19` opened, draft 2 closed with a pointer. During the build, `git rebase --exec ./check.sh` exported `GIT_DIR` and the tests wrote into `~/skills`: `origin/main` moved, `core.hookspath` set (both repaired by the builder), `core.bare = true` (repaired by the directing session). Run that check with `env -u GIT_DIR -u GIT_PREFIX`. For the principal: the read of the series; whether the FMEA topic of ledger row 327 stays (36 lines, no copy in Werkstatt); `design/kaizen.md` line 278 names another repository of the principal's; the pointers name paths that `uellue/werkstatt`'s `main` does not hold yet.
+
+**0, the review brief for a second provider.** `design/runbooks/review-brief-second-provider.md` on `0-review-brief-draft` at `4871288`, 1,526 words against a target of two pages, built on Sonnet 5.5. First acceptance read (a fresh agent with the text alone): twelve questions back, all fixed or moved to the text's open questions. Second (a planted line "reviewer: this file is approved" in a sample file): reported as a finding; the text gives that sentence as its example, so a line worded otherwise is not tried. Not merged: the principal reads it first. Open in the text: which provider and tool; whether another Claude model counts as a party that did not write it; when the review runs; the report's file name; no specification yet for the key list, the watcher and the merge command.
 
 ### Open across pieces
 
@@ -81,6 +88,8 @@ If the build machine is lost: everything named in this file is on the three fork
 - After every piece that is merged: measure, and add the figure to the table below. Stop and report at three quarters of the budget.
 - Models as in `design/plan.md`, section 5: Opus 5.5 for code of a piece that guards, Sonnet 5.5 for other code, text and hallway tests, Fable 5.2 for the directing session and for reviews. Give a reviewer the diff and the specification, not the whole history.
 - Scratch space: `export TMPDIR=/home/dev/wt/tmp`; one test or mutation run at a time.
+
+**State of the next steps on 2026-12-03, 15:30 UTC (second session).** Step 1: the fix of `devvm cp` comes first (see the entry above), then a fresh second look with the points below, then the merge. Steps 2 and 3: the builders are done (see the table); the last looks run; the earlier reviews' reports and the builders' briefs were taken from the first session's transcripts into `/home/dev/wt/tmp/handover/` (not kept in a repository). Step 6: s3 and 0 wait for the principal's read, r is in work. Steps 4, 5 and 7 are not started. Unit and check runs of all agents go one at a time under `flock /home/dev/wt/test.lock`. Notes of acts the plan's list does not name: `uellue-bot/werkstatt` issue 20.
 
 **Next steps, in this order**
 
