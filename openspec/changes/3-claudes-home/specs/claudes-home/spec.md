@@ -51,6 +51,11 @@ The step SHALL assemble the instruction text from three parts, each under a head
 - **WHEN** the work branch of the checkout changed `CLAUDE.md` and upstream's default branch did not
 - **THEN** the placed text holds upstream's version, with upstream's commit id in its heading
 
+#### Scenario: Upstream is the bot's fork (answer 78 P; D 117: 296)
+
+- **WHEN** the enrolment recorded that upstream is the bot's fork
+- **THEN** the rules are read from the default branch of that fork, and the heading of that part says in plain words that they come from the bot's fork and not from the principal's repository
+
 #### Scenario: Werkstatt's own lines (D 97: 250; D 106: 265; answer 30 E)
 
 - **WHEN** the text is placed
