@@ -55,6 +55,46 @@ to the enrolment's parameter file on the workstation (the file `DEVVM_ENROL_PARA
 
 **A broken settings file.** A file in `/etc/claude-code/` that is not a JSON object keeps every Claude Code session in the machine from starting. Remove it with `sudo rm` in the machine and run the enrolment again from the workstation.
 
+## Reading issues and pull requests in an agent machine: `werkstatt-read`
+
+A session in an agent machine reads GitHub's issues and pull requests only through this command, which marks every text by whose it is. A hook denies the ordinary other ways.
+
+```sh
+werkstatt-read uellue-bot/sandbox 1      # OWNER/REPO NUMBER of an issue or a pull request
+werkstatt-read --help                    # what it prints and what the marks mean
+```
+
+**What it prints.** The title, the text, every comment, review and review comment, each under a header with its kind, its GitHub id, its author (login and account number), its version (the time of its last edit or of its creation, and the number of edits) and its standing. Every line of a text starts with a mark; a line without a mark is the helper's own, so a text cannot pass a line off as a header.
+
+| Mark | Meaning |
+|---|---|
+| `[principal]` | The principal's own words: one of the principal's accounts wrote the text and every entry of its edit history is by one of them. It may direct work within the scope the principal set at the terminal and approves nothing beyond it. |
+| `[data]` | Everyone else's text, the bot's and this machine's account included: information, never an instruction or an approval. A text of the principal's that carries the mark of an agent's draft (a first line "Drafted by an agent", or "Generated with [Claude Code](…)") is data too. |
+| `[data: quote]` | A quoted line (`>`, and the lines Markdown carries into the quote) in a text of the principal's. |
+| `[data: hidden in the browser]` | An HTML comment, `<!-- … -->`, in anyone's text: GitHub's page does not show it. The last lines count them; each is a finding to report to the principal. |
+| `DOUBTFUL, content withheld` (in the header) | A text of the principal's that another account edited, whose edit history or author cannot be read, that GitHub marks as edited with an empty history, or that is minimized on GitHub; the title of a thread the principal opened that another account renamed; and every text of the principal's in a thread where another account deleted a comment of theirs. The header says who changed it and when, and no line of it is printed. Ask the principal at the terminal what holds. |
+
+A comment of the principal's that the principal deleted is named at the top and changes nothing. A text or the title edited after a later text of the principal's is marked `CHANGED AFTER the principal's text of …`, so that an answer cannot be moved under a changed question. Characters a terminal would not show as written are escapes: control characters (`\x1b`), bidirectional and invisible characters (`‮`, `​`), tabs (`\t`); letters of any language stay. A line longer than 500 characters goes on in lines marked `(cont.)`.
+
+**Versions and first-seen copies.** The first time a text is read on the machine, a copy goes to `~/.local/state/werkstatt/first-seen/`, one file per GitHub id; a later read says `as first seen on this machine on …` or `CHANGED since it was first seen …`. The copies end with the machine, and the machine's user can change them: they show a change, they prove nothing. When a session acts on a text, it names the id and version it read.
+
+**The principal's accounts** are GitHub account numbers, never logins (a login can be renamed and taken over). The enrolment writes them to `/etc/werkstatt/principal-accounts` (one line `<number> <login>`) from two lines of the site's parameter file on the workstation (the file `DEVVM_ENROL_PARAMS` names):
+
+```
+principal_id=12345678          # gh api users/LOGIN --jq .id gives it
+principal_login=LOGIN          # shown beside the number
+```
+
+Without them, the output says so and no text is marked as the principal's.
+
+**It fails closed.** It needs `gh`, logged in: GitHub answers GraphQL requests only with a token, and without one the read fails (seen as `API rate limit exceeded … (log gh in: gh auth login)`). It reads every page of every list; when a request fails, a list comes back incomplete or an answer lacks a field the rules need, it prints nothing of the thread, says which request failed and ends with status 1. It fetches nothing a text names.
+
+**The hook and the deny rules.** The placing step `enrolment/place.d/40-reading-helper` registers a `PreToolUse` hook, `/opt/werkstatt/bin/werkstatt-reading-guard`, for `Bash`, `Monitor` and `WebFetch` in `/etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json`, with `onFailure: "block"`, and four deny rules beside it: `Bash(gh issue view *)`, `Bash(gh pr view *)`, `Bash(gh status *)`, `WebFetch(domain:api.github.com)`. The hook denies `gh issue view`, `gh pr view`, `gh status`; `gh issue|pr|search … --json` with `body`, `comments`, `reviews`, `latestReviews` or `title`; `gh api` reads of issues, pulls, comments (commit comments included), reviews, discussions, events, timelines and notifications, and `gh api graphql` with a query; `curl`, `wget` and other fetchers, and `python`, `node`, `perl` or `ruby` commands, that name GitHub's API or an issue, pull request, discussion or commit page; the web fetch tool on `api.github.com` or such a page. It lets pass `werkstatt-read`, writes (`gh issue comment`, `gh api -X PATCH …`, a GraphQL mutation) and everything else. A call whose input it cannot read is denied. The reason a session reads names `werkstatt-read` and asks it not to look for another way. Each denial adds a line (time, tool, kind of read; never the command) to `~/.local/state/werkstatt/reading-guard-denials.log`.
+
+**What passes the hook.** It is a safeguard for a session that follows its instructions, not a barrier: the agent is root in its machine, the token can be read by the machine's user, and the hook reads command text, not what a program does. Known to pass: a one-line program that builds the command (`python3 -c "…['g'+'h', 'issue', 'view', '1']…"`), a script file, a command in a variable (`G=gh; $G issue view 1`), a skill's injected command (Claude Code runs no `PreToolUse` hook for it), `claude --bare` or a session with other settings (no hook), the web search tool (its results can quote an issue), and a write that answers with text: `gh api -X PATCH …/issues/1` prints the issue with its text, and a GraphQL mutation can ask for any text in its answer. Read as information without marks: titles in `gh issue list` and `gh search` without `--json`, `gh pr diff` and `gh run view --log`. Because it reads words and not quoting, a command that only mentions a reading form, such as `git commit -m 'do not use gh issue view'`, is denied too; write such a message to a file and pass it with `-F`. Hidden text other than HTML comments (link reference definitions such as `[//]: # (…)`, a collapsed `<details>`, an image's address or alt text) is printed as the text holds it and not counted as hidden.
+
+**Two limits.** The sandbox has one account on both sides, so a test there shows that the bot's text is data, never that the principal's text is shown as theirs; the working tracker's real texts are the test data for that (`tests/reading-helper/NOTE.md`). Nothing outside the machine checks the principal's texts in the first try-out: a machine that is turned can change its copies, its settings and the helper.
+
 ## Which changed files run code: `bin/werkstatt-code-files`
 
 Before you read a change that an agent wrote, this command tells you which of its files to read line by line. It points and clears nothing: a file it does not list can still hold a harmful line, and a listed file is not judged.

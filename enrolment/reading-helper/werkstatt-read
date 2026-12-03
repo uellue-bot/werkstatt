@@ -158,7 +158,8 @@ def gh_graphql(query, variables):
         out.seek(0)
         data = out.read(MAX_ANSWER + 1)
     if proc.returncode != 0:
-        err = escaped(proc.stderr[:2000].decode("utf-8", "replace")).strip() or f"exit status {proc.returncode}"
+        err = escaped(" ".join(proc.stderr[:2000].decode("utf-8", "replace").split())) or \
+            f"exit status {proc.returncode}"
         hint = " (log gh in: gh auth login)" if "auth" in err.lower() or "token" in err.lower() else ""
         raise Failed(f"gh failed: {err[:400]}{hint}")
     if len(data) > MAX_ANSWER:

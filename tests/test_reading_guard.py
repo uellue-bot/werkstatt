@@ -273,6 +273,9 @@ KNOWN_TO_PASS = [
     "gh issue list -R uellue-bot/sandbox",
     "gh pr diff 2",
     "gh run view 1 --log",
+    "gh api -X PATCH repos/o/r/issues/1 -f state=open",
+    "gh api graphql -f query='mutation { addReaction(input: {subjectId: \"I_x\", content: HOORAY}) "
+    "{ subject { ... on Issue { body } } } }'",
 ]
 
 

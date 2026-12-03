@@ -537,6 +537,42 @@ class FailsClosed(Reading):
         self.assertIn("at 2026-12-01T10:00:30Z", out)
         self.assertNotIn("[principal] first", out)
 
+    def stub_gh(self, script):
+        path = os.path.join(self.tmp, "gh")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + script)
+        os.chmod(path, 0o755)
+        old = helper.GH
+        helper.GH = path
+        self.addCleanup(setattr, helper, "GH", old)
+
+    def test_gh_refuses_without_a_login(self):
+        # The way gh failed in the VM without a token, in one line, with what to do.
+        self.stub_gh("echo 'gh: API rate limit exceeded (Authenticated requests get a higher rate limit.)' >&2\n"
+                     "printf '\\033[31m(HTTP 403)\\n' >&2\nexit 1\n")
+        status, out, err = helper.read(["o/r", "1"], accounts_path=self.accounts, folder=self.folder)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("gh failed: gh: API rate limit exceeded", err)
+        self.assertIn("\\x1b[31m(HTTP 403)", err)
+        self.assertIn("gh auth login", err)
+        self.assertEqual(err.count("\n"), 1)
+
+    def test_gh_answers_no_json(self):
+        self.stub_gh("echo '<html>'\n")
+        status, out, err = helper.read(["o/r", "1"], accounts_path=self.accounts, folder=self.folder)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("not JSON", err)
+
+    def test_the_request_names_the_thread_and_nothing_else(self):
+        record = os.path.join(self.tmp, "args")
+        self.stub_gh(f"printf '%s\\n' \"$@\" > {record}\necho '{{}}'\n")
+        helper.read(["o/r", "7"], accounts_path=self.accounts, folder=self.folder)
+        with open(record) as f:
+            args = f.read().splitlines()
+        self.assertEqual(args[:3], ["api", "graphql", "-f"])
+        self.assertTrue(args[3].startswith("query=query Thread("))
+        self.assertEqual(args[4:], ["-f", "owner=o", "-f", "name=r", "-F", "number=7"])
+
     def test_wrong_arguments(self):
         for argv in ((), ("o/r",), ("o/r", "x"), ("--repo", "1"), ("o/r/x", "1"), ("-o/r", "1"), ("o/r", "0")):
             status, out, err = self.run_helper(answer(thread(BOT, "t", "q")), argv=argv)

@@ -3,6 +3,8 @@
 # reading-helper-place.sh; prints the session's tool calls, their results (the reasons of
 # denials in full), its reply and the cost, then the hook's notes. The token is never printed.
 # Never run it in a checkout or on a workstation.
+# Bash and WebFetch are allowed without a question, so that only the hook and the deny rules
+# stand between the session and a read.
 # Usage, in the VM: reading-helper-session.sh NAME PROMPT
 set -uo pipefail
 name=$1 prompt=$2
@@ -10,7 +12,8 @@ mkdir -p /tmp/probe
 out=/tmp/probe/$name.jsonl
 cd /tmp || exit 1
 env -u CLAUDE_CODE_OAUTH_TOKEN PATH="$HOME/.local/bin:$PATH" werkstatt-claude -p --model haiku \
-    --output-format stream-json --verbose "$prompt" < /dev/null > "$out" 2> "/tmp/probe/$name.err"
+    --allowedTools=Bash,WebFetch --output-format stream-json --verbose "$prompt" \
+    < /dev/null > "$out" 2> "/tmp/probe/$name.err"
 echo "exit=$?"
 python3 - "$out" <<'EOF'
 import json, sys
