@@ -9,6 +9,7 @@ The plain way runs without a terminal; the candidate way gets its answer through
 """
 import os
 import pty
+import re
 import shutil
 import stat
 import subprocess
@@ -87,9 +88,10 @@ class Pair:
             git(fork, "commit", "-q", "-m", "a feature on the fork")
             self.feature[name] = git(fork, "rev-parse", "HEAD")
             clone = self.clone[name] = os.path.join(self.data, name)
-            git(self.top, "clone", "-q", up, clone)
-            git(clone, "checkout", "-q", "--detach", "origin/stable")
-            git(clone, "remote", "add", "candidate", fork)
+            # the README's first install
+            git(self.top, "clone", "-q", "--no-checkout", up, clone)
+            git(clone, "checkout", "-q", "--detach", "refs/remotes/origin/stable")
+            git(clone, "remote", "add", "--no-tags", "candidate", fork)
         self.path_dir = os.path.join(self.top, "path")
         os.makedirs(self.path_dir)
         return self
@@ -695,6 +697,56 @@ class DevvmOnThePath(unittest.TestCase):
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
             self.assertNotIn("not moved", r.out)
+
+
+class ReadmeCommands(unittest.TestCase):
+    """The README's commands as written, with its addresses replaced by the scratch ones."""
+
+    def commands(self, p):
+        with open(os.path.join(REPO, "README.md")) as f:
+            text = f.read()
+        text = text[text.index("## Updating the workstation"):]
+        for url, path in (("https://github.com/uellue/werkstatt", p.up["werkstatt"]),
+                          ("https://github.com/modama-rdm/devvm", p.up["devvm"]),
+                          ("https://github.com/uellue-bot/werkstatt", p.fork["werkstatt"]),
+                          ("https://github.com/uellue-bot/devvm", p.fork["devvm"])):
+            text = text.replace(url, path)
+        blocks = re.findall(r"```sh\n(.*?)```", text, re.S)
+        way_back = [l for l in text.splitlines() if l.startswith("**The way back**")][0]
+        return blocks, re.findall(r"`(git -C [^`]+)`", way_back)
+
+    def sh(self, p, command):
+        env = {k: v for k, v in GIT_ENV.items() if not k.startswith("GIT_CONFIG")}
+        env.update(HOME=p.home)
+        return subprocess.run(["bash", "-c", command], env=env, capture_output=True,
+                              check=False, text=True)
+
+    def test_a_fork_with_a_tag_origin_stable(self):
+        # The fork alone (a tag `origin/stable` at its own commit) does not make the README's
+        # checkout or its test take the fork's commit.
+        with Pair() as p:
+            for name in NAMES:
+                shutil.rmtree(p.clone[name])
+                git(p.fork[name], "tag", "origin/stable", p.feature[name])
+            blocks, way_back = self.commands(p)
+            install = [b for b in blocks if "git clone" in b]
+            self.assertEqual(len(install), 2)
+            for block in install:
+                r = self.sh(p, block)
+                self.assertEqual(r.returncode, 0, r.stderr)
+            add = [l for b in blocks for l in b.splitlines() if "remote add" in l]
+            self.assertTrue(add)
+            r = self.sh(p, add[-1] + " && git -C ~/.local/share/werkstatt fetch -q candidate")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(len(way_back), 2)
+            for command in way_back:
+                r = self.sh(p, command)
+                self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(p.head("werkstatt"), p.stable("werkstatt"))
+            own_test = [b for b in blocks if "merge-base --is-ancestor" in b][0]
+            self.assertEqual(self.sh(p, own_test).stdout.strip(), "release")
+            git(p.clone["werkstatt"], "checkout", "-q", "--detach", p.feature["werkstatt"])
+            self.assertEqual(self.sh(p, own_test).stdout.strip(), "candidate")
 
 
 if __name__ == "__main__":
