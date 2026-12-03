@@ -57,6 +57,7 @@ import json
 import os
 import re
 import resource
+import stat
 import subprocess
 import sys
 import tempfile
@@ -791,6 +792,27 @@ def sha256(text):
     return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
+MAX_COPY = 4 * 1024 * 1024      # bytes of one first-seen copy
+
+
+def read_regular_file(path):
+    """The text of a regular file, never through a link; OSError for anything else (a FIFO, a device),
+    which is opened without waiting and not read. FileNotFoundError when there is nothing at path."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        with os.fdopen(fd, "rb") as f:
+            fd = None
+            data = f.read(MAX_COPY + 1)
+    finally:
+        if fd is not None:
+            os.close(fd)
+    if len(data) > MAX_COPY:
+        raise OSError("larger than a copy")
+    return data.decode("utf-8")
+
+
 def compare_with_first_seen(folder, thread, title_standing, texts, now):
     """{(kind, id): note} after comparing each text and the title with its first-seen copy, keeping
     a copy of each that has none. A copy is never replaced. A copy holds the text's hash, and the
@@ -807,8 +829,7 @@ def compare_with_first_seen(folder, thread, title_standing, texts, now):
             raise Failed("GitHub gave an id the helper cannot use as a file name")
         path = os.path.join(folder, node_id + (".title" if kind == "title" else "") + ".json")
         try:
-            with open(path, encoding="utf-8") as f:
-                copy = json.load(f)
+            copy = json.loads(read_regular_file(path))
             first = escaped(str(copy.get("first_seen")))
             kept = copy.get("sha256")
             if kept is None and isinstance(copy.get("body"), str):

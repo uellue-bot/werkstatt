@@ -533,6 +533,30 @@ class FirstSeen(Reading):
         out = self.ok(answer(thread(BOT, "t", "q", comments=[text(STRANGER, "Version one.", node_id="IC_s")])))
         self.assertIn("as first seen on this machine on 2026-12-02 08:00 UTC", out)
 
+    def test_a_fifo_or_a_link_in_the_store(self):
+        # Review of piece 4, point 10: a FIFO in place of a copy hung the helper; only regular files are read.
+        os.makedirs(self.folder, mode=0o700)
+        os.mkfifo(os.path.join(self.folder, "IC_fifo.json"))
+        target = os.path.join(self.tmp, "elsewhere.json")
+        with open(target, "w") as f:
+            json.dump({"first_seen": "x", "body": "Go."}, f)
+        os.symlink(target, os.path.join(self.folder, "IC_link.json"))
+        a = answer(thread(BOT, "t", "q", comments=[text(P, "Go.", node_id="IC_fifo"), text(P, "Go.", node_id="IC_link")]))
+        result = []
+        import threading
+        worker = threading.Thread(target=lambda: result.append(self.run_helper(a)), daemon=True)
+        worker.start()
+        worker.join(10)
+        if not result:      # release the helper's open() so that the test run can end
+            os.close(os.open(os.path.join(self.folder, "IC_fifo.json"), os.O_WRONLY | os.O_NONBLOCK))
+            worker.join(10)
+            self.fail("the helper hangs on a FIFO in the store")
+        status, out, err = result[0]
+        self.assertEqual(status, 0, err)
+        for start in ("comment 1", "comment 2"):
+            self.assertIn("    its first-seen copy cannot be read: whether it changed since is not known",
+                          self.section(out, start))
+
     def test_an_id_that_is_no_file_name(self):
         status, out, err = self.run_helper(answer(thread(BOT, "t", "q", comments=[text(P, "x", node_id="../x")])))
         self.assertEqual((status, out), (1, ""))
