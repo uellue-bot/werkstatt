@@ -7,6 +7,54 @@ Run `./check.sh` before calling any change ready. It checks that every `[D …]`
 
 On a failure it prints the file, the line and a "What to do" line, and exits non-zero. A passing run ends with `check.sh: all parts passed` and exit status 0. Only files git tracks are checked: untracked `.md` and `.sh` files are not, and the output says how many were left out (`git add` includes them). It needs `python3` and `shellcheck`; no hook or CI runs it for you.
 
+## Starting a session in an agent machine: `werkstatt-claude`
+
+In an agent machine that the enrolment has set up, start Claude Code with
+
+```sh
+werkstatt-claude                 # an interactive session
+werkstatt-claude --resume        # any argument goes to claude unchanged
+werkstatt-claude --help          # what it does; starts no session
+```
+
+not with plain `claude`. The session starts in Claude's home, `/opt/werkstatt/claude-home`, a folder that holds nothing, and gets the checkout with `--add-dir` and `--setting-sources user`. It reads and edits the checkout's files, but the checkout's `CLAUDE.md`, `AGENTS.md`, skills, agents, commands, hooks, MCP servers and settings do not steer it; a branch's `CLAUDE.md` is a file to work on, not an instruction.
+
+**Its instructions** are one file the enrolment placed, `/etc/claude-code/CLAUDE.md`, owned by root, in three parts, each with its source and commit in its heading: Werkstatt's own lines (`enrolment/instructions.d/` of this repository), the kaizen plugin's standing instructions at the commit in `enrolment/kaizen.pin`, and the repository's `CLAUDE.md` as on upstream's default branch when the enrolment ran. When upstream is the bot's fork, the heading of the last part says so. The repository's text is last and runs to the end of the file; its headings are moved three levels down, so that none can pass for a heading of Werkstatt's parts. That is done line by line, without following Markdown's grammar: every line break becomes a plain one, invisible characters such as U+200B are removed, every line whose first `#` comes after nothing but characters that are not ASCII letters or digits gets `###` more, and so does every run of one to three `#` after such a character and before a space (in code blocks too, where a `# comment` becomes `#### comment`), a line of only `=` or `-` is escaped with `\`, and the `<` of an HTML heading tag becomes `&lt;`. Every `@path` in it, anywhere in a line (an import, which can name a file the machine's user writes), is placed as it is, and the enrolment's output names it. The settings are in `/etc/claude-code/managed-settings.json` (and files of later pieces in `/etc/claude-code/managed-settings.d/`); Claude Code reads them however it is started.
+
+**The first reply** shows the output of `werkstatt-loaded SESSION-ID` for the session's own id, which a hook tells the session at its start: the instruction files the session loaded. Expected is one line, `placed /etc/claude-code/CLAUDE.md (Managed, session_start)`. A line marked `UNEXPECTED`, such as the checkout's `CLAUDE.md` or `~/.claude/CLAUDE.md`, is a file the enrolment did not place: the session was started another way, or something was added; look before you go on. `No list was recorded for session …` means the list is missing, not that nothing was unexpected. `werkstatt-loaded` without an id lists the sessions that recorded a list. The lists lie in `~/.local/state/werkstatt/instructions-loaded/`, which the machine's user, and every command a session runs, can write: they show a mistake, not an attack.
+
+**What a session loads, and from where.** A session started with `werkstatt-claude` takes in these, and nothing of the checkout's configuration:
+
+| What | Where | Who can write it | What decides whether it loads |
+|---|---|---|---|
+| Werkstatt's lines and the kaizen plugin's standing instructions | `/etc/claude-code/CLAUDE.md` | root, by the enrolment | always loaded |
+| The repository's rules | the same file, its last part: `CLAUDE.md` of upstream's default branch, copied at the enrolment | root; the text comes from whoever can merge upstream (the bot, when upstream is its fork) | always loaded; changes only when the enrolment runs again |
+| The placed settings | `/etc/claude-code/managed-settings.json` and `managed-settings.d/` | root | read however `claude` is started |
+| The checkout's `CLAUDE.md`, `AGENTS.md`, rules, skills, agents, commands, hooks, settings, MCP servers | the checkout | the session and the machine's user | not loaded: `--add-dir` with `--setting-sources user`, and the placed `env` holds `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=0` |
+| The user's own `settings.json`, `CLAUDE.md`, rules | `~/.claude/` | the machine's user, and every command a session runs | loaded (the `user` source); hooks in that `settings.json` do not run (`strictPluginOnlyCustomization`), and the placed `env` wins over its `env` for the three variables it sets (`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, `CLAUDE_CODE_SHELL_PREFIX`, `CLAUDE_CODE_PLUGIN_DIRS`) |
+| The user's own skills, agents, commands | `~/.claude/skills/`, `agents/`, `commands/` | the same | not loaded while the placed settings hold `strictPluginOnlyCustomization` (a trial) |
+| The plugins, such as kaizen | `~/.claude/plugins/`, installed at user scope | the machine's user | loaded when `enabledPlugins` in `~/.claude/settings.json` names them; with `plugin_dir`, the checkout's copy instead |
+| Auto memory of Claude's home | `~/.claude/projects/-opt-werkstatt-claude-home/memory/` | the machine's user, and every session | loaded, its `MEMORY.md` |
+| Settings served by claude.ai | the account whose token the machine holds | that account's administrators | above the placed file: see below |
+
+`werkstatt-loaded SESSION-ID` shows, after the session's instruction files, what `~/.claude/` holds of these kinds, with dates and whether the placed settings let each load, and then the auto memory: each file's size, date and lines, and the first lines of `MEMORY.md`. Auto memory stays on, so that a machine can hold notes across its sessions. Every session loads `MEMORY.md` and may write to it; review it now and then and move what should last to its proper place, the machine's instruction text or the project's documentation.
+
+**Settings served by claude.ai.** An organization can serve settings to its members' Claude Code from the claude.ai admin console. They rank above the placed file: when the account whose token the machine holds is served any, Claude Code uses them and ignores `/etc/claude-code/managed-settings.json`, apart from a few keys such as `env`, which it merges per variable (Claude Code's documentation, `managed-settings.md`, "How Claude Code combines managed sources", read 2026-12-03). That works as designed; Werkstatt does nothing against it. To see which source is in force, type `/status` in a session and read the `Setting sources` line: `Enterprise managed settings (file + drop-ins)` means the placed files, `(remote)` means settings served by claude.ai, and a `Skipped sources` line names a source that was found and not used (the same page, "Read the source in /status"). The account whose token goes into agent machines should serve none, unless you mean it to.
+
+**When the rules are behind.** Before the session starts, `werkstatt-claude` compares upstream's `CLAUDE.md` with the placed one. After a merge that changed it, one line says `the placed rules are behind`, with both commit ids and the command to run on the workstation, `devvm -n VM setup-dev`, which runs the enrolment again. The session still starts, with the placed rules. A line `could not compare` means upstream was out of reach; the session starts all the same. A session that edits `CLAUDE.md` on its branch keeps working by the placed rules until you have merged and run the enrolment again.
+
+**No Claude token.** The token is read from `~/.config/werkstatt/claude-oauth-token`. Without it, `werkstatt-claude` starts no session and no login, and says to hand a token over from the workstation with `devvm -n VM setup-dev --claude-token-file FILE` (a token from `claude setup-token` there).
+
+**Developing a plugin in the checkout: `plugin_dir`.** Only for a machine whose work is a Claude Code plugin that lives in its checkout, such as the kaizen plugin in a checkout of the skills repository, and for no other machine. Add the line
+
+```
+plugin_dir=plugins/kaizen
+```
+
+to the enrolment's parameter file on the workstation (the file `DEVVM_ENROL_PARAMS` names in `~/.config/devvm/site.env`; the folder is given relative to the checkout) and run the enrolment again. `werkstatt-claude` then adds `--plugin-dir CHECKOUT/plugins/kaizen` and says so in one line before the session starts. That copy takes the place of the pinned plugin of the same name, so the plugin's skills, agents, commands and hooks come from the work branch, which the session itself edits: a skill of that folder that you start by name runs as your request.
+
+**A broken settings file.** A file in `/etc/claude-code/` that is not a JSON object keeps every Claude Code session in the machine from starting. Remove it with `sudo rm` in the machine and run the enrolment again from the workstation.
+
 ## Which changed files run code: `bin/werkstatt-code-files`
 
 Before you read a change that an agent wrote, this command tells you which of its files to read line by line. It points and clears nothing: a file it does not list can still hold a harmful line, and a listed file is not judged.
