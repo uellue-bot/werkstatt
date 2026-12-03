@@ -622,6 +622,15 @@ class FirstSeen(Reading):
             self.assertIn("    its first-seen copy cannot be read: whether it changed since is not known",
                           self.section(out, start))
 
+    def test_a_copy_nested_too_deep(self):
+        # Second look at piece 4, finding 3: 100,000 "[" ended the helper with a RecursionError.
+        os.makedirs(self.folder, mode=0o700)
+        with open(os.path.join(self.folder, "IC_deep.json"), "w") as f:
+            f.write("[" * 100_000)
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "Go.", node_id="IC_deep")])))
+        self.assertIn("    its first-seen copy cannot be read: whether it changed since is not known",
+                      self.section(out, "comment 1"))
+
     def test_an_id_that_is_no_file_name(self):
         status, out, err = self.run_helper(answer(thread(BOT, "t", "q", comments=[text(P, "x", node_id="../x")])))
         self.assertEqual((status, out), (1, ""))

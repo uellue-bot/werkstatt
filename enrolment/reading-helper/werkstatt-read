@@ -869,7 +869,7 @@ def compare_with_first_seen(folder, thread, title_standing, texts, now):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(copy, f)
             notes[(kind, node_id)] = "first seen now; a copy is kept"
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError):
             notes[(kind, node_id)] = "its first-seen copy cannot be read: whether it changed since is not known"
     return notes
 
