@@ -3275,3 +3275,30 @@ The build session had reported, as its question 80, that the specifications had 
 - `openspec/stage-3-answers.md`: answer 80.
 
 The next free item number is 299.
+
+## Round 119, 2026-12-03: the build went over the ceiling; another $300, a changed way of working, and a review again
+
+Written by the build session on the build machine (Claude Code, Fable 5.2), like round 115. Not reviewed by a person as a text.
+
+### What happened
+
+The build session measured its cost after the first three built pieces ($9 for three small ones) and not again. When the principal asked whether intermediate results are backed up, the session measured: about $570 to $650 at list price, against the ceiling of $400 [D 118: 298] and its review mark of $300. It stopped the three running agents, reported, and put three ways to go on as its question 86: (a) stop; (b) finish under a new ceiling with a changed way of working (one review and one second look per piece; a fresh directing session started from the record; no status message per notification; a measurement after every piece), estimated at $120 to $180; (c) finish only the three pieces nearly done.
+
+### The principal's words
+
+> 299 86 b sounds reasonable. Let's see if it reduces cost, I'd like to include this in a debrief -- what helps to reduce waste when developing larger projects with complex requirements, i.e. a lot of context by nature. Let's add another $300 and review again! Also a point, to consider how to record progres in such a way that it can be resumed, incl. from what is pushed in branches in case the VM gets lost at any point. Good balance between cost of backup and everything around it (it also costs tokens), and damage from losing everything that is in the VM only.
+
+(The number 299 is added here.)
+
+### Read for its form
+
+- **299: a choice, a figure and two points to consider.** Choice (b) of question 86. "Another $300" is read as $300 from the measurement of 2026-12-03 (about $650 at the dearer rate for cache writes), with the review of the ceiling rule at three quarters of it; "review again" is read as that review. The two points (what reduces waste with a lot of context; how to record progress so that it can be resumed from what is pushed, at a cost in balance with the damage of a loss) are for a debrief and are noted in the kaizen ledger; they are not decided here.
+
+### Done
+
+- `design/plan.md`, section 1: the ceiling.
+- `openspec/build/record.md`: how to resume, the changed way of working, the cost at the stop.
+- `design/kaizen.md`: two notes for the debrief.
+- `design/README.md`: the collection holds rounds 1 to 119.
+
+The next free item number is 300.
