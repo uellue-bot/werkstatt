@@ -419,6 +419,16 @@ class Fragment(unittest.TestCase):
                                        "DOUBTFUL", "hidden in the browser", "denied")):
             self.assertIn(words, line)
 
+    def test_what_the_lines_mean(self):
+        # Review of piece 4, point 14: "never with `gh api`" forbade the writes the hook lets pass;
+        # "here at the terminal" named no place; nothing warned off the helper's store.
+        with open(FRAGMENT) as f:
+            text = f.read()
+        self.assertNotIn("`gh issue view`, `gh api`", text)
+        self.assertIn("reads with `gh api`", text)
+        self.assertNotIn("here at the terminal", text)
+        self.assertIn("first-seen", text)
+
 
 class PlacingStep(unittest.TestCase):
 
