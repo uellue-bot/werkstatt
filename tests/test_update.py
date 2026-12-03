@@ -855,6 +855,19 @@ class TheClonesOwnConfiguration(unittest.TestCase):
             self.assertEqual(r.status, 0, r.all)
             self.assertIn(other, r.line("devvm"))
 
+    def test_keys_that_tools_write_do_not_stop_it(self):
+        for key, value in (("branch.main.vscode-merge-base", "origin/main"),
+                           ("remote.origin.gh-resolved", "base"),
+                           ("branch.main.rebase", "true"),
+                           ("user.email", "p@example.org"), ("user.name", "P")):
+            with self.subTest(key=key), Pair() as p:
+                git(p.clone["devvm"], "config", key, value)
+                new = p.commit("devvm", "second release")
+                p.release("devvm", new)
+                r = p.run()
+                self.assertEqual(r.status, 0, r.all)
+                self.assertEqual(p.head("devvm"), new)
+
     def test_a_first_install_updated_ten_times_never_trips_it(self):
         with Pair() as p:
             for i in range(10):
