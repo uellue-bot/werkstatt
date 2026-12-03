@@ -686,6 +686,12 @@ class ACommitIsTakenOnlyAsACandidate(unittest.TestCase):
 
 
 class Candidate(unittest.TestCase):
+    def test_the_mark_under_the_candidate_way(self):
+        with Pair() as p:
+            r = p.run("--candidate", "werkstatt", p.feature["werkstatt"], answer="no")
+            self.assertTrue(r.out.startswith('NOT the project\'s repository: werkstatt fetches '
+                                             'from "%s"' % p.up["werkstatt"]), r.out)
+
     def test_a_candidate_with_its_full_id_and_a_yes(self):
         # Scenario: A candidate with its full id and a yes
         with Pair() as p:
@@ -1126,6 +1132,88 @@ class ReplaceClone(unittest.TestCase):
             self.assertEqual(r.status, 0, r.all)
             self.assertEqual(p.head("devvm"), p.stable("devvm"))
             self.assertEqual(len(kept_folders(p, "devvm")), 1)
+
+    MARK = "NOT the project's repository: devvm fetches from"
+
+    def test_the_mark(self):
+        with Pair() as p:
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertTrue(r.out.startswith('%s "%s"' % (self.MARK, p.up["devvm"])), r.out)
+
+    def test_the_users_insteadof_does_not_hide_the_mark(self):
+        with Pair() as p:
+            project = "https://github.com/modama-rdm/devvm"
+            git(p.clone["devvm"], "remote", "set-url", "origin", project)
+            write(os.path.join(p.home, ".gitconfig"),
+                  '[url "%s"]\n\tinsteadOf = %s\n' % (p.up["devvm"], project))
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertTrue(r.out.startswith('%s "%s"' % (self.MARK, p.up["devvm"])), r.out)
+
+    def test_the_address_is_read_from_the_config_file_only(self):
+        # an include.path in the clone's configuration would point origin at the fork
+        with Pair() as p:
+            git(p.fork["devvm"], "branch", "-f", "stable", p.feature["devvm"])
+            included = os.path.join(p.top, "included")
+            write(included, '[remote "origin"]\n\turl = %s\n' % p.fork["devvm"])
+            git(p.clone["devvm"], "config", "include.path", included)
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), p.stable("devvm"))
+
+    def test_the_fresh_clone_is_made_without_checkout_and_tags(self):
+        with Pair() as p:
+            git(p.up["devvm"], "tag", "t")
+            calls = []
+            real = subprocess.run
+
+            def spy(args, *rest, **kw):
+                calls.append(list(args))
+                return real(args, *rest, **kw)
+            with mock.patch.object(subprocess, "run", spy):
+                r = run_in_process(p, call=lambda command: command.replace_clone("devvm"))
+            self.assertEqual(r.status, 0, r.all)
+            clone_call = [c for c in calls if c[:2] == ["git", "clone"]]
+            self.assertEqual(len(clone_call), 1, calls)
+            self.assertIn("--no-checkout", clone_call[0])
+            self.assertIn("--no-tags", clone_call[0])
+            self.assertEqual(git(p.clone["devvm"], "tag"), "")
+
+    def test_the_fresh_clones_files_are_checked(self):
+        with Pair() as p:
+            before = p.head("devvm")
+
+            def call(command):
+                with mock.patch.object(command.Clone, "changed_files",
+                                       lambda self: [b"README"]):
+                    return command.replace_clone("devvm")
+            r = run_in_process(p, call=call)
+            self.assertEqual(r.status, 1, r.all)
+            self.assertIn("in the fresh clone", r.line("devvm"))
+            self.assertIn('"README"', r.line("devvm"))
+            self.assertEqual(p.head("devvm"), before)
+            self.assertEqual(sorted(os.listdir(p.data)), sorted(NAMES))
+
+    def test_the_old_clone_is_put_back_when_the_swap_fails(self):
+        with Pair() as p:
+            before = p.head("devvm")
+            real, count = os.rename, []
+
+            def rename(src, dst):
+                count.append((src, dst))
+                if len(count) == 2:  # the fresh clone into place
+                    raise OSError("refused by the test")
+                return real(src, dst)
+
+            def call(command):
+                with mock.patch.object(command.os, "rename", rename):
+                    return command.replace_clone("devvm")
+            with self.assertRaises(OSError):
+                run_in_process(p, call=call)
+            self.assertEqual(len(count), 3, count)  # aside, refused, back
+            self.assertEqual(p.head("devvm"), before)
+            self.assertEqual(sorted(os.listdir(p.data)), sorted(NAMES))
 
     def test_refused(self):
         with Pair() as p:
