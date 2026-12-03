@@ -1,0 +1,5 @@
+# Quiet paths for bin/werkstatt-code-files: a change here is read as text, not as code that runs.
+# The command reads this file from the base commit only, and always lists a change to it as code.
+design/record/** werkstatt-quiet
+design/research/** werkstatt-quiet
+design/walkthroughs/** werkstatt-quiet
