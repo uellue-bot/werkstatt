@@ -53,6 +53,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
 with open(os.path.join(here, "push-calls"), "a") as f:
     f.write(" ".join(args) + "\n")
+with open(os.path.join(here, "push-env"), "a") as f:
+    f.write("GIT_TERMINAL_PROMPT=" + os.environ.get("GIT_TERMINAL_PROMPT", "unset") + "\n")
 if os.path.commonpath([os.path.abspath(os.getcwd()), os.path.dirname(here)]) != os.path.dirname(here):
     sys.exit("stub git: refuses to run outside the test folder")
 answers = dict(line.split() for line in open(os.path.join(here, "push-answers")))
@@ -72,6 +74,9 @@ if answer == "403only":     # an archived repository, or one behind SSO, answers
     sys.exit(128)
 if answer == "localdenied":
     print("error: Permission to write denied: .git/FETCH_HEAD", file=sys.stderr)
+    sys.exit(128)
+if answer == "hostile":
+    print("fatal: \x1b[2J\x1b]0;title\x07odd ‮ answer", file=sys.stderr)
     sys.exit(128)
 if answer == "otherrepo":
     print("remote: Permission to someone/else.git denied to egg-bot.\n"
@@ -312,6 +317,41 @@ class Done(unittest.TestCase):
                           "root in this machine can change",
                           "not whose it is"):
                 self.assertIn(words, out)
+
+    # Tests the mutation pass of the review found missing
+
+    def test_a_record_not_owned_by_root_fails(self):
+        self.cmd.ROOT_UID = os.getuid() + 1
+        status, out = self.run_cmd()
+        self.assertNotEqual(status, 0)
+        self.assertIn("not owned by root", self.line(out, "the enrolment record"))
+
+    def test_an_empty_token_file_fails(self):
+        write(self.token, "", 0o600)
+        status, out = self.run_cmd()
+        self.assertNotEqual(status, 0)
+        self.assertTrue(self.line(out, "the Claude token").startswith("FAILED"))
+
+    def test_a_command_that_is_not_executable_fails(self):
+        os.chmod(self.cmd.COMMANDS["werkstatt-done"], 0o644)
+        status, out = self.run_cmd()
+        self.assertNotEqual(status, 0)
+        self.assertTrue(self.line(out, "the command werkstatt-done").startswith("FAILED"))
+
+    def test_the_push_uses_gh_and_no_other_credential_helper_and_never_asks(self):
+        self.run_cmd()
+        with open(os.path.join(self.stubs, "push-calls")) as f:
+            calls = f.read().splitlines()
+        for call in calls:
+            self.assertIn(f"-c credential.helper= -c credential.helper=!{self.cmd.GH} auth git-credential push", call)
+        with open(os.path.join(self.stubs, "push-env")) as f:
+            self.assertEqual(set(f.read().split()), {"GIT_TERMINAL_PROMPT=0"})
+
+    def test_the_output_is_printable(self):
+        self.answers(upstream="hostile", fork="hostile")
+        status, out = self.run_cmd()
+        self.assertNotEqual(status, 0)
+        self.assertTrue(all(c == "\n" or " " <= c <= "~" for c in out), repr(out))
 
     def test_the_test_commit_leaves_nothing_in_the_checkout(self):
         before = git(self.checkout, "rev-parse", "HEAD")

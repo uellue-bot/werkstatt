@@ -364,6 +364,105 @@ class Incoming(unittest.TestCase):
         status, out, _ = self.check("main")
         self.assertNotIn("bot's fork", out)
 
+    # Tests the mutation pass of the review found missing
+
+    def marker_program(self, name):
+        marker = os.path.join(self.tmp, name + "-ran")
+        path = os.path.join(self.tmp, name)
+        with open(path, "w") as f:
+            f.write(f"#!/bin/sh\ntouch {marker}\nexit 1\n")
+        os.chmod(path, 0o755)
+        return path, marker
+
+    def raw_signed_commit(self, signature):
+        """A commit on topic whose gpgsig header is the given armour; no real signature is needed for
+        git to choose the program that checks it."""
+        self.branch("topic")
+        parent = git(self.checkout, "rev-parse", "HEAD")
+        tree = git(self.checkout, "rev-parse", "HEAD^{tree}")
+        sig = "\n ".join(signature.splitlines())
+        body = (f"tree {tree}\nparent {parent}\nauthor t <t@e> 1700000000 +0000\n"
+                f"committer t <t@e> 1700000000 +0000\ngpgsig {sig}\n\nraw signed\n")
+        commit = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=self.checkout,
+                                env=GIT_ENV, input=body.encode(), capture_output=True, check=True).stdout.decode().strip()
+        git(self.checkout, "update-ref", "refs/heads/topic", commit)
+        return commit
+
+    def test_the_repositorys_ssh_program_is_not_used(self):
+        program, marker = self.marker_program("ssh-program")
+        self.branch("topic")
+        self.commit(self.checkout, "foreign", key=self.other_key)
+        git(self.checkout, "config", "gpg.ssh.program", program)
+        self.assertEqual(self.check("topic")[0], 1)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_the_repositorys_openpgp_and_x509_programs_are_not_used(self):
+        for kind, armour in (("openpgp", "-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----"),
+                             ("x509", "-----BEGIN SIGNED MESSAGE-----\n\nAAAA\n-----END SIGNED MESSAGE-----")):
+            program, marker = self.marker_program(kind)
+            git(self.checkout, "config", f"gpg.{kind}.program", program)
+            if kind == "openpgp":
+                git(self.checkout, "config", "gpg.program", program)
+            self.raw_signed_commit(armour)
+            status, out, _ = self.check("topic")
+            self.assertEqual(status, 1, kind)
+            self.assertFalse(os.path.exists(marker), kind)
+            git(self.checkout, "branch", "-q", "-D", "topic")
+
+    def test_the_global_configuration_is_not_read(self):
+        home = os.path.join(self.tmp, "home-with-bad-config")
+        os.makedirs(home)
+        with open(os.path.join(home, ".gitconfig"), "w") as f:
+            f.write("[this is not git configuration\n")
+        saved = os.environ.get("HOME")
+        os.environ["HOME"] = home
+        self.addCleanup(os.environ.__setitem__, "HOME", saved)
+        status, out, err = self.check("main")
+        self.assertEqual(status, 0, err)
+
+    def test_git_variables_of_the_caller_are_not_passed_on(self):
+        saved = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
+        os.environ["GIT_DIR"] = os.path.join(self.tmp, "no-such-repository")
+        os.environ["GIT_NO_REPLACE_OBJECTS"] = ""
+        self.branch("topic")
+        self.commit(self.checkout, "foreign")
+        status, out, err = self.check("topic")
+        self.assertEqual(status, 1, err)
+
+    def test_a_short_id_in_the_list_accepts_nothing(self):
+        self.branch("topic")
+        tip = self.commit(self.checkout, "foreign")
+        os.makedirs(os.path.dirname(self.cmd.ACCEPTED))
+        with open(self.cmd.ACCEPTED, "w") as f:
+            f.write(f"{tip[:7]} 2026-12-03T10:00:00Z take it\n{tip[:39]} 2026-12-03T10:00:00Z take it\n")
+        self.assertEqual(self.check("topic")[0], 1)
+
+    def test_a_remote_never_fetched_passes_nothing(self):
+        for ref in git(self.checkout, "for-each-ref", "--format=%(refname)", "refs/remotes/upstream/").split():
+            git(self.checkout, "update-ref", "-d", ref)
+        self.branch_from_main = git(self.checkout, "checkout", "-q", "-b", "topic", "main")
+        self.commit(self.checkout, "foreign")
+        status, out, err = self.check("topic")
+        self.assertEqual(status, 2)
+        self.assertIn("git fetch upstream", err)
+
+    def test_the_bound_on_the_principals_sentence(self):
+        self.branch("topic")
+        tip = self.commit(self.checkout, "foreign")
+        self.assertEqual(self.run_cmd("--accept", tip, "--because", "x" * 501)[0], 2)
+        self.assertIsNone(self.accepted_list())
+        self.assertEqual(self.run_cmd("--accept", tip, "--because", "x" * 500)[0], 0)
+
+    def test_the_bound_on_the_commits_sorted(self):
+        self.branch("topic")
+        for n in range(3):
+            self.commit(self.checkout, f"foreign {n}")
+        self.cmd.MAX_COMMITS = 2
+        status, out, err = self.check("topic")
+        self.assertEqual(status, 2)
+        self.assertIn("more than 2 commits", err)
+
 
 if __name__ == "__main__":
     unittest.main()
