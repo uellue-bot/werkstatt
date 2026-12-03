@@ -1,0 +1,183 @@
+#!/usr/bin/python3 -I
+"""enrol --vm NAME --commit ID --checkout PATH --upstream URL [--params FILE] [--claude-token-stdin]
+
+Werkstatt's enrolment, machine half (change 6-enrolment-machine-half): the script devvm's
+setup-dev runs in an agent machine as row I3 of the enrolment interface says, as the machine's
+user, in the root of Werkstatt's tree at the commit the site named (DEVVM_ENROL_SCRIPT=enrolment/enrol).
+
+  1. With --claude-token-stdin it reads the Claude token, one line, from standard input and
+     stores it in ~/.config/werkstatt/claude-oauth-token, mode 600, replacing an earlier one. It
+     is never an argument, never printed, and not exported from a shell profile; werkstatt-claude
+     gives it to claude. Without the flag, standard input is not read.
+  2. It runs every executable file of enrolment/place.d/ in the order of their names, as root
+     with sudo, each with the arguments it was given and with standard input empty. A step that
+     ends with status 3 could not do its part for want of the checkout; the others still run.
+     Any other status but 0 stops the enrolment: no later step runs.
+  3. Its last lines say what was placed and skipped, what comes next, and what is not proved.
+
+Exit status: 0 when every step ended well; 3 when a step was skipped for want of the checkout
+(clone it and run setup-dev again); 1 when a step failed; 2 on wrong arguments.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+TREE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLACE_D = os.path.join(TREE, "enrolment", "place.d")
+SUDO = "/usr/bin/sudo"
+RECORD = "/etc/werkstatt/enrolment"
+TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "claude-oauth-token")
+FULL_ID = re.compile(r"[0-9a-f]{40}")
+TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{8,4096}")
+SKIPPED = 3
+
+
+class Stop(Exception):
+    pass
+
+
+def store_token():
+    """Reads the token from standard input and stores it; returns nothing that holds it."""
+    data = sys.stdin.buffer.read(4097)
+    if len(data) > 4096:
+        raise Stop("the Claude token on standard input is longer than 4096 bytes; nothing was stored")
+    try:
+        token = data.decode("ascii").strip()
+    except UnicodeDecodeError:
+        raise Stop("the Claude token on standard input is not ASCII; nothing was stored")
+    if not TOKEN.fullmatch(token):
+        raise Stop("standard input holds no Claude token (one line of letters, digits and . _ ~ + / = -, "
+                   "as claude setup-token prints it); nothing was stored")
+    folder = os.path.dirname(TOKEN_FILE)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".token-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(token + "\n")
+        os.replace(tmp, TOKEN_FILE)
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def steps():
+    try:
+        names = sorted(os.listdir(PLACE_D))
+    except OSError:
+        raise Stop(f"the tree has no folder {PLACE_D}")
+    return [n for n in names if not n.startswith(".") and os.path.isfile(os.path.join(PLACE_D, n))
+            and os.access(os.path.join(PLACE_D, n), os.X_OK)]
+
+
+def read_record():
+    try:
+        with open(RECORD, encoding="utf-8") as f:
+            return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+    except OSError:
+        return {}
+
+
+def closing_lines(args, done, skipped, token_stored):
+    vm = args.vm
+    rec = read_record()
+    lines = ["", f"The enrolment of {vm} ran these steps: {', '.join(done + skipped)}."]
+    if skipped:
+        lines.append(f"Skipped for want of the checkout {args.checkout}: {', '.join(skipped)}.")
+    if token_stored:
+        lines.append(f"The Claude token is in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
+                     "if it leaks, remove it in the Claude account's list of tokens, which is the remedy.")
+    else:
+        lines.append("No Claude token was handed over, and none was asked for. Make one on the workstation "
+                     f"with claude setup-token and run there: devvm -n {vm} setup-dev --claude-token-file FILE")
+    if rec.get("upstream_is_bot_fork") == "yes":
+        lines.append(f"Upstream is the bot's fork ({rec.get('upstream', args.upstream)}): origin and upstream "
+                     "name that one repository. The session's rules come from the fork's default branch, which "
+                     "the bot's token can change, and werkstatt-incoming counts every commit on the fork as "
+                     "from upstream.")
+    lines += ["Not proved by this enrolment: this machine's signing key is in no key list and not on the bot's "
+              "account, so GitHub shows its commits as unverified and nobody outside the machine can tell "
+              "which machine signed; every line above is the machine's own word. After devvm reset, run "
+              "devvm setup-dev again.",
+              "Next:"]
+    if skipped:
+        lines += ["  1. Type the bot's GitHub token in the machine, as the runbook's step 4 says (gh auth login, "
+                  "gh auth setup-git).",
+                  f"  2. Clone the work repository: git clone {args.upstream} {args.checkout}",
+                  f"  3. On the workstation, run devvm -n {vm} setup-dev again."]
+    else:
+        lines += ["  1. Type the bot's GitHub token in the machine, as the runbook's step 4 says (gh auth login, "
+                  "gh auth setup-git). Until the host half exists, that is the one secret typed in the "
+                  "machine, the one exception to \"no step asks for a secret\".",
+                  "  2. Then run werkstatt-done in the machine; it says whether the enrolment is complete."]
+    return lines
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="enrol")
+    parser.add_argument("--vm", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--checkout", required=True)
+    parser.add_argument("--upstream", required=True)
+    parser.add_argument("--params")
+    parser.add_argument("--claude-token-stdin", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        for name, value in (("--vm", args.vm), ("--checkout", args.checkout), ("--upstream", args.upstream),
+                            ("--params", args.params or "")):
+            if any(ord(c) < 32 or ord(c) == 127 for c in value):
+                raise Stop(f"{name} holds a control character, such as a line break")
+        if not FULL_ID.fullmatch(args.commit):
+            raise Stop("--commit must be a full commit id of 40 hexadecimal digits")
+        if not os.path.isabs(args.checkout):
+            raise Stop("--checkout must be an absolute path")
+        names = steps()
+    except Stop as e:
+        print(f"enrol: {e}. Nothing was placed.", file=sys.stderr)
+        return 2
+    token_stored = False
+    if args.claude_token_stdin:
+        try:
+            store_token()
+        except Stop as e:
+            print(f"enrol: {e}. Nothing was placed.", file=sys.stderr)
+            return 1
+        token_stored = True
+        print(f"Stored the Claude token in {TOKEN_FILE}, mode 600.", flush=True)
+    step_args = ["--vm", args.vm, "--commit", args.commit, "--checkout", args.checkout, "--upstream", args.upstream]
+    if args.params:
+        step_args += ["--params", args.params]
+    if args.claude_token_stdin:
+        step_args.append("--claude-token-stdin")
+    done, skipped = [], []
+    for name in names:
+        print(f"== enrolment step {name}", flush=True)
+        try:
+            rc = subprocess.run([SUDO, "-n", "--", os.path.join(PLACE_D, name), *step_args], cwd=TREE,
+                                stdin=subprocess.DEVNULL).returncode
+        except OSError as e:
+            rc, why = 1, str(e)
+        else:
+            why = f"status {rc}"
+        if rc == 0:
+            done.append(name)
+        elif rc == SKIPPED:
+            skipped.append(name)
+        else:
+            print(f"\nThe enrolment stopped at step {name} ({why}); no later step ran.")
+            print(f"Placed before it: {', '.join(done + skipped) or 'nothing'}"
+                  + (" (and the Claude token)." if token_stored else "."))
+            print(f"Not run: {', '.join(names[names.index(name) + 1:]) or 'none'}.")
+            print(f"Mend what the step said above and run devvm -n {args.vm} setup-dev again; the signing key "
+                  "and the token are kept or replaced, not added.")
+            return 1
+    print("\n".join(closing_lines(args, done, skipped, token_stored)))
+    return SKIPPED if skipped else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
