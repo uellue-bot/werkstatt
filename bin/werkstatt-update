@@ -95,6 +95,12 @@ def is_project_address(name, url):
     return bool(match) and match.group("repository") == PROJECT_REPOSITORIES[name]
 
 
+def mark_address(name, url):
+    if not is_project_address(name, url):
+        print("NOT the project's repository: %s fetches from %s, not https://github.com/%s"
+              % (name, shown(url), PROJECT_REPOSITORIES[name]), flush=True)
+
+
 # The keys of a clone's own configuration (.git/config) that the README's first install leaves
 # (git clone, git remote add --no-tags), that git itself writes there, or that tools write on an
 # ordinary day: branch.*.* (git, VS Code's vscode-merge-base), remote.origin.gh-resolved (gh),
@@ -392,10 +398,7 @@ class Clone:
             raise Stop("the fetch from %s failed: %s" % (what, git_message(proc)))
 
     def mark_address(self, url):
-        if not is_project_address(self.name, url):
-            print("NOT the project's repository: %s fetches from %s, not "
-                  "https://github.com/%s" % (self.name, shown(url),
-                                             PROJECT_REPOSITORIES[self.name]))
+        mark_address(self.name, url)
 
     def fetch_stable(self):
         """(address of origin, the tip of its stable)."""
@@ -583,6 +586,8 @@ def fresh_clone(name, word, old_head=None, expected=None, mark=True):
         old_head = head_as_file(gitdir)
     short = old_head[:7] + "-" if old_head else ""
 
+    if mark:  # before anything is fetched; the plain update marked it already
+        mark_address(name, url)
     new = tempfile.mkdtemp(prefix=name + ".new-", dir=data)
     kept = None
     try:
@@ -592,8 +597,6 @@ def fresh_clone(name, word, old_head=None, expected=None, mark=True):
         if proc.returncode != 0:
             raise Stop("the fresh clone from %s failed: %s" % (what, git_message(proc)))
         fresh = Clone(name, new)
-        if mark:  # the plain update marked it already
-            fresh.mark_address(url)
         tip = fresh.git("rev-parse", "--verify", "--quiet", ORIGIN_STABLE, ok=(0, 1)).stdout
         tip = tip.strip().decode("ascii", "replace")
         if not tip:

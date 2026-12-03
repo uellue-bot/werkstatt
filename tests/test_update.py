@@ -1068,6 +1068,19 @@ class ReplaceClone(unittest.TestCase):
                                  "devvm.old-ddddddd-")
                 self.assertEqual(p.head("devvm"), p.stable("devvm"))
 
+    def test_the_mark_comes_before_the_fresh_clone(self):
+        # also when the fresh clone fails
+        with Pair() as p:
+            gone = os.path.join(p.top, "does-not-exist")
+            git(p.clone["devvm"], "remote", "set-url", "origin", gone)
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 1, r.all)
+            lines = r.out.splitlines()
+            self.assertEqual(len(lines), 2, r.out)
+            self.assertTrue(lines[0].startswith("NOT the project's repository: devvm fetches "
+                                                "from \"%s\"" % gone), r.out)
+            self.assertTrue(lines[1].startswith("devvm: stopped"), r.out)
+
     def test_a_head_that_cannot_be_read_as_a_file(self):
         # A packed ref, or a HEAD that is not a regular file: the name leaves the id out.
         with Pair() as p:
