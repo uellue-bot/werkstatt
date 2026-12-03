@@ -18,6 +18,24 @@ For a VM that was not made with `--from`, devvm SHALL act on the git repository 
 - **WHEN** the `.devvm/commands.sh` and `config.env` of the commit print `d3-marker`, and the person answers anything but `y`
 - **THEN** no VM is made, no definition is stored, the exit status is not 0, and `d3-marker` appears in no output
 
+### Requirement: create --from says whose the remote is
+`create --from` SHALL name the remote and its owner, in the question and also when no question is asked. For a GitHub address the owner is the account in the address; for another host it is named as far as the address shows it. No remote SHALL be refused for its owner.
+
+#### Scenario: A remote of another owner (assumed; D 117: 296)
+- **WHEN** `site.env` has `DEVVM_AGENT_ACCOUNT=uellue-bot` and `create --from git@github.com:werkstatt-sandbox/sandbox` runs
+- **THEN** the question names the remote and the owner `werkstatt-sandbox` and adds nothing about agents
+
+### Requirement: create --from says when the remote is the agent account's
+When the owner of a GitHub address is the account that `DEVVM_AGENT_ACCOUNT` in `site.env` names, devvm SHALL add that the repository belongs to the agent account, that its branches are written by agents, and that the session's rules and what counts as "from upstream" will come from it.
+
+#### Scenario: The bot's fork, with the line set (assumed; D 117: 296)
+- **WHEN** `site.env` has `DEVVM_AGENT_ACCOUNT=uellue-bot` and `create --from https://github.com/uellue-bot/sandbox` runs in a terminal
+- **THEN** the question names the remote and the owner `uellue-bot`, says that this is the agent account's repository, that agents write its branches and that rules and "from upstream" will come from this fork, and a `y` makes the VM
+
+#### Scenario: The line not set (assumed; D 117: 296)
+- **WHEN** `site.env` has no `DEVVM_AGENT_ACCOUNT` and `create --from https://github.com/uellue-bot/sandbox` runs
+- **THEN** the question names the remote and the owner `uellue-bot` and adds nothing
+
 ### Requirement: a remembered answer holds for one content of one remote
 An answer SHALL be remembered in a file of the invoking user on the workstation, tied to the remote and to the content of `.devvm/` at the commit used. `create --from` SHALL NOT ask again while both are the same, whatever the commit.
 
