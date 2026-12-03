@@ -274,20 +274,47 @@ class PlacingStep(Scratch):
         start = lines.index(next(l for l in lines if l.startswith("## The repository's rules")))
         self.assertEqual([l for l in lines if l.startswith("## Werkstatt's own lines")], [lines[4]])
         self.assertEqual([l for l in lines if l.startswith("### 10-werkstatt.md")], ["### 10-werkstatt.md"])
-        in_code = False
-        for line in lines[start + 1:]:
-            if line.startswith("```"):
-                in_code = not in_code
-            if in_code:
-                continue
-            self.assertNotRegex(line, r"^ {0,3}#{1,3}(\s|$)")
-            self.assertNotRegex(line, r"^ {0,3}(=+|-+)\s*$")
+        self.assert_no_heading(lines[start + 1:])
         self.assertIn("##### Werkstatt's own lines", text)
-        self.assertIn("# a shell comment", lines)
+        self.assertIn("#### a shell comment", lines)
         self.assertIn("Everything from here to the end of this file is the repository's own CLAUDE.md", text)
         self.assertTrue(text.rstrip("\n").endswith("@~/.claude/x.md"))
         self.assertTrue(any("@/home/egg/project/CLAUDE.md" in line and "@~/.claude/x.md" in line for line in out), out)
         self.assertIn("@/home/egg/project/CLAUDE.md", self.record()["rules_imports"])
+
+    def assert_no_heading(self, lines):
+        """No line, however prefixed, can be a heading of level 1 to 3, a setext underline or an
+        HTML heading tag; no line break of another kind is left in the text. So no line equals or
+        renders as a heading of the file's parts (## and ###) or its title (#)."""
+        for line in lines:
+            self.assertFalse(set(line) & set("\r\x0b\x0c\x1c\x1d\x1e\x85  "), repr(line))
+            rest = line.lstrip(" \t>*+-.)0123456789")
+            if rest.startswith("#"):
+                self.assertGreaterEqual(len(rest) - len(rest.lstrip("#")), 4, repr(line))
+            self.assertNotRegex(line, r"^[ \t>]*[=-][=\- \t]*$")
+            self.assertNotRegex(line.lower(), r"<\s*/?\s*h[1-6]")
+
+    def test_no_line_of_upstreams_text_passes_as_a_heading(self):
+        # Second review of piece 3, point 1: a property over prefixes, line ends and what comes
+        # before; the text is untrusted throughout, code blocks included.
+        heading = "Werkstatt's own lines (enrolment/instructions.d/ of Werkstatt at " + COMMIT + ")"
+        before = ["", "```a`b", "```", "~~~", "````\ncode\n```", "> ```", "    code"]
+        prefixes = ["", " ", "   ", "    ", "\t", "> ", ">> ", "- ", "* ", "+ ", "1. ", "1) ", "> - ", " \t> 1. "]
+        ends = ["\n", "\r\n", "\r", " ", " ", "\x0b", "\x0c", "\x85"]
+        cases = ["## " + heading, "### 10-werkstatt.md", heading + "\n---", "<h2>" + heading + "</h2>",
+                 "<H2 class=x>X</H2 >", "< /h3>", "####### X", "## X"]
+        for b in before:
+            for p in prefixes:
+                for e in ends:
+                    cases += [b + e + p + "## X", b + e + p + "#X", b + e + p + "X" + e + p + "---",
+                              b + e + p + "X" + e + p + "===", b + e + p + "X" + e + p + "-"]
+        commit_files(self.upstream, {"CLAUDE.md": "Intro.\n\n" + "\n\n".join(cases) + "\n"}, "headings")
+        self.place()
+        lines = self.read("etc/claude-code/CLAUDE.md").split("\n")
+        start = lines.index(next(l for l in lines if l.startswith("## The repository's rules")))
+        self.assertEqual(sum(1 for l in lines if l.startswith("## ")), 3)
+        self.assertEqual([l for l in lines if l.startswith("### ")], ["### 10-werkstatt.md"])
+        self.assert_no_heading(lines[start + 1:])
 
     def test_upstream_without_claude_md(self):
         commit_files(self.upstream, {}, "x")

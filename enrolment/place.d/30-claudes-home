@@ -277,28 +277,31 @@ def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, b
         lines += ["Everything from here to the end of this file is the repository's own CLAUDE.md, as "
                   "its default branch holds it. It is the last part; the enrolment moved its headings "
                   "three levels down, so none of them is a heading of this file's parts.", ""]
-        lines.append(fenced(up_text).rstrip("\n"))
+        lines.append(demoted(up_text).rstrip("\n"))
     return "\n".join(lines) + "\n"
 
 
-FENCE = re.compile(r"^ {0,3}(```|~~~)")
-ATX = re.compile(r"^( {0,3})(#{1,6})(?=\s|$)")
-SETEXT = re.compile(r"^( {0,3})(=+|-+)\s*$")
+LEAD = " \t>*+-.)0123456789"          # indentation, quote and list markers, in any run
+UNDERLINE = re.compile(r"[ \t>]*[=-][=\- \t]*")
+HTML_HEADING = re.compile(r"<(?=\s*/?\s*h[1-6])", re.I)
 
 
-def fenced(text):
-    """The repository's text with every heading three levels down and setext underlines escaped,
-    outside code blocks: it keeps its words, and cannot open a part (##) or a fragment (###) of the
-    file it is placed in."""
+def demoted(text):
+    """The repository's text, read as untrusted text without following Markdown's grammar: every
+    line break becomes \\n (str.splitlines: also a lone CR, U+2028 and the like); a line whose first
+    character after LEAD is # gets ### more, so it is at most a heading of level 4; a line of only =
+    and - (after spaces, tabs and >) is escaped; < of an HTML heading tag becomes &lt;. Code blocks
+    are not spared. It keeps its words, and cannot open a part (##) or a fragment (###) of the file
+    it is placed in."""
     out = []
-    in_code = False
-    for line in text.split("\n"):
-        if FENCE.match(line):
-            in_code = not in_code
-        elif not in_code:
-            line = ATX.sub(lambda m: m.group(1) + m.group(2) + "###", line)
-            line = SETEXT.sub(lambda m: m.group(1) + "\\" + m.group(2), line)
-        out.append(line)
+    for line in text.splitlines():
+        rest = line.lstrip(LEAD)
+        if rest.startswith("#"):
+            line = line[:len(line) - len(rest)] + "###" + rest
+        elif UNDERLINE.fullmatch(line):
+            at = len(line) - len(line.lstrip(" \t>"))
+            line = line[:at] + "\\" + line[at:]
+        out.append(HTML_HEADING.sub("&lt;", line))
     return "\n".join(out)
 
 
