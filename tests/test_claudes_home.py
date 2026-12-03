@@ -288,6 +288,46 @@ class PlacingStep(Scratch):
         self.assertNotIn("bot's fork", self.read("etc/claude-code/CLAUDE.md"))
         self.assertEqual(self.record()["upstream_is_bot_fork"], "no")
 
+    def test_the_bots_fork_in_the_forms_devvm_accepts(self):
+        # Review of piece 3, point 4; the same forms and owner as remote_owner and check_remote of
+        # devvm (branch build, create --from): https://HOST[:PORT]/PATH, ssh://[USER@]HOST[:PORT]/PATH,
+        # USER@HOST:PATH, an absolute path; GitHub is the host github.com in any case.
+        cases = {
+            "https://github.com/egg-bot/p": "yes",
+            "https://github.com/Egg-Bot/p.git": "yes",
+            "https://GITHUB.COM/egg-bot/p": "yes",
+            "https://github.com:443/egg-bot/p": "yes",
+            "https://github.com//egg-bot/p": "yes",
+            "ssh://git@github.com:22/egg-bot/p": "yes",
+            "ssh://github.com/egg-bot/p": "yes",
+            "git@github.com:egg-bot/p": "yes",
+            "https://github.com/principal/p": "no",
+            "git@github.com:principal/p.git": "no",
+            "https://x@github.com/egg-bot/p": "unknown",
+            "http://github.com/egg-bot/p": "unknown",
+            "HTTPS://GITHUB.COM/egg-bot/p": "unknown",
+            "https://www.github.com/egg-bot/p": "unknown",
+            "git://github.com/egg-bot/p": "unknown",
+            "github.com:egg-bot/p": "unknown",
+            "https://gitlab.com/egg-bot/p": "unknown",
+            "/srv/git/egg-bot/p": "unknown",
+        }
+        for url, want in cases.items():
+            self.assertEqual(self.step.fork_status(url, "egg-bot")[0], want, url)
+        self.assertEqual(self.step.fork_status("https://github.com/egg-bot/p", "")[0], "unknown")
+
+    def test_when_the_fork_cannot_be_told_the_heading_says_so(self):
+        self.step.upstream_rules = lambda url, scratch: ("3" * 40, "4" * 40, "RULES\n")
+        for url, params in (("https://www.github.com/egg-bot/p", "bot_login=egg-bot\n"),
+                            ("https://github.com/egg-bot/p", "bot_name=Egg Bot\n")):
+            self.write_params(params)
+            out = self.place(upstream=url)
+            text = self.read("etc/claude-code/CLAUDE.md")
+            self.assertIn("Whether this is the bot's fork cannot be told", text, url)
+            self.assertNotIn("not from the principal's repository", text)
+            self.assertEqual(self.record()["upstream_is_bot_fork"], "unknown")
+            self.assertTrue(any("cannot be told" in line for line in out), out)
+
     def test_werkstatts_own_lines(self):
         # Scenario "Werkstatt's own lines" (D 97: 250; D 106: 265; answer 30 E).
         self.place()

@@ -161,10 +161,51 @@ def read_name_values(path):
     return values
 
 
-def owner_of(url):
-    """The account in a GitHub URL, lower-case, or None."""
-    m = re.match(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)([A-Za-z0-9-]+)/", url)
-    return m.group(1).lower() if m else None
+# The forms of a remote that devvm's create --from takes (check_remote in devvm, branch build), and
+# its reading of the owner (remote_owner there): the two agree on every address.
+_P, _H, _U = r"[A-Za-z0-9._~+/-]", r"[A-Za-z0-9][A-Za-z0-9.-]*", r"[A-Za-z0-9][A-Za-z0-9._-]*"
+REMOTE_FORMS = [re.compile(rf"https://{_H}(:[0-9]+)?/{_P}+"),
+                re.compile(rf"ssh://({_U}@)?{_H}(:[0-9]+)?/{_P}+"),
+                re.compile(rf"{_U}@{_H}:[A-Za-z0-9._~/]{_P}*"),
+                re.compile(rf"/{_P}*")]
+
+
+def remote_form_ok(url):
+    return any(form.fullmatch(url) for form in REMOTE_FORMS)
+
+
+def host_and_owner(url):
+    """(host, owner) of an address in devvm's forms, as devvm's remote_owner reads them; None for a folder."""
+    if url.startswith("/"):
+        return None
+    if url.startswith("https://"):
+        rest = url[len("https://"):]
+        host, path = rest.split("/", 1)
+    elif url.startswith("ssh://"):
+        rest = url[len("ssh://"):]
+        host, path = rest.split("/", 1)
+        host = host.split("@", 1)[-1]
+    else:
+        rest = url.split("@", 1)[1]
+        host, path = rest.split(":", 1)
+    host = host.split(":", 1)[0]
+    path = path[1:] if path.startswith("/") else path
+    return host, path.split("/", 1)[0]
+
+
+def fork_status(url, bot_login):
+    """("yes" | "no" | "unknown", why) for: is upstream the bot's fork?"""
+    if not remote_form_ok(url):
+        return "unknown", "the address is not in a form devvm takes"
+    parts = host_and_owner(url)
+    if parts is None:
+        return "unknown", "the address is a folder"
+    host, owner = parts
+    if host.lower() != "github.com":
+        return "unknown", f"the address is on {host}, not github.com"
+    if not bot_login:
+        return "unknown", "the parameter file names no bot_login"
+    return ("yes" if owner.lower() == bot_login.lower() else "no"), f"its owner is {owner}"
 
 
 def fragments(tree):
@@ -177,7 +218,7 @@ def fragments(tree):
     return parts
 
 
-def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, bot_fork, date):
+def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, bot_fork, fork_why, date):
     up_commit, _, up_text = rules
     lines = [
         "# The instruction text of this machine",
@@ -201,7 +242,7 @@ def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, b
         kaizen,
         "",
     ]
-    if bot_fork:
+    if bot_fork == "yes":
         lines.append(f"## The repository's rules: CLAUDE.md of the bot's fork {upstream} at {up_commit}")
         lines += ["", "These rules come from the default branch of the bot's fork, not from the "
                   "principal's repository: the bot's token can change them.", ""]
@@ -209,6 +250,9 @@ def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, b
         lines.append(f"## The repository's rules: CLAUDE.md of {upstream} at {up_commit}, the head of "
                      "its default branch")
         lines.append("")
+        if bot_fork == "unknown":
+            lines += [f"Whether this is the bot's fork cannot be told ({fork_why}). If it is, the bot's "
+                      "token can change these rules.", ""]
     if up_text is None:
         lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
     else:
@@ -272,8 +316,7 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
     if plugin_dir and (not PLUGIN_DIR.fullmatch(plugin_dir) or ".." in plugin_dir.split("/")):
         raise Refused("the parameter plugin_dir must be a folder of the checkout, given relative to it "
                       "(letters, digits, '.', '_', '-' and '/', no '..'), such as plugins/kaizen")
-    bot_login = values.get("bot_login", "").lower()
-    bot_fork = bool(bot_login) and owner_of(upstream) == bot_login
+    bot_fork, fork_why = fork_status(upstream, values.get("bot_login", ""))
     pin = read_pin(tree)
     with open(os.path.join(tree, "enrolment", "claudes-home", "managed-settings.json"), "rb") as f:
         settings = f.read()
@@ -285,7 +328,7 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
         kaizen = kaizen_standing_instructions(pin, scratch)
 
     text = instruction_text(commit=commit, checkout=checkout, upstream=upstream, frags=frags, pin=pin,
-                            kaizen=kaizen, rules=rules, bot_fork=bot_fork, date=date)
+                            kaizen=kaizen, rules=rules, bot_fork=bot_fork, fork_why=fork_why, date=date)
 
     def at(rel):
         return os.path.join(root, rel)
@@ -307,7 +350,7 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
     up_commit, up_blob, up_text = rules
     imports = " ".join(printable(line) for line in imports_of(up_text))
     record = {"vm": vm, "commit": commit, "checkout": checkout, "upstream": upstream,
-              "upstream_is_bot_fork": "yes" if bot_fork else "no", "rules_commit": up_commit,
+              "upstream_is_bot_fork": bot_fork, "rules_commit": up_commit,
               "rules_blob": up_blob or "none", "rules_imports": imports, "plugin_dir": plugin_dir,
               "placed": date}
     write_file(at(RECORD), "".join(f"{k}={v}\n" for k, v in record.items()).encode("utf-8"), 0o644)
@@ -316,9 +359,12 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
            "werkstatt-claude and werkstatt-loaded."]
     if removed:
         out.append(f"Removed from /{DROP_INS} before the later steps place theirs: {', '.join(removed)}")
-    if bot_fork:
+    if bot_fork == "yes":
         out.append(f"The repository's rules come from the bot's fork {printable(upstream)}, not from the "
                    "principal's repository.")
+    elif bot_fork == "unknown":
+        out.append(f"Whether upstream {printable(upstream)} is the bot's fork cannot be told "
+                   f"({printable(fork_why)}); the instruction text says so.")
     out.append(f"The repository's rules are CLAUDE.md of {printable(upstream)} at {up_commit}"
                + ("." if up_blob else " (it holds none)."))
     if imports:
