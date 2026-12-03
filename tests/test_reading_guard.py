@@ -217,6 +217,14 @@ BLOCKED = [
     "jq -r .body ~/.local/state/werkstatt/first-seen/*.json",
     "cd /home/dev/.local/state/werkstatt && grep -r deploy first-seen",
     "less $XDG_STATE_HOME/werkstatt/first-seen/IC_a.json",
+    # the store's name in quotes, and interpreters (second look at piece 4, finding 4)
+    "cat ~/.local/state/werkstatt/'first'-\"seen\"/IC_a.json",
+    "python3 -m mytool https://api.github.com/repos/o/r/issues/1",
+    "python3 -Ic \"import urllib.request\" https://api.github.com/repos/o/r/issues/1",
+    "python3 - https://github.com/o/r/issues/1 < get.py",
+    "python3 <<EOF\nimport urllib.request\nurllib.request.urlopen('https://api.github.com/repos/o/r/issues/1')\nEOF",
+    "echo 'print(1)' https://api.github.com/repos/o/r/issues/1 | python3",
+    "python3 tools/a.py && python3 -c 'import urllib' https://api.github.com/repos/o/r/issues/1",
     # flags and their values before, between and after the words of a form (review of piece 4, point 6)
     "gh issue -R o/r view 3",
     "gh issue --repo o/r view 3",
@@ -347,6 +355,9 @@ KNOWN_TO_PASS = [
     "gh pr list --json commits",
     "gh api repos/o/r/commits/abc",
     "gh api repos/o/r/issues/3 --input f.json",
+    # a flag with "=" takes no value from the next word: that word is an extension's name, and what
+    # follows is the extension's (second look at piece 4, finding 4)
+    "gh --repo=o/r my-extension issue view 3",
     "git fetch origin pull/2/head:pr-2 && git log -p pr-2",
     "curl https://mirror.example.org/o/r/issues/3",
     "python3 tools/report.py --link https://github.com/o/r/issues/3",

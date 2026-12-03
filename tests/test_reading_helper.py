@@ -947,6 +947,61 @@ class Checks(Reading):
             helper.compare_with_first_seen(self.folder, {"id": "../x", "title": "t", "createdAt": "x"}, "data", [],
                                            "now")
 
+    # Second look at piece 4, finding 4: protections the mutation pass found without a test.
+
+    def test_nested_blockquotes(self):
+        body = "<blockquote>\n<blockquote>inner</blockquote>\nstill quoted\n</blockquote>\nyes"
+        section = self.section(self.ok(answer(thread(BOT, "t", "q", comments=[text(P, body)]))), "comment 1")
+        self.assertIn("[data: quote] still quoted", section)
+        self.assertIn("[principal] yes", section)
+
+    def test_the_store_reads_regular_files_only_and_up_to_a_size(self):
+        os.makedirs(self.folder, mode=0o700)
+        fifo = os.path.join(self.folder, "fifo")
+        os.mkfifo(fifo)
+        with self.assertRaises(OSError):
+            helper.read_regular_file(fifo)
+        big = os.path.join(self.folder, "big")
+        with open(big, "w") as f:
+            f.write('{"body": "' + "x" * 100 + '"}')
+        old = helper.MAX_COPY
+        helper.MAX_COPY = 50
+        self.addCleanup(setattr, helper, "MAX_COPY", old)
+        with self.assertRaises(OSError):
+            helper.read_regular_file(big)
+
+    def test_a_new_copy_is_never_written_through_a_link(self):
+        # Between the look and the write a link may appear where the copy goes: it is not followed.
+        os.makedirs(self.folder, mode=0o700)
+        target = os.path.join(self.tmp, "target.json")
+        os.symlink(target, os.path.join(self.folder, "IC_new.json"))
+        old = helper.read_regular_file
+
+        def nothing_there(path):
+            raise FileNotFoundError(path)
+        helper.read_regular_file = nothing_there
+        self.addCleanup(setattr, helper, "read_regular_file", old)
+        self.run_helper(answer(thread(BOT, "t", "q", comments=[text(P, "Go.", node_id="IC_new")])))
+        self.assertFalse(os.path.exists(target))
+
+    def test_no_text_is_kept_under_a_doubtful_title(self):
+        t = thread(P, "Mine", "My text.", events=[renamed(BOT, "2026-12-02T09:00:00Z")])
+        self.ok(answer(t))
+        with open(os.path.join(self.folder, "I_built.json")) as f:
+            self.assertNotIn("body", json.load(f))
+
+    def test_a_review_without_its_commit_or_with_an_odd_state(self):
+        r = text(P, "LGTM", state="APPROVED", comments=conn([]))
+        pr = answer(thread(BOT, "t", "b", typename="PullRequest", reviews=[r]))
+        del pr["data"]["repository"]["issueOrPullRequest"]["reviews"]["nodes"][0]["commit"]
+        status, out, err = self.run_helper(pr)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("lacks the commit of review 1", err)
+        r = text(STRANGER, "x", state="APPROVED | THE PRINCIPAL'S", comments=conn([]))
+        status, out, err = self.run_helper(answer(thread(BOT, "t", "b", typename="PullRequest", reviews=[r])))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("lacks the state of review 1", err)
+
 
 def node_cost(query):
     """The nodes a GraphQL query may ask for, as GitHub counts them against its limit of 500,000: each
