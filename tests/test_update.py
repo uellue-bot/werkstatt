@@ -658,6 +658,21 @@ class BackToTheRelease(unittest.TestCase):
             self.assertIn("--candidate werkstatt " + c, line)
             self.assertIn("already at the release", r.line("devvm"))
 
+    def test_untracked_files_a_candidate_left_are_counted(self):
+        with Pair() as p:
+            c = p.feature["werkstatt"]
+            self.assertEqual(p.run("--candidate", "werkstatt", c, answer="yes").status, 0)
+            clone = p.clone["werkstatt"]
+            write(os.path.join(clone, ".gitignore"), "__pycache__/\n")
+            write(os.path.join(clone, "__pycache__", "x.pyc"), "x")
+            write(os.path.join(clone, "sitecustomize.py"), "print('left')\n")
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            line = r.line("werkstatt")
+            self.assertIn("3 untracked files", line)
+            self.assertIn("ls-files --others", line)
+            self.assertTrue(os.path.exists(os.path.join(clone, "sitecustomize.py")))
+
     def test_a_candidate_that_became_the_release(self):
         # Scenario: A candidate that became the release
         with Pair() as p:

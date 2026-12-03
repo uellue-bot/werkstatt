@@ -277,6 +277,11 @@ class Clone:
             self.env = saved
         return sorted(set(p for p in out.split(b"\0") if p))
 
+    def untracked_count(self):
+        """Files in the work tree that git does not track, ignored ones included."""
+        out = self.git("ls-files", "--others", "-z").stdout
+        return len([p for p in out.split(b"\0") if p])
+
     def refuse_changed(self):
         changed = self.changed_files()
         if changed:
@@ -377,6 +382,11 @@ def plain():
                     line = ("release, left the candidate %s for %s, %s; to try the candidate "
                             "again: werkstatt-update --candidate %s %s"
                             % (old, clone.describe(tip), at, name, old))
+                    untracked = clone.untracked_count()
+                    if untracked:
+                        line += ("; the clone holds %d untracked files (ignored ones included), "
+                                 "which werkstatt-update leaves where they are; git -C %s "
+                                 "ls-files --others lists them" % (untracked, shown(clone.path)))
                 else:
                     line = "release, moved from %s to %s, %s" % (old, clone.describe(tip), at)
             try:
