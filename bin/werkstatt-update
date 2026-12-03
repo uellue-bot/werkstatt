@@ -37,9 +37,9 @@ Git's own test, without this command:
     git -C ~/.local/share/werkstatt fetch origin stable
     git -C ~/.local/share/werkstatt merge-base --is-ancestor HEAD origin/stable && echo release
 
-Every git call runs with hooks, the file system monitor, filters, submodule recursion and the
-user's attributes file switched off, with git's checks of fetched objects on, and only the
-protocols https, ssh and file. Text from a repository or a remote is printed with bytes outside
+Every git call runs with hooks, the file system monitor, filters, submodule recursion,
+replace refs and grafts switched off, without the GIT_* variables of the environment, with git's
+checks of fetched objects on, and only the protocols https, ssh and file. It fetches no tags. Text from a repository or a remote is printed with bytes outside
 printable ASCII as \\xNN. Werkstatt installs no timer or hook: a clone moves only when you run
 this command.
 
@@ -76,9 +76,10 @@ EXPECTED_KEYS = re.compile(
     r"|remote\.(origin|candidate)\.(url|fetch|tagopt)"
     r"|branch\.[^\n\0]+\.(remote|merge)")
 
-# Settings for every git call. Filters named in any configuration are switched off per clone.
+# Settings for every git call. Filters named in any configuration are switched off per clone;
+# of all attributes, only a filter runs a program, so the attributes files need no setting.
 SAFE_CONFIG = (("core.hooksPath", os.devnull), ("core.fsmonitor", "false"),
-               ("core.attributesFile", os.devnull), ("submodule.recurse", "false"),
+               ("submodule.recurse", "false"),
                ("fetch.recurseSubmodules", "false"), ("gc.auto", "0"),
                ("maintenance.auto", "false"), ("transfer.fsckObjects", "true"),
                ("protocol.allow", "never"), ("protocol.https.allow", "always"),
@@ -126,7 +127,7 @@ def base_env(config):
     # a graft file that cannot exist: /dev/null itself would count as one, with a hint
     env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1",
                GIT_GRAFT_FILE=os.path.join(os.devnull, "none"),
-               GIT_ATTR_NOSYSTEM="1", GIT_PAGER="cat", LC_ALL="C", LANGUAGE="C",
+               GIT_PAGER="cat", LC_ALL="C", LANGUAGE="C",
                GIT_CONFIG_COUNT=str(len(config)))
     for i, (key, value) in enumerate(config):
         env["GIT_CONFIG_KEY_%d" % i] = key

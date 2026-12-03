@@ -914,6 +914,118 @@ class TheRecordIsNotTheRelease(unittest.TestCase):
                 self.assertIn("is a release is not known", line)
 
 
+class Protections(unittest.TestCase):
+    """One test per protection of the git calls; each fails with that protection removed."""
+
+    def test_a_submodule_with_its_git_folder_planted_is_not_checked_out(self):
+        # The user's configuration turns recursion on; a candidate left .git/modules/s.
+        with Pair() as p:
+            sub = os.path.join(p.top, "sub")
+            os.makedirs(sub)
+            git(sub, "init", "-q", "-b", "main")
+            write(os.path.join(sub, "inside"), "from the submodule\n")
+            git(sub, "add", "-A")
+            git(sub, "commit", "-q", "-m", "sub")
+            sub_id = git(sub, "rev-parse", "HEAD")
+            up = p.up["devvm"]
+            write(os.path.join(up, ".gitmodules"), '[submodule "s"]\n\tpath = s\n\turl = %s\n' % sub)
+            git(up, "add", ".gitmodules")
+            git(up, "update-index", "--add", "--cacheinfo", "160000,%s,s" % sub_id)
+            git(up, "commit", "-q", "-m", "adds a submodule")
+            p.release("devvm", git(up, "rev-parse", "HEAD"))
+            modules = os.path.join(p.clone["devvm"], ".git", "modules", "s")
+            git(p.top, "clone", "-q", "--bare", sub, modules)
+            git(modules, "config", "core.bare", "false")
+            git(modules, "config", "core.worktree", "../../../s")
+            write(os.path.join(p.home, ".gitconfig"),
+                  "[submodule]\n\trecurse = true\n\tactive = .\n"
+                  "[fetch]\n\trecurseSubmodules = true\n")
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(os.listdir(os.path.join(p.clone["devvm"], "s")), [])
+
+    def test_no_tag_comes_with_the_fetch(self):
+        with Pair() as p:
+            new = p.commit("devvm", "second release")
+            git(p.up["devvm"], "tag", "origin/stable", new)
+            p.release("devvm", new)
+            self.assertEqual(p.run().status, 0)
+            self.assertEqual(git(p.clone["devvm"], "tag"), "")
+
+    def test_a_malformed_commit_on_stable_is_not_taken(self):
+        with Pair() as p:
+            up = p.up["devvm"]
+            tree = git(up, "rev-parse", "HEAD^{tree}")
+            parent = git(up, "rev-parse", "HEAD")
+            bad = git(up, "hash-object", "-t", "commit", "--literally", "-w", "--stdin",
+                      data=("tree %s\nparent %s\nauthor t <t@e> 1234567890 +12345\n"
+                            "committer t <t@e> 1234567890 +0000\n\nbad\n"
+                            % (tree, parent)).encode())
+            git(up, "update-ref", "refs/heads/stable", bad)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), parent)
+
+    def test_only_https_ssh_and_file(self):
+        with Pair() as p:
+            git(p.clone["devvm"], "remote", "set-url", "origin", "http://127.0.0.1:9/devvm")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn("not allowed", r.line("devvm"))
+
+    def test_git_variables_of_the_environment_do_not_count(self):
+        with Pair() as p:
+            marks = os.path.join(p.top, "marks")
+            os.makedirs(marks)
+            hooks = os.path.join(p.top, "hooks")
+            marker_script(os.path.join(hooks, "post-checkout"), os.path.join(marks, "hook"))
+            p.release("devvm", p.commit("devvm", "second release"))
+            r = p.run(env=p.env({"GIT_CONFIG_PARAMETERS": "'core.hookspath'='%s'" % hooks}))
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(os.listdir(marks), [])
+
+    def test_a_planted_replace_ref_does_not_change_what_is_checked_out(self):
+        with Pair() as p:
+            new = p.commit("devvm", "second release", {"README": "released\n"})
+            p.release("devvm", new)
+            clone = p.clone["devvm"]
+            git(clone, "fetch", "-q", "candidate", "feature")
+            git(clone, "fetch", "-q", "origin", "main")
+            git(clone, "replace", new, p.feature["devvm"])
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertFalse(os.path.exists(os.path.join(clone, "feature")))
+            with open(os.path.join(clone, "README")) as f:
+                self.assertEqual(f.read(), "released\n")
+
+    def test_a_planted_graft_does_not_hide_a_sideways_stable(self):
+        with Pair() as p:
+            a = p.head("devvm")
+            b = p.commit("devvm", "release B")
+            p.release("devvm", b)
+            self.assertEqual(p.run().status, 0)
+            git(p.up["devvm"], "checkout", "-q", "-b", "side", a)
+            c = p.commit("devvm", "sideways")
+            p.release("devvm", c)
+            git(p.clone["devvm"], "fetch", "-q", "origin", "side")
+            write(os.path.join(p.clone["devvm"], ".git", "info", "grafts"), "%s %s\n" % (c, b))
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), b)
+
+    def test_stable_that_is_a_tag_object(self):
+        with Pair() as p:
+            up = p.up["devvm"]
+            new = p.commit("devvm", "second release")
+            git(up, "tag", "-a", "-m", "a tag", "t", new)
+            # git update-ref refuses a tag object on a branch; a remote need not
+            write(os.path.join(up, ".git", "refs", "heads", "stable"),
+                  git(up, "rev-parse", "refs/tags/t") + "\n")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn("is not a commit", r.line("devvm"))
+
+
 class ReadmeCommands(unittest.TestCase):
     """The README's commands as written, with its addresses replaced by the scratch ones."""
 
