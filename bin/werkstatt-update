@@ -737,6 +737,7 @@ def ask_and_move(name, commit, clone):
                 clone.mark_address(url)
             clone.fetch(url, "+refs/heads/*:%s%s/*" % (BRANCHES, remote),
                         "%s %s" % (remote, shown(url)))
+        clone.refuse_forged_objects()  # before ancestry decides "on a branch" or "release"
         present = clone.git("cat-file", "-t", commit, ok=(0, 1, 128)).stdout.strip() == b"commit"
         branches = []
         if present and urls:  # without a pattern, for-each-ref would list every ref

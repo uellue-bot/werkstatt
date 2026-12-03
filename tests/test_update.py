@@ -752,6 +752,29 @@ class Candidate(unittest.TestCase):
             self.assertIn("terminal", r.err)
             self.assertEqual(p.head("werkstatt"), before)
 
+    def test_forged_ancestry_does_not_make_a_candidate_a_release(self):
+        # A root commit O on a branch of the fork; the first release's commit, forged in a pack
+        # under its id, names O as its parent, so that stable seems to contain O.
+        with Pair() as p:
+            clone, fork = p.clone["werkstatt"], p.fork["werkstatt"]
+            first = p.head("werkstatt")
+            p.release("werkstatt", p.commit("werkstatt", "second release"))
+            self.assertEqual(p.run().status, 0)
+            second = p.head("werkstatt")
+            tree = git(fork, "rev-parse", "HEAD^{tree}")
+            orphan = git(fork, "commit-tree", "-m", "a root commit on the fork", tree)
+            git(fork, "branch", "orphan", orphan)
+            raw = subprocess.run(["git", "cat-file", "commit", first], cwd=clone, env=GIT_ENV,
+                                 capture_output=True, check=True).stdout
+            tree_line, rest = raw.split(b"\n", 1)
+            forge_pack(clone, first, b"%s\nparent %s\n%s" % (tree_line, orphan.encode(), rest),
+                       b"commit")
+            r = p.run("--candidate", "werkstatt", orphan, answer="yes")
+            self.assertEqual(r.status, 1, r.all)
+            self.assertIn("git fsck", r.err)
+            self.assertNotIn("werkstatt: release", r.out)
+            self.assertEqual(p.head("werkstatt"), second)
+
     def test_the_id_of_a_tag_object(self):
         # An annotated tag of the fork's commit, its object in the clone: it is not a commit.
         with Pair() as p:
