@@ -116,6 +116,31 @@ def is_regular(path):
         return False
 
 
+FIELD = 120
+
+
+def field(text):
+    """A name, key or value from the machine user's files: printable, and at most FIELD characters."""
+    shown = printable(str(text))
+    return shown if len(shown) <= FIELD else shown[:FIELD] + "..."
+
+
+def fields(items):
+    items = sorted(items, key=str)
+    shown = ", ".join(field(i) for i in items[:MAX_ENTRIES])
+    return shown + (f", and {len(items) - MAX_ENTRIES} more" if len(items) > MAX_ENTRIES else "")
+
+
+def not_regular(path):
+    """None for a regular file; else what it is, a link named with its target and not followed."""
+    if os.path.islink(path):
+        try:
+            return f"a link to {field(os.readlink(path))}"
+        except OSError:
+            return "a link"
+    return None if is_regular(path) else "not a regular file"
+
+
 def read_json(path):
     data = read_regular(path)
     try:
@@ -159,6 +184,8 @@ def lines_of(path):
     if data is None:
         return "not a regular file"
     n = data.count(b"\n")
+    if len(data) >= READ_LIMIT:
+        return f"{n} line{'s' if n != 1 else ''} in its first {READ_LIMIT} bytes"
     return f"{n} line{'s' if n != 1 else ''}"
 
 
@@ -171,29 +198,29 @@ def own_folder(claude_dir, managed_dir):
     rows = []
     settings_path = os.path.join(claude_dir, "settings.json")
     settings = {}
-    if os.path.lexists(settings_path) and not is_regular(settings_path):
-        rows.append("  settings.json  not a regular file: not read here")
+    other = not_regular(settings_path)
+    if os.path.lexists(settings_path) and other:
+        rows.append(f"  settings.json  {other}: not read here")
     elif os.path.lexists(settings_path):
         settings = read_json(settings_path)
         if settings is None:
-            rows.append(f"  settings.json  {when(settings_path)}  not a JSON object: no session starts")
+            rows.append(f"  settings.json  {when(settings_path)}  not a JSON object, or larger than "
+                        f"{READ_LIMIT} bytes: not read here")
             settings = {}
         else:
-            keys = ", ".join(printable(str(k)) for k in sorted(settings)[:MAX_ENTRIES])
-            rows.append(f"  settings.json  {when(settings_path)}  keys: {keys or 'none'}  loads")
+            rows.append(f"  settings.json  {when(settings_path)}  keys: {fields(settings) or 'none'}  loads")
             if "hooks" in settings:
                 rows.append(f"    hooks: present; {loads('hooks', strict)}")
             if isinstance(settings.get("env"), dict):
-                names = sorted(settings["env"])
-                line = f"    env: {', '.join(printable(str(n)) for n in names[:MAX_ENTRIES])}; loads"
-                won = [n for n in names if n in placed_env]
+                line = f"    env: {fields(settings['env'])}; loads"
+                won = [n for n in settings["env"] if n in placed_env]
                 if won:
-                    line += f", but the placed settings' env wins for {', '.join(won)}"
+                    line += f", but the placed settings' env wins for {fields(won)}"
                 rows.append(line)
     for rel in ("CLAUDE.md",):
         path = os.path.join(claude_dir, rel)
         if os.path.lexists(path):
-            rows.append(f"  {rel}  {when(path)}  {lines_of(path)}  loads")
+            rows.append(f"  {rel}  {not_regular(path) or when(path) + '  ' + lines_of(path) + '  loads'}")
     for kind, files in (("rules", True), ("skills", False), ("agents", False), ("commands", False)):
         folder = os.path.join(claude_dir, kind)
         try:
@@ -203,18 +230,24 @@ def own_folder(claude_dir, managed_dir):
         status = "loads" if kind == "rules" else loads(kind, strict)
         for name in names[:MAX_ENTRIES]:
             path = os.path.join(folder, name)
+            if os.path.islink(path):
+                rows.append(f"  {kind}/{field(name)}  {not_regular(path)}  {status}")
+                continue
             extra = f"  {lines_of(path)}" if files and not os.path.isdir(path) else ""
-            rows.append(f"  {kind}/{printable(name)}  {when(path)}{extra}  {status}")
+            rows.append(f"  {kind}/{field(name)}  {when(path)}{extra}  {status}")
         if len(names) > MAX_ENTRIES:
             rows.append(f"  {kind}/: and {len(names) - MAX_ENTRIES} more")
     installed = (read_json(os.path.join(claude_dir, "plugins", "installed_plugins.json")) or {}).get("plugins", {})
     enabled = settings.get("enabledPlugins") if isinstance(settings.get("enabledPlugins"), dict) else {}
-    for plugin in sorted(p for p, on in enabled.items() if on is True)[:MAX_ENTRIES]:
+    plugins = sorted(p for p, on in enabled.items() if on is True)
+    for plugin in plugins[:MAX_ENTRIES]:
         found = installed.get(plugin) if isinstance(installed, dict) else None
         entry = found[0] if isinstance(found, list) and found and isinstance(found[0], dict) else {}
-        version = (f"version {printable(str(entry.get('version', '?')))}, commit "
-                   f"{printable(str(entry.get('gitCommitSha', '?')))[:12]}" if entry else "not installed")
-        rows.append(f"  plugin {printable(plugin)}  {version}  loads")
+        version = (f"version {field(entry.get('version', '?'))}, commit "
+                   f"{field(entry.get('gitCommitSha', '?'))[:12]}" if entry else "not installed")
+        rows.append(f"  plugin {field(plugin)}  {version}  loads")
+    if len(plugins) > MAX_ENTRIES:
+        rows.append(f"  plugins: and {len(plugins) - MAX_ENTRIES} more")
     return out + (rows or ["  holds nothing a session takes in."])
 
 
@@ -237,11 +270,12 @@ def auto_memory(claude_dir, start_dir):
         return out + ["  none yet."]
     for name in names[:MAX_ENTRIES]:
         path = os.path.join(folder, name)
-        if not is_regular(path):
-            out.append(f"  {printable(name)}  not a regular file")
+        other = not_regular(path)
+        if other:
+            out.append(f"  {field(name)}  {other}")
             continue
         size = os.lstat(path).st_size
-        out.append(f"  {printable(name)}  {size} bytes  {when(path)}  {lines_of(path)}")
+        out.append(f"  {field(name)}  {size} bytes  {when(path)}  {lines_of(path)}")
     if len(names) > MAX_ENTRIES:
         out.append(f"  and {len(names) - MAX_ENTRIES} more")
     if not names:

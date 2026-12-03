@@ -996,7 +996,7 @@ class OwnFolder(unittest.TestCase):
         # Answers file, entry 83: auto memory stays on and is shown.
         memory = os.path.join(self.claude, "projects", "-opt-werkstatt-claude-home", "memory")
         self.write("projects/-opt-werkstatt-claude-home/memory/MEMORY.md",
-                   "".join(f"- note {i}\n" for i in range(30)) + "\x1b[31mred\n")
+                   "\x1b[31mred\n" + "".join(f"- note {i}\n" for i in range(30)))
         self.write("projects/-opt-werkstatt-claude-home/memory/feedback_x.md", "f\n")
         out = "\n".join(self.mod.auto_memory(self.claude, "/opt/werkstatt/claude-home"))
         self.assertIn(memory, out)
@@ -1032,6 +1032,46 @@ class OwnFolder(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("settings.json  not a regular file", proc.stdout)
         self.assertIn("MEMORY.md  not a regular file", proc.stdout)
+
+    def test_every_field_and_listing_is_bounded(self):
+        # Third review of piece 3, point 2: long names, many entries, a large MEMORY.md, a link.
+        long = "k" * 100000
+        self.write("settings.json", json.dumps({
+            long: 1, "a\x1bkey": 1, "env": {long: "1"}, "enabledPlugins": {long + "@x": True}}))
+        for i in range(60):
+            self.write(f"skills/s{i:02}/SKILL.md", "s\n")
+        memory = "projects/-opt-werkstatt-claude-home/memory"
+        for i in range(60):
+            self.write(f"{memory}/n{i:02}.md", "n\n")
+        self.write(memory + "/MEMORY.md", "\x1b[31mfirst\n" + "w" * 5000 + "\n")
+        big = os.path.join(self.claude, memory, "big.md")
+        with open(big, "w") as f:
+            f.truncate(50 * 1024 * 1024)  # sparse: 50 MB of NUL bytes, no line break
+        proc = self.run_loaded()
+        out = proc.stdout
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertLessEqual(max(len(line) for line in out.split("\n")), 6600)
+        self.assertIn("a\\x1bkey", out)
+        self.assertNotIn("\x1b", out)
+        self.assertIn("skills/: and 10 more", out)
+        self.assertIn("skills/s49", out)
+        self.assertNotIn("skills/s50", out)
+        self.assertIn("  and 12 more", out)  # 62 files in the memory folder, 50 shown
+        self.assertIn("n47.md", out)
+        self.assertNotIn("n48.md", out)
+        self.assertIn("  | \\x1b[31mfirst", out)
+        self.assertIn("  | " + "w" * 160 + "\n", out)
+        self.assertNotIn("w" * 161, out)
+
+    def test_a_link_is_named_not_followed(self):
+        memory = os.path.join(self.claude, "projects", "-opt-werkstatt-claude-home", "memory")
+        os.makedirs(memory)
+        os.symlink("/etc/passwd", os.path.join(memory, "MEMORY.md"))
+        os.symlink("/etc/passwd", os.path.join(self.claude, "CLAUDE.md"))
+        out = self.run_loaded().stdout
+        self.assertIn("MEMORY.md  a link to /etc/passwd", out)
+        self.assertIn("CLAUDE.md  a link to /etc/passwd", out)
+        self.assertNotIn("root:", out)
 
     def test_shown_after_the_list(self):
         self.fill()
