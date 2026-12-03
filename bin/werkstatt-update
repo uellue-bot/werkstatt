@@ -109,6 +109,11 @@ class Stop(Exception):
     """This clone is not moved; the message says why."""
 
 
+class Mismatch(Stop):
+    """The clone was moved, but its files differ from the commit: its objects are not what
+    they claim to be."""
+
+
 class Refused(Exception):
     def __init__(self, message, status=1):
         super().__init__(message)
@@ -369,6 +374,14 @@ class Clone:
         if head != commit or not detached:
             raise Stop("after the checkout the clone is not at %s, detached" % commit)
         self.head = head
+        # The objects in the clone may not be what their ids say (a planted pack): hash the
+        # files that were written and compare them with the commit's ids once more.
+        changed = self.changed_files()
+        self.drop_fresh_index()
+        if changed:
+            raise Mismatch("the clone is at %s, but its files %s differ from the release: the "
+                           "clone's objects are not what their ids say; do not run code from it"
+                           % (commit, named_files(changed)))
 
 
 def stopped(name, clone, reason):
