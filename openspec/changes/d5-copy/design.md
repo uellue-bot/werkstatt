@@ -71,7 +71,7 @@ None open. d5-a is answered: merge as docker does, stop at a link in the way (an
 
 - `docker cp` itself was not run; its rules are from the page as summarised and from `--help`. The principal said "look it up, do not recall it" (answers file, 8 P), and Docker 26.1.5 is on the build machine: task 1.0 runs the six rules once before the tests are written, and corrects this change if one differs (review V14 e).
 - How tar treats hard-link and device members from a hostile archive in a new empty folder: not tried; the review tries both (tasks, 4.2).
-- The check was tried with bfs as `find`, not with GNU findutils; the expression is plain `find` syntax. A hard link in the destination to a file outside it is not a link in this sense and is written into, as docker and `cp` do.
+- The check was first tried with bfs as `find`; the build found that bfs is only a shell function of Claude Code's own shell on the build machine, that scripts get GNU findutils 4.10.0, and that the piece's three expressions give the same output with both (2026-12-03). A hard link in the destination to a file outside it is not a link in this sense. It is replaced, not written into: the merge uses `cp -a --remove-destination`, and the file outside stays unchanged (corrected after the build's review, 2026-12-03; this line said "written into" before).
 - Whether tar's own error messages show a file name's control characters as they are.
 - Whether a project in use has its own `cp` command.
 
