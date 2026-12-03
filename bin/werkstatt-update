@@ -193,6 +193,11 @@ class Clone:
         if os.path.lexists(alternates):
             raise Stop("the clone takes objects from another repository, as %s says; a first "
                        "install does not make that file: remove it" % shown(alternates))
+        attributes = os.path.join(self.gitdir, "info", "attributes")
+        if os.path.lexists(attributes):
+            raise Stop("the clone holds %s, which changes what a checkout writes (line ends, "
+                       "encodings); a first install does not make that file: remove it"
+                       % shown(attributes))
 
     def filters_off(self):
         """Every filter driver that some configuration defines, switched off."""

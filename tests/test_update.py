@@ -855,6 +855,17 @@ class TheClonesOwnConfiguration(unittest.TestCase):
             self.assertEqual(r.status, 0, r.all)
             self.assertIn(other, r.line("devvm"))
 
+    def test_an_attributes_file_in_the_clone(self):
+        # `* text eol=crlf` in .git/info/attributes changes the line ends of what is checked out
+        with Pair() as p:
+            before = p.head("devvm")
+            write(os.path.join(p.clone["devvm"], ".git", "info", "attributes"), "* text eol=crlf\n")
+            p.release("devvm", p.commit("devvm", "second release"))
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            self.assertIn("info/attributes", r.line("devvm"))
+
     def test_keys_that_tools_write_do_not_stop_it(self):
         for key, value in (("branch.main.vscode-merge-base", "origin/main"),
                            ("remote.origin.gh-resolved", "base"),
