@@ -36,7 +36,9 @@ What it is: a safeguard, not a barrier. Root in this machine can change it, the 
 the list; it knows a foreign commit only as "not mine, not upstream, not accepted", not whose it is.
 
 Exit status: 0 nothing foreign, or accepted; 1 a foreign commit; 2 wrong use, or nothing to
-compare with (no enrolment record, no checkout, no remote with the upstream URL).
+compare with (no enrolment record, no checkout, no remote with the upstream URL), or a checkout
+whose history git reads rewritten (a grafts file, a shallow clone). Replace refs (refs/replace/)
+are not followed.
 """
 import datetime
 import os
@@ -77,9 +79,21 @@ def printable(text, limit=MAX_FIELD):
 
 def git_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # GIT_NO_REPLACE_OBJECTS: a refs/replace/ ref could make a foreign commit read as another one
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
-               LC_ALL="C", PATH="/usr/bin:/bin")
+               GIT_NO_REPLACE_OBJECTS="1", LC_ALL="C", PATH="/usr/bin:/bin")
     return env
+
+
+def refuse_rewritten_history(repo):
+    """Grafts and a shallow file change which parents git reads, so the sorting could pass over a
+    commit: the check stops instead."""
+    common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip()
+    for name in ("info/grafts", "shallow"):
+        if os.path.lexists(os.path.join(common, name)):
+            raise Stop(f"the checkout has {os.path.join(common, name)}, which changes the parents git reads; "
+                       "the check cannot sort its commits. Remove the grafts file, or for a shallow clone run "
+                       "git fetch --unshallow, then check again")
 
 
 def git(repo, *args, check=True):
@@ -160,6 +174,7 @@ def check(ref):
         raise Stop(f"the checkout {printable(repo, 300)} of the enrolment record does not exist")
     if not ref or ref.startswith("-") or any(not (" " < c <= "~") for c in ref):
         raise Stop("REF must be a branch, tag or commit id in printable characters, not starting with -")
+    refuse_rewritten_history(repo)
     names = upstream_remotes(repo, url)
     if not names:
         raise Stop(f"the checkout has no remote with the upstream URL {printable(url, 300)}, so nothing can "

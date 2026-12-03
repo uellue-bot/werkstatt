@@ -188,6 +188,30 @@ class Incoming(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(self.accepted_list(), None)
 
+    # The review of the build, finding 2: a local write that would change what git reads
+
+    def test_a_replace_ref_does_not_hide_a_foreign_commit(self):
+        self.branch("own")
+        own = self.commit(self.checkout, "own", key=self.own_key)
+        self.branch("topic")
+        foreign = self.commit(self.checkout, "foreign", key=self.other_key)
+        git(self.checkout, "replace", foreign, own)
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1, out)
+        self.assertIn(f"foreign commit {foreign}", out)
+
+    def test_grafts_or_a_shallow_file_stop_the_check(self):
+        self.branch("topic")
+        foreign = self.commit(self.checkout, "foreign")
+        for name, text in (("info/grafts", foreign + "\n"), ("shallow", foreign + "\n")):
+            path = os.path.join(self.checkout, ".git", name)
+            with open(path, "w") as f:
+                f.write(text)
+            status, out, err = self.check("topic")
+            self.assertEqual(status, 2, name)
+            self.assertIn(name.split("/")[-1], err)
+            os.unlink(path)
+
     def test_the_check_changes_nothing_in_the_repository(self):
         self.branch("topic")
         self.commit(self.checkout, "foreign", key=self.other_key)
