@@ -64,6 +64,17 @@ MAX_NAMED = 10
 CHECKS = ("the repository's check", "a review by an agent that did not write it",
           "the hallway test", "the tests of the whole")
 
+# The keys of a clone's own configuration (.git/config) that the README's first install leaves
+# (git clone, git remote add --no-tags) or that git itself writes there. Any other key stops the
+# command for that clone: a candidate's code may have set one that redirects a fetch or runs a
+# program. Git may add a key in a later version; add it here, with the version that writes it.
+EXPECTED_KEYS = re.compile(
+    r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase"
+    r"|precomposeunicode|symlinks)"
+    r"|extensions\.(objectformat|refstorage)"
+    r"|remote\.(origin|candidate)\.(url|fetch|tagopt)"
+    r"|branch\.[^\n\0]+\.(remote|merge)")
+
 # Settings for every git call. Filters named in any configuration are switched off per clone.
 SAFE_CONFIG = (("core.hooksPath", os.devnull), ("core.fsmonitor", "false"),
                ("core.attributesFile", os.devnull), ("submodule.recurse", "false"),
@@ -138,6 +149,7 @@ class Clone:
                 or not os.path.isdir(self.gitdir):
             raise Stop("%s is not a clone with a .git folder of its own; the README's first "
                        "install makes it" % shown(self.path))
+        self.refuse_own_configuration()
         self.env = base_env(SAFE_CONFIG + self.filters_off())
         self.head = self.commit_of("HEAD")
         if self.head is None:
@@ -155,6 +167,22 @@ class Clone:
         if proc.returncode not in ok:
             raise Stop("git %s failed: %s" % (args[0], git_message(proc)))
         return proc
+
+    def refuse_own_configuration(self):
+        """Stop on a key of .git/config that a first install does not set, and on an
+        alternates file: either can redirect a fetch or run a program."""
+        out = self.git("config", "--local", "-z", "--name-only", "--list", ok=(0, 1)).stdout
+        for key in out.split(b"\0"):
+            if key and not EXPECTED_KEYS.fullmatch(key.decode("utf-8", "surrogateescape")):
+                raise Stop("the clone's own configuration holds %s, which a first install does "
+                           "not set and which can redirect a fetch or run a program; look at it "
+                           "with git -C %s config --local --list and remove it with git -C %s "
+                           "config --unset-all %s"
+                           % (shown(key), shown(self.path), shown(self.path), shown(key)))
+        alternates = os.path.join(self.gitdir, "objects", "info", "alternates")
+        if os.path.lexists(alternates):
+            raise Stop("the clone takes objects from another repository, as %s says; a first "
+                       "install does not make that file: remove it" % shown(alternates))
 
     def filters_off(self):
         """Every filter driver that some configuration defines, switched off."""
@@ -197,8 +225,12 @@ class Clone:
         if proc.returncode != 0:
             return None
         url = proc.stdout.rstrip(b"\n")
-        if not url or url.startswith(b"-") or not re.fullmatch(rb"[\x21-\x7e]+", url):
-            raise Stop("the address of the remote %s is not usable: %s" % (remote, shown(url)))
+        for step in range(2):
+            if not url or url.startswith(b"-") or not re.fullmatch(rb"[\x21-\x7e]+", url):
+                raise Stop("the address of the remote %s is not usable: %s"
+                           % (remote, shown(url)))
+            if step == 0:  # the address git really uses, after the user's url.*.insteadOf
+                url = self.git("ls-remote", "--get-url", url).stdout.rstrip(b"\n")
         return url.decode("ascii")
 
     def changed_files(self):

@@ -345,6 +345,9 @@ class PlainUpdate(unittest.TestCase):
             self.assertIn(other, r.line("devvm"))
 
     def test_hooks_and_configuration_in_the_clone_do_not_run(self):
+        # Hooks planted in the clone's .git/hooks; a hooks path, file system monitor and filter
+        # in the user's configuration (in the clone's own configuration they stop the command,
+        # TheClonesOwnConfiguration).
         with Pair() as p:
             clone = p.clone["devvm"]
             marks = os.path.join(p.top, "marks")
@@ -356,12 +359,11 @@ class PlainUpdate(unittest.TestCase):
                               os.path.join(marks, "dir-" + hook))
             marker_script(os.path.join(p.top, "fsmonitor"), os.path.join(marks, "fsmonitor"))
             marker_script(os.path.join(p.top, "filter"), os.path.join(marks, "filter"))
-            for key, value in (("core.hooksPath", hooks),
-                               ("core.fsmonitor", os.path.join(p.top, "fsmonitor")),
-                               ("filter.evil.smudge", os.path.join(p.top, "filter")),
-                               ("filter.evil.clean", os.path.join(p.top, "filter")),
-                               ("filter.evil.required", "true")):
-                git(clone, "config", key, value)
+            write(os.path.join(p.home, ".gitconfig"),
+                  '[core]\n\thooksPath = %s\n\tfsmonitor = %s\n[filter "evil"]\n\tsmudge = %s\n'
+                  '\tclean = %s\n\trequired = true\n'
+                  % (hooks, os.path.join(p.top, "fsmonitor"), os.path.join(p.top, "filter"),
+                     os.path.join(p.top, "filter")))
             new = p.commit("devvm", "release with a filter",
                            {".gitattributes": "* filter=evil\n", "README": "plain\n"})
             p.release("devvm", new)
@@ -410,7 +412,7 @@ class PlainUpdate(unittest.TestCase):
             git(up, "commit", "-q", "-m", "adds a submodule")
             new = git(up, "rev-parse", "HEAD")
             p.release("devvm", new)
-            git(p.clone["devvm"], "config", "submodule.recurse", "true")
+            write(os.path.join(p.home, ".gitconfig"), "[submodule]\n\trecurse = true\n")
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
             self.assertEqual(p.head("devvm"), new)
@@ -697,6 +699,75 @@ class DevvmOnThePath(unittest.TestCase):
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
             self.assertNotIn("not moved", r.out)
+
+
+class TheClonesOwnConfiguration(unittest.TestCase):
+    """A candidate's code ran as the principal and may have left configuration in the clone."""
+
+    def test_insteadof_in_the_clone(self):
+        with Pair() as p:
+            before = p.head("devvm")
+            git(p.fork["devvm"], "branch", "-f", "stable", p.feature["devvm"])
+            git(p.clone["devvm"], "config", "url.%s.insteadOf" % p.fork["devvm"], p.up["devvm"])
+            for args in ((), ("--status",)):
+                r = p.run(*args)
+                self.assertNotEqual(r.status, 0, r.all)
+                line = r.line("devvm")
+                self.assertIn("url.%s.insteadof" % p.fork["devvm"], line)
+                self.assertIn("config --unset-all", line)
+                self.assertNotIn("release", line)
+                self.assertEqual(p.head("devvm"), before)
+
+    def test_alternates_and_programs_in_the_clone_do_not_run(self):
+        with Pair() as p:
+            marks = os.path.join(p.top, "marks")
+            os.makedirs(marks)
+            clone = p.clone["devvm"]
+            other = os.path.join(p.top, "alt.git")
+            git(p.top, "clone", "-q", "--bare", p.up["devvm"], other)
+            write(os.path.join(clone, ".git", "objects", "info", "alternates"),
+                  os.path.join(other, "objects") + "\n")
+            marker_script(os.path.join(p.top, "altrefs"), os.path.join(marks, "altrefs"))
+            git(clone, "config", "core.alternateRefsCommand", os.path.join(p.top, "altrefs"))
+            werk = p.clone["werkstatt"]
+            git(werk, "remote", "set-url", "origin", "ssh://example.invalid/x")
+            write(os.path.join(p.top, "ssh"), "#!/bin/sh\ntouch '%s'\nexit 1\n"
+                  % os.path.join(marks, "ssh"), 0o755)
+            git(werk, "config", "core.sshCommand", os.path.join(p.top, "ssh"))
+            p.release("devvm", p.commit("devvm", "second release"))
+            for args in ((), ("--status",)):
+                r = p.run(*args)
+                self.assertNotEqual(r.status, 0, r.all)
+                self.assertEqual(os.listdir(marks), [])
+                self.assertIn("core.sshcommand", r.line("werkstatt"))
+            git(clone, "config", "--unset", "core.alternateRefsCommand")
+            r = p.run()
+            self.assertIn("alternates", r.line("devvm"))
+
+    def test_the_address_really_used_is_printed(self):
+        # an insteadOf of the user's own configuration is the principal's; the line shows its effect
+        with Pair() as p:
+            other = os.path.join(p.top, "mirror.git")
+            git(p.top, "clone", "-q", "--bare", p.up["devvm"], other)
+            write(os.path.join(p.home, ".gitconfig"),
+                  '[url "%s"]\n\tinsteadOf = %s\n' % (other, p.up["devvm"]))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertIn(other, r.line("devvm"))
+
+    def test_a_first_install_updated_ten_times_never_trips_it(self):
+        with Pair() as p:
+            for i in range(10):
+                for n in NAMES:
+                    p.release(n, p.commit(n, "release %d" % i))
+                if i == 4:
+                    r = p.run("--candidate", "werkstatt", p.feature["werkstatt"], answer="yes")
+                    self.assertEqual(r.status, 0, r.all)
+                for args in ((), ("--status",)):
+                    r = p.run(*args)
+                    self.assertEqual(r.status, 0, r.all)
+                for n in NAMES:
+                    self.assertEqual(p.head(n), p.stable(n))
 
 
 class ReadmeCommands(unittest.TestCase):
