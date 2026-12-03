@@ -848,6 +848,21 @@ class TheRecordIsNotTheRelease(unittest.TestCase):
             self.assertEqual(r.status, 0, r.all)
             self.assertEqual(p.head("devvm"), tip)
 
+    def test_the_record_cannot_be_written_after_the_move(self):
+        with Pair() as p:
+            lock = os.path.join(p.clone["devvm"], ".git", "refs", "werkstatt-update",
+                                "release.lock")
+            write(lock, "")
+            new = p.commit("devvm", "second release")
+            p.release("devvm", new)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            line = r.line("devvm")
+            self.assertNotIn("not moved", line)
+            self.assertIn("moved from", line)
+            self.assertIn("refs/werkstatt-update/release", line)
+
     def test_without_a_fetch_nothing_is_called_a_release(self):
         with Pair() as p:
             git(p.clone["devvm"], "remote", "set-url", "origin",

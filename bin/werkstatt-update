@@ -379,9 +379,14 @@ def plain():
                             % (old, clone.describe(tip), at, name, old))
                 else:
                     line = "release, moved from %s to %s, %s" % (old, clone.describe(tip), at)
-            for ref in (ACCEPTED, ORIGIN_STABLE):
-                clone.git("update-ref", "-m", "werkstatt-update", ref, tip)
-            clone.accepted = tip
+            try:
+                for ref in (ACCEPTED, ORIGIN_STABLE):
+                    clone.git("update-ref", "-m", "werkstatt-update", ref, tip)
+                clone.accepted = tip
+            except Stop as stop:
+                line += ("; but the record of the release, %s, could not be written: %s; the "
+                         "next plain update may stop for this clone" % (ACCEPTED, stop))
+                status = 1
             print("%s: %s" % (name, line))
             if name == "devvm":
                 devvm_note(clone)
