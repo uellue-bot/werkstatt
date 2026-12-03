@@ -137,7 +137,7 @@ After the review (`openspec/reviews/2026-12-02-specifications.md`). One comment 
 
 - **78** (finding V4) The bot's fork as the source of an agent machine: choice (b), no refusal; the trust question says in plain words when the remote belongs to the bot's account. "That is my preference. Warn, say what is what, but no refusal. Especially for testing this will be legitimate. And no matter who created the repository, I have to think and check that it is safe. Also, we have these monitoring scripts as an additional safeguard, and also general monitoring of bot activities." [D 117: 296]
 - **79** (finding V11) Piece d2 is withdrawn; d7 takes its one line: "Yes sounds reasonable. KISS" [D 117: 297]
-- **80** (the ceiling), put in a later comment on the same issue: no reply yet.
+- **80** (the ceiling), in a second comment on the same issue, under choice (b): "Let's go with a $400 ceiling then. Cost of doing business, and in particular hallway tests will be important." The ceiling is $400; the review mark is $300. [D 118: 298]
 
 ## Cost, model, merging
 

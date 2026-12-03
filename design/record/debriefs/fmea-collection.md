@@ -3251,3 +3251,27 @@ As its question 79, whether piece d2 (the site lock) is withdrawn, since the mar
 - Not recorded as rounds: the principal's answers of 2026-12-02 on issues 12, 14 and 15 about the specifications; they are in `openspec/stage-3-answers.md` with their words.
 
 The next free item number is 298.
+
+## Round 118, 2026-12-03: the ceiling for stage 3 is $400
+
+Written by the build session on the build machine (Claude Code, Fable 5.2), like round 115. Not reviewed by a person as a text. The principal's words are from a second comment by the account `uellue` on `uellue-bot/werkstatt` issue 16, 2026-12-03, not edited.
+
+### The principal's words
+
+The build session had reported, as its question 80, that the specifications had cost about $117 to $150 of the $300 and that the build of fifteen pieces would not fit into the rest, with three choices. Under choice (b), "You raise the ceiling now, to a figure you name":
+
+> 298 Let's go with a $400 ceiling then. Cost of doing business, and in particular hallway tests will be important.
+
+(The number 298 is added here.)
+
+### Read for its form
+
+- **298: a figure, named by the principal.** The ceiling for stage 3 up to the first try-out is $400 at list price, in place of $300 [D 110: 284]. How a ceiling is handled stays as in the plan's section 6: a review at three quarters ($300), a stop with a quarter left unless the principal says otherwise. That hallway tests matter is the principal's remark and no new rule.
+
+### Done
+
+- `design/plan.md`, section 1: the ceiling, marked [D 118: 298]. The command in section 2 keeps the figure with which the session was started.
+- `design/README.md`: the collection holds rounds 1 to 118.
+- `openspec/stage-3-answers.md`: answer 80.
+
+The next free item number is 299.
