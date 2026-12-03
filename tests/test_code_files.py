@@ -906,6 +906,41 @@ class InDoubt(unittest.TestCase):
             self.assertEqual(r.status, 0, r.err)
             self.assertEqual(r.listed(), {'"x.py"': "not declared quiet"})
 
+    def test_git_dir_of_the_caller_does_not_redirect_names(self):
+        # A GIT_DIR in the environment names another repository whose main is elsewhere.
+        with Scratch() as s, Scratch() as other:
+            declare(s, "")
+            b = s.commit()
+            s.write("x.py", "a\n")
+            s.commit()
+            other.write("y.py", "a\n")
+            other.commit()
+            env = dict(GIT_ENV, GIT_DIR=os.path.join(other.root, ".git"))
+            r = s.run(b, "main", env=env)
+            self.assertEqual(r.status, 0, r.err)
+            self.assertEqual(r.listed(), {'"x.py"': "not declared quiet"})
+
+    def test_missing_commit_is_not_fetched_from_promisor(self):
+        # Resolving a commit missing from a partial clone must not start the promisor remote.
+        with Scratch() as s:
+            b = s.commit()
+            s.write("x.py", "a\n")
+            s.commit()
+            git(s.root, "config", "uploadpack.allowFilter", "true")
+            clone = os.path.join(s.top, "partial")
+            git(s.top, "clone", "-q", "--bare", "--no-local", "--filter=blob:none",
+                "file://" + s.root, clone)
+            marker = os.path.join(s.top, "fetched")
+            prog = os.path.join(s.top, "remote.sh")
+            with open(prog, "w") as f:
+                f.write(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
+            os.chmod(prog, 0o755)
+            git(clone, "config", "remote.origin.url", f"ext::{prog} %S")
+            git(clone, "config", "protocol.ext.allow", "always")
+            r = s.run(b, "1" * 40, repo=clone)
+            self.assertEqual(r.status, 2)
+            self.assertFalse(os.path.exists(marker), "the promisor remote was started")
+
     def test_partial_clone_fetches_nothing(self):
         # A blob missing from a partial clone is not fetched: the file counts as code.
         with Scratch() as s:
