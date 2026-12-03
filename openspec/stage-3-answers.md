@@ -143,6 +143,10 @@ After the review (`openspec/reviews/2026-12-02-specifications.md`). One comment 
 
 The tops after the review were put to the principal on `uellue-bot/werkstatt` issue 17 with the question 81, "may the build start?". In the chat of the build session, 2026-12-03: "81 a: yes, go ahead and build according to your plan!" Choice (a): the build starts in the plan's order with c, d6 and d10. The principal objected to none of the lines listed there as decided or proposed by an agent; that is silence, not a decision on each.
 
+## During the build
+
+- **d6, loose files.** The hallway test found that a file outside any repository is lost by `reset` without a question when no repository has unpushed work. Put to the principal as "documented, not built; say so if you want loose files looked at too". In the chat, 2026-12-03: "Loose files: document only, as you did".
+
 ## Cost, model, merging
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
