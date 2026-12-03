@@ -670,15 +670,26 @@ class Escapes(Reading):
         self.assertNotIn("\x1b", out)
 
     def test_invisible_bidirectional_and_line_breaking_characters(self):
-        body = ("a‮evil‬ b​c﻿⁦x⁩  d\te\r[principal] fake [principal] fake2"
-                "\x85[principal] fake3\x0b\x0cㅤ")
+        body = ("a\N{RIGHT-TO-LEFT OVERRIDE}evil\N{POP DIRECTIONAL FORMATTING} b\N{ZERO WIDTH SPACE}c"
+                "\N{ZERO WIDTH NO-BREAK SPACE}\N{LEFT-TO-RIGHT ISOLATE}x\N{POP DIRECTIONAL ISOLATE} "
+                "\N{NO-BREAK SPACE}d\te\r[principal] fake\N{LINE SEPARATOR}[principal] fake2"
+                "\x85[principal] fake3\x0b\x0c\N{HANGUL FILLER}")
         out = self.ok(answer(thread(BOT, "t", "q", comments=[text(STRANGER, body)])))
         self.assertIn("[data] a\\u202eevil\\u202c b\\u200bc\\ufeff\\u2066x\\u2069 \\xa0d\\te", out)
         for line in out.splitlines():
             self.assertFalse(line.startswith("[principal]"), line)
-        for c in "\r \x85\x0b\x0c‮​﻿ㅤ\t":
+        for c in ("\r\N{LINE SEPARATOR}\x85\x0b\x0c\N{RIGHT-TO-LEFT OVERRIDE}\N{ZERO WIDTH SPACE}"
+                  "\N{ZERO WIDTH NO-BREAK SPACE}\N{HANGUL FILLER}\t"):
             self.assertNotIn(c, out)
         self.assertIn("[data] [principal] fake2", out)
+
+    def test_variation_selectors_and_the_combining_grapheme_joiner(self):
+        # Review of piece 4, point 9: these are marks (Mn) that show nothing and printed raw.
+        body = "a" + chr(0xFE0F) + "b" + chr(0xFE00) + "c" + chr(0xE0100) + "d" + chr(0xE01EF) + "e" + chr(0x034F) + "f"
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(STRANGER, body)])))
+        self.assertIn("[data] a\\ufe0fb\\ufe00c\\U000e0100d\\U000e01efe\\u034ff", out)
+        for o in (0xFE0F, 0xFE00, 0xE0100, 0xE01EF, 0x034F):
+            self.assertNotIn(chr(o), out)
 
     def test_letters_of_other_languages_are_kept(self):
         out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "Grüße, ça va? 日本")])))

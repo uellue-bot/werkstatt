@@ -537,6 +537,9 @@ def draft_mark(body):
 # ---------------------------------------------------------------- printing
 
 INVISIBLE_LETTERS = {0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800, 0x180E}
+# Marks that show nothing of their own: variation selectors (also Mongolian ones) and the combining
+# grapheme joiner.
+INVISIBLE_LETTERS |= set(range(0xFE00, 0xFE10)) | set(range(0xE0100, 0xE01F0)) | {0x180B, 0x180C, 0x180D, 0x180F, 0x034F}
 
 
 def escaped(text):
