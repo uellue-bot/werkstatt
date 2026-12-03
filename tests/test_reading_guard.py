@@ -271,6 +271,19 @@ class Forms(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(guard.decide(bash(command)))
 
+    def test_gh_api_and_a_fetcher_judge_an_address_alike(self):
+        # Review of piece 4, point 7: curl on users/X/events and /issues passed where gh api was denied.
+        for path in ("users/x/events", "issues", "user/issues", "orgs/o/issues", "networks/o/r/events",
+                     "repos/o/r/issues/3", "repos/o/r/pulls/2/comments", "search/issues?q=x", "notifications",
+                     "gists/1/comments", "repos/o/r/releases/latest", "users/x", "repos/o/r",
+                     "repos/o/r/commits/abc"):
+            with self.subTest(path=path):
+                via_gh = guard.decide(bash(f"gh api '{path}'")) is not None
+                for fetch in (f"curl -s 'https://api.github.com/{path}'", f"wget -qO- api.github.com/{path}"):
+                    self.assertEqual(guard.decide(bash(fetch)) is not None, via_gh, fetch)
+        for path in ("users/x/events", "issues", "user/issues"):
+            self.assertIsNotNone(guard.decide(bash(f"curl https://api.github.com/{path}")), path)
+
     def test_web_fetch(self):
         for url in ("https://api.github.com/repos/o/r/releases/latest", "https://api.github.com/",
                     "https://github.com/o/r/pull/2", "github.com/o/r/issues/1", "https://GitHub.com./o/r/issues/1",

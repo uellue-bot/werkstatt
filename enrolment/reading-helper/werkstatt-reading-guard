@@ -48,7 +48,9 @@ SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
 FETCHER = re.compile(r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
                      r"perl|ruby|php|openssl)(?=\s|$)")
 TEXT_FIELDS = re.compile(r"--json[\s=]*[^-]*\b(body|comments|reviews|latestReviews|title)\b")
-API_TEXT_PATH = re.compile(r"(issues|pulls|discussions|events|comments|notifications|timeline|reviews)\b")
+# The parts of an address of GitHub's API that read tracker text: one list for gh api and for fetchers.
+API_TEXT_WORDS = r"(issues|pulls|discussions|events|comments|notifications|timeline|reviews)"
+API_TEXT_PATH = re.compile(API_TEXT_WORDS + r"\b")
 GRAPHQL = re.compile(r"(^|[\s/])graphql(\s|$)")
 MUTATION = re.compile(r"\bquery=\s*mutation\b")
 REST_WRITE = re.compile(r"(-X|--method)[\s=]*(POST|PATCH|PUT|DELETE)\b|(^|\s)(-f|-F|--field|--raw-field|--input)"
@@ -56,8 +58,7 @@ REST_WRITE = re.compile(r"(-X|--method)[\s=]*(POST|PATCH|PUT|DELETE)\b|(^|\s)(-f
 REST_GET = re.compile(r"(-X|--method)[\s=]*GET\b", re.I)
 # GitHub's API, and the pages of an issue, pull request, discussion or commit (with its comments).
 PAGE_PATH = re.compile(r"/+[^/]+/+[^/]+/+(issues|pull|pulls|discussions|commit|commits)(/|$)", re.I)
-API_PATH = re.compile(r"/+(repos|repositories)/.*?\b(issues|pulls|discussions|events|comments|timeline|reviews)\b"
-                      r"|/+graphql\b|/+notifications\b|/+search/+issues\b", re.I)
+API_PATH = re.compile(API_TEXT_WORDS + r"\b|/+graphql\b", re.I)
 URLISH = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?[^\s/'\"]*github\.com\.?(?::[0-9]+)?(?:/[^\s'\"]*)?", re.I)
 
 
