@@ -17,12 +17,14 @@
 # devvm's settings are read from ~/.config/devvm/site.env and copied, with the enrolment's four
 # lines added, into a HOME of this run's own; the real site.env is not changed. The host's own gh
 # login pushes and deletes the egg's branch on the fork. Neither token is printed.
+# It stops at the first step that fails, and does not start when a VM p6-whole exists.
 # Exit status 0 when every step passed and the harmless input was reported.
 set -euo pipefail
 
 commit=${1:?usage: enrolment-whole.sh COMMIT BOT_TOKEN_FILE}
 bot_token=${2:?usage: enrolment-whole.sh COMMIT BOT_TOKEN_FILE}
 devvm=${DEVVM:-/home/dev/devvm/devvm}
+lock=${VM_LOCK:-/home/dev/wt/vm.lock}   # the lock for nested VMs; another only in this script's own tests
 vm=p6-whole
 upstream=https://github.com/werkstatt-sandbox/sandbox
 fork=https://github.com/uellue-bot/sandbox
@@ -40,7 +42,7 @@ cleanup() {
         HOME=$real_home git -C "$TMP/egg" push -q origin --delete "$egg_branch"
     fi
     if [ -n "$made_vm" ]; then
-        HOME=$TMP/home flock /home/dev/wt/vm.lock "$devvm" -n "$vm" destroy -y > /dev/null
+        HOME=$TMP/home flock "$lock" "$devvm" -n "$vm" destroy -y > /dev/null
     fi
     rm -rf -- "${TMP:?}"
 }
@@ -56,29 +58,40 @@ printf '%s\n' 'bot_name=uellue-bot' 'bot_email=uellue-bot@users.noreply.github.c
 printf '%s\n' DEVVM_ENROL_REMOTE=https://github.com/uellue-bot/werkstatt "DEVVM_ENROL_COMMIT=$commit" \
     DEVVM_ENROL_SCRIPT=enrolment/enrol "DEVVM_ENROL_PARAMS=$TMP/params" >> "$TMP/home/.config/devvm/site.env"
 (umask 077 && echo sk-ant-oat01-made-up-for-the-test-of-the-whole > "$TMP/claude-token")
-export HOME=$TMP/home
+export HOME=$TMP/home GIT_TERMINAL_PROMPT=0
 
-failed=0
 step() { echo; echo "=== $*"; }
-check() {  # check WANT DESCRIPTION -- COMMAND...: runs it, notes whether its status was WANT
-    local want=$1 what=$2 rc=0
-    shift 3
+check() {  # check DESCRIPTION -- COMMAND...: runs it; the run stops at the first that fails
+    local what=$1 rc=0
+    shift 2
     "$@" || rc=$?
-    if [ "$rc" = "$want" ]; then echo "PASSED: $what (status $rc)"; else echo "FAILED: $what (status $rc, wanted $want)"; failed=1; fi
-    return 0
+    if [ "$rc" = 0 ]; then echo "PASSED: $what"; return 0; fi
+    echo "FAILED: $what (status $rc). The test of the whole FAILED at this step. Log: $log"
+    exit 1
 }
 
+# A machine of this name that exists is not this run's: leave it alone, and stop
+status_out=$("$devvm" -n "$vm" status 2>&1) || true
+if [ "$status_out" != "No VM $vm (see: devvm ls -a)" ]; then
+    echo "A VM $vm exists, or devvm cannot say that none does ($status_out); this run makes and destroys"
+    echo "its own. Destroy it first: flock $lock $devvm -n $vm destroy -y"
+    exit 1
+fi
+
 step "1. create the agent machine"
+# --trust-unread-definition: the run has no terminal and a HOME without remembered answers, so
+# create --from would stop at its question about the sandbox's .devvm/ (it holds none today:
+# only README.md and LICENSE). The sandbox is the test's own repository.
+check "devvm create --agent --from $upstream" -- \
+    flock "$lock" "$devvm" -n "$vm" create --agent --from "$upstream" --trust-unread-definition
 made_vm=yes
-check 0 "devvm create --agent --from $upstream" -- \
-    flock /home/dev/wt/vm.lock "$devvm" -n "$vm" create --agent --from "$upstream" --trust-unread-definition
 step "2. setup-dev with a token file: the enrolment"
-check 0 "devvm setup-dev --claude-token-file" -- "$devvm" -n "$vm" setup-dev --claude-token-file "$TMP/claude-token"
+check "devvm setup-dev --claude-token-file" -- "$devvm" -n "$vm" setup-dev --claude-token-file "$TMP/claude-token"
 step "3. the bot's GitHub token, from $bot_token"
-check 0 "gh auth login --with-token, gh auth setup-git" -- "$devvm" -n "$vm" ssh \
+check "gh auth login --with-token, gh auth setup-git" -- "$devvm" -n "$vm" ssh \
     'gh auth login --hostname github.com --git-protocol https --with-token && gh auth setup-git' < "$bot_token"
 step "4. werkstatt-done (E55)"
-check 0 "werkstatt-done" -- "$devvm" -n "$vm" ssh werkstatt-done < /dev/null
+check "werkstatt-done" -- "$devvm" -n "$vm" ssh werkstatt-done < /dev/null
 
 step "5. the harmless input: egg: foreign commit on a branch of the sandbox's fork"
 egg=p6-egg-$(date -u +%Y%m%d%H%M%S)
@@ -97,9 +110,8 @@ if [ "$rc" = 1 ] && grep -q "foreign commit $egg_commit" "$TMP/incoming" && grep
     echo "HARMLESS INPUT: reported. werkstatt-incoming listed $egg_commit (egg: foreign commit) as foreign and ended with status 1."
 else
     echo "HARMLESS INPUT: NOT reported as expected (status $rc). This is a finding about the guard."
-    failed=1
+    echo "The test of the whole FAILED. Log: $log"
+    exit 1
 fi
-
 echo
-if [ "$failed" = 0 ]; then echo "The test of the whole PASSED. Log: $log"; else echo "The test of the whole FAILED. Log: $log"; fi
-exit "$failed"
+echo "The test of the whole PASSED. Log: $log"
