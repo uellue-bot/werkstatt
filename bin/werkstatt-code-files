@@ -142,7 +142,10 @@ def resolve(target, name, what):
 
 def open_repository(path):
     """Resolve names in the repository itself; read objects through a scratch git directory."""
-    if "\n" in path or not os.path.isdir(path):
+    if "\n" in path:
+        raise Failure("%s: a repository path with a line break is not supported." % shown(path),
+                      2)
+    if not os.path.isdir(path):
         raise Failure("%s is not a directory." % shown(path), 2)
     target = Git(["-C", path], clean_env())
     proc = target.run("rev-parse", "--path-format=absolute", "--git-path", "objects",

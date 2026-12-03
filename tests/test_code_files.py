@@ -454,6 +454,13 @@ class KindsInQuietPaths(unittest.TestCase):
             h = s.commit()
             self.assertEqual(s.run(b, h).listed(), {'"docs/a.md"': "encoded run"})
 
+    def test_url_safe_encoded_run(self):
+        with Scratch() as s:
+            b = self.base(s)
+            s.write("docs/a.md", "text\n" + "ab_-" * 50 + "\n")
+            h = s.commit()
+            self.assertEqual(s.run(b, h).listed(), {'"docs/a.md"': "encoded run"})
+
     def test_short_run_is_quiet(self):
         with Scratch() as s:
             b = self.base(s)
@@ -968,8 +975,18 @@ class InDoubt(unittest.TestCase):
             b = s.commit()
             tree = git(s.root, "rev-parse", "HEAD^{tree}")
             r = s.run(b, tree)
-            self.assertNotEqual(r.status, 0)
+            self.assertEqual(r.status, 2)
+            self.assertIn("is not a commit", r.err)
             self.assertNotIn(LIST_HEADER, r.out)
+
+    def test_repository_path_with_newline(self):
+        with Scratch() as s:
+            b = s.commit()
+            odd = os.path.join(s.top, "a\nb")
+            git(s.top, "clone", "-q", "--bare", s.root, odd)
+            r = s.run(b, b, repo=odd)
+            self.assertEqual(r.status, 2)
+            self.assertIn(r"a\x0ab", r.err)
 
     def test_not_a_repository(self):
         with tempfile.TemporaryDirectory() as d:
