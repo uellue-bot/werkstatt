@@ -26,7 +26,9 @@ line "Drafted by an agent", or the line "Generated with [Claude Code](...)"). A 
 principal's deleted by another account makes all of the principal's texts of the thread
 doubtful; a deletion by the principal is named at the top and changes nothing.
 
-Each header gives the text's GitHub id and its version: the time of its last edit (or of its
+A header ("=== STANDING | kind | id | version") holds the standing first and then only the helper's
+own words, GitHub's id and times; the author, a file name and other notes follow on indented lines
+of their own, cut to 200 characters. Each header gives the text's GitHub id and its version: the time of its last edit (or of its
 creation) and the number of edits. When you act on a text, say which id and version you read.
 The first time a text is read on this machine a copy is kept in
 ~/.local/state/werkstatt/first-seen/ (under $XDG_STATE_HOME when set); a later read says when
@@ -84,6 +86,8 @@ NODE_ID = re.compile(r"[A-Za-z0-9_=-]{1,200}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 ACCOUNT_LINE = re.compile(r"([0-9]{1,20})[ \t]+([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))")
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+REVIEW_STATE = re.compile(r"[A-Z_]{1,30}")
+MAX_NOTE = 200      # characters of a note line that holds what the tracker supplies (a login, a file name)
 
 
 class Failed(Exception):
@@ -340,6 +344,26 @@ class Text:
         self.why, self.notes = list(why), list(notes)
 
 
+def judge_text(kind, raw, accounts, viewer, thread_doubtful):
+    author = raw.get("author")
+    if author is None or actor_login(author) is None:
+        return Text(kind, raw, "doubtful", ["its author cannot be read"])
+    if not is_principal(author, accounts):
+        notes = []
+        if raw.get("isMinimized"):
+            notes.append(f"hidden on GitHub (minimized: {escaped(str(raw.get('minimizedReason') or 'no reason given'))})")
+        if raw.get("lastEditedAt") and not edits_of(raw):
+            notes.append("GitHub marks it as edited, and the history of the edit cannot be read")
+        return Text(kind, raw, "data", notes=notes)
+    why = changes_by_others(raw, accounts, viewer) + thread_doubtful
+    if why:
+        return Text(kind, raw, "doubtful", why)
+    if draft_mark(raw.get("body") or ""):
+        return Text(kind, raw, "draft", [f"it carries the mark of an agent's draft: "
+                                         f"\"{escaped(draft_mark(raw['body']))[:120]}\""])
+    return Text(kind, raw, "principal")
+
+
 def judge(viewer, thread, accounts):
     """(notes for the top, the title's judgement, the texts in order)."""
     top = []
@@ -384,45 +408,35 @@ def judge(viewer, thread, accounts):
 
     texts = []
     kind_name = "pull request" if thread["__typename"] == "PullRequest" else "issue"
-    entries = [(f"the {kind_name}'s text", thread)]
+    # (kind in the helper's own words, the text, note lines of what the tracker supplies about it)
+    entries = [(f"the {kind_name}'s text", thread, [])]
     for i, c in enumerate(thread["comments"]["nodes"]):
-        entries.append((f"comment {i + 1} of {len(thread['comments']['nodes'])}", c))
+        entries.append((f"comment {i + 1} of {len(thread['comments']['nodes'])}", c, []))
     if thread["__typename"] == "PullRequest":
         reviews = thread["reviews"]["nodes"]
         for i, r in enumerate(reviews):
-            entries.append((f"review {i + 1} of {len(reviews)} ({escaped(str(r.get('state')))})", r))
+            state = r.get("state")
+            if not isinstance(state, str) or not REVIEW_STATE.fullmatch(state):
+                raise Failed(f"an answer of GitHub lacks the state of review {i + 1}")
+            entries.append((f"review {i + 1} of {len(reviews)} ({state})", r, []))
             rcs = r["comments"]["nodes"]
             for j, rc in enumerate(rcs):
-                entries.append((f"review comment {j + 1} of {len(rcs)} of review {i + 1}, on the file "
-                                f"{escaped(str(rc.get('path')))}", rc))
+                entries.append((f"review comment {j + 1} of {len(rcs)} of review {i + 1}", rc,
+                                [f"on the file: {escaped(str(rc.get('path')))}"]))
     if len(entries) > MAX_TEXTS:
         raise Failed(f"the thread holds more than {MAX_TEXTS} texts")
 
-    for kind, raw in entries:
+    for kind, raw, lead in entries:
         for field in ("id", "createdAt"):
             need(raw.get(field), str, f"the {field} of {kind}")
+        if not NODE_ID.fullmatch(raw["id"]) or not TIME.fullmatch(raw["createdAt"]) or \
+                (raw.get("lastEditedAt") is not None and not TIME.fullmatch(str(raw["lastEditedAt"]))):
+            raise Failed(f"an answer of GitHub gives an id or a time of {kind} in a form the helper does not take")
         if raw.get("body") is not None:
             need(raw["body"], str, f"the text of {kind}")
-        author = raw.get("author")
-        if author is None or actor_login(author) is None:
-            texts.append(Text(kind, raw, "doubtful", ["its author cannot be read"]))
-            continue
-        if not is_principal(author, accounts):
-            notes = []
-            if raw.get("isMinimized"):
-                notes.append(f"hidden on GitHub (minimized: {escaped(str(raw.get('minimizedReason') or 'no reason given'))})")
-            if raw.get("lastEditedAt") and not edits_of(raw):
-                notes.append("GitHub marks it as edited, and the history of the edit cannot be read")
-            texts.append(Text(kind, raw, "data", notes=notes))
-            continue
-        why = changes_by_others(raw, accounts, viewer) + thread_doubtful
-        if why:
-            texts.append(Text(kind, raw, "doubtful", why))
-        elif draft_mark(raw.get("body") or ""):
-            texts.append(Text(kind, raw, "draft", [f"it carries the mark of an agent's draft: "
-                                                   f"\"{escaped(draft_mark(raw['body']))[:120]}\""]))
-        else:
-            texts.append(Text(kind, raw, "principal"))
+        t = judge_text(kind, raw, accounts, viewer, thread_doubtful)
+        t.notes[:0] = lead
+        texts.append(t)
 
     # A change after the principal's text: a text or the title edited after a text of the
     # principal's that came later than it.
@@ -580,8 +594,13 @@ def version_words(raw):
     return f"created {escaped(raw['createdAt'])}, not edited"
 
 
-STANDING_WORDS = {"principal": "the principal's", "data": "data", "draft": "data (an agent's draft)",
+STANDING_WORDS = {"principal": "THE PRINCIPAL'S", "data": "DATA", "draft": "DATA (an agent's draft)",
                   "doubtful": "DOUBTFUL, content withheld"}
+
+
+def note_line(text):
+    """A note under a header: indented, and cut to MAX_NOTE characters (its parts are escaped already)."""
+    return "    " + (text if len(text) <= MAX_NOTE else text[:MAX_NOTE] + " (cut)")
 
 
 def render(owner, name, number, viewer, thread, accounts, accounts_note, top, title, texts, seen, now):
@@ -603,9 +622,11 @@ def render(owner, name, number, viewer, thread, accounts, accounts_note, top, ti
         out.append("")
 
     standing, why, title_after, title_time, renames = title
-    head = (f"=== title | of the {kind_name} opened by {account_label(thread.get('author'), accounts)} | "
-            f"{renames} rename{'s' if renames != 1 else ''} | {STANDING_WORDS[standing]}")
-    out.append(head)
+    # A header holds the standing first and then only the helper's own words, GitHub's id and times;
+    # what the tracker's users supply (logins, file names) goes on note lines of its own, cut.
+    out.append(f"=== {STANDING_WORDS[standing]} | title of the {kind_name} | "
+               f"{renames} rename{'s' if renames != 1 else ''}")
+    out.append(note_line("opened by " + account_label(thread.get("author"), accounts)))
     if title_after:
         out.append("    " + title_after)
     seen_note = seen.get(("title", thread["id"]))
@@ -623,10 +644,10 @@ def render(owner, name, number, viewer, thread, accounts, accounts_note, top, ti
     for t in texts:
         counts[t.standing] += 1
         raw = t.raw
-        out.append(f"=== {t.kind} | id {escaped(raw['id'])} | by {account_label(raw.get('author'), accounts)} | "
-                   f"{version_words(raw)} | {STANDING_WORDS[t.standing]}")
+        out.append(f"=== {STANDING_WORDS[t.standing]} | {t.kind} | id {raw['id']} | {version_words(raw)}")
+        out.append(note_line("by " + account_label(raw.get("author"), accounts)))
         for note in t.notes:
-            out.append("    " + note)
+            out.append(note_line(note))
         seen_note = seen.get(("text", raw["id"]))
         if seen_note:
             out.append("    " + seen_note)

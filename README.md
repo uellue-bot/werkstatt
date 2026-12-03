@@ -64,7 +64,7 @@ werkstatt-read uellue-bot/sandbox 1      # OWNER/REPO NUMBER of an issue or a pu
 werkstatt-read --help                    # what it prints and what the marks mean
 ```
 
-**What it prints.** The title, the text, every comment, review and review comment, each under a header with its kind, its GitHub id, its author (login and account number), its version (the time of its last edit or of its creation, and the number of edits) and its standing. Every line of a text starts with a mark; a line without a mark is the helper's own, so a text cannot pass a line off as a header.
+**What it prints.** The title, the text, every comment, review and review comment, each under a header `=== STANDING | kind | id | version`: its standing first (`THE PRINCIPAL'S`, `DATA`, `DOUBTFUL, content withheld`), then the helper's own words for its kind, its GitHub id, and its version (the time of its last edit or of its creation, and the number of edits). What the tracker's users supply about a text, its author (login and account number) and a review comment's file name, stands on indented note lines below, cut to 200 characters. Every line of a text starts with a mark; a line without a mark is the helper's own, so a text cannot pass a line off as a header.
 
 | Mark | Meaning |
 |---|---|
