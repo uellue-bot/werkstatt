@@ -6,9 +6,7 @@
 
 **Changes for you:** four new lines in `site.env`.
 
-**Decided by you:** the workstation sends the tree; the four lines stay in `site.env`.
-
-**To decide (d7-e):** the enrolment's upstream is the remote you typed at `create`. If that is a fork, the fork supplies the session's rules.
+**Decided by you:** the workstation sends the tree; the four lines stay in `site.env`; the enrolment's upstream is the remote you typed at `create`, also when that is the bot's fork.
 
 ## For agents
 
@@ -22,8 +20,7 @@ Not reviewed by a person. Written 2026-12-02 by an agent (Claude Code, Fable 5.2
 
 **What changes towards the user.** The lines `DEVVM_ENROL_REMOTE`, `DEVVM_ENROL_COMMIT`, `DEVVM_ENROL_SCRIPT` and `DEVVM_ENROL_PARAMS` in `~/.config/devvm/site.env`.
 
-**Premises nobody confirmed.** Every name and path in the table is an agent's proposal. That parameters travel as a file is a proposal (26 E says "a parameter of the enrolment until the site file exists", not how). That `--upstream` is the remote typed at `create` follows from d3 and is open with the principal (`design.md`, decision 10).
-
+**Premises nobody confirmed.** Every name and path in the table is an agent's proposal. That parameters travel as a file is a proposal (26 E says "a parameter of the enrolment until the site file exists", not how).
 **Must-examples.** None of `design/examples.md` is of the interface alone; the two scenarios come from issue 7's acceptance line and are marked.
 
 **Not a guard.** The interface keeps nothing out by itself. What it must not weaken is row I1 (neither a project nor the environment names what runs in a machine) and row I9 (only the Claude token crosses as a secret); the guards are named in the two changes that build the sides.

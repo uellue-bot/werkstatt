@@ -21,7 +21,7 @@ devvm at `2649ab5` sends its own script into a VM with `vm_run` (script line 496
 | 8 | I7: a second call is allowed. | E56 | yes |
 | 9 | The interface applies to a VM that carries the mark of an agent machine, set at `devvm -n VM create --agent --from REMOTE` and defined in the change `d7-devvm-agent-machine`. The `DEVVM_ENROL_*` lines stay in `site.env`: they belong to the workstation, not to one VM. On an ordinary VM they have no effect. | the principal, answer 76 P ("The enrolment's own values stay in `site.env`") | yes |
 
-| 10 | I3: `--upstream` is today the remote named with `--from` at `create`, read from the definition stored for the VM. Nothing checks that it is the principal's repository. With d3's list gone, "A VM is created from the principal's repository, never the bot's fork" (D 27, 31, 34) is no longer enforced, and a fork typed as `--from` reaches pieces 3 and 6 as upstream. **Not solved here; it is open with the principal** (question d7-e). | as it stands: follows from d3; the question: the review's V4 | yes |
+| 10 | I3: `--upstream` is the remote named with `--from` at `create`, read from the definition stored for the VM, also when that is the bot's fork. "A VM is created from the principal's repository, never the bot's fork" (D 27, 31, 34) no longer holds: the fork may be the source, the question at `create` says in plain words when the remote belongs to the bot's account (`DEVVM_AGENT_ACCOUNT`, change `d7-devvm-agent-machine`), and nothing is refused. What the fork as upstream means in the machine is said by pieces 6 and 3. | the principal, answer 78 P: "Warn, say what is what, but no refusal. Especially for testing this will be legitimate." [D 117: 296]; the question was the review's V4 | yes |
 | 11 | I3: `--checkout` is always given, as the path where `create` clones, also when that clone failed (a private work remote, d3's decision 9). What the machine half does without a checkout is the change `6-enrolment-machine-half`. | the review's V12 | yes |
 
 ## Checked, and not
@@ -35,9 +35,7 @@ The host half is to send the bot's GitHub token "into the VM over SSH's standard
 
 ## Questions for the principal
 
-- **d7-e** (from the review's V4; it is put to the principal with the change `d3-create-from-remote`) May the remote a machine is created from be a fork? Today it then becomes the enrolment's upstream: its default branch supplies the session's `CLAUDE.md` (piece 3), and `werkstatt-incoming` passes its commits as "from upstream" (piece 6). The review's choices: accept it as part of the trial; or d3's question says in words when the remote's owner is new to the workstation; or the enrolment's upstream is given apart from `--from`. No lean is taken here; the third would change row I3.
-
-Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 53): the tree is sent from the workstation (decision 1), with the condition that it is smooth: `setup-dev` sends it without a further step of the principal's. Answer 76: how a machine is marked (decision 9).
+None is open. Question d7-e, whether the remote a machine is created from may be a fork, was answered on 2026-12-03 (answer 78): yes, with a warning and no refusal (decision 10). Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 53): the tree is sent from the workstation (decision 1), with the condition that it is smooth: `setup-dev` sends it without a further step of the principal's. Answer 76: how a machine is marked (decision 9).
 
 ## Who builds, who reviews
 
