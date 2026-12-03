@@ -36,8 +36,10 @@ repository and on a checkout.
 
 It points and clears nothing: the exit status is 0 whether or not a file counts as code. Every
 string that comes from the repository is printed with bytes outside printable ASCII as \\xNN,
-and the list of code files comes last. Exit status 2: wrong arguments or a name that is not a
-commit; 1: git failed; in both cases no list is printed.
+and the list of code files comes last. When HEAD does not contain BASE, one line says so (a note).
+Exit status 2, with no list: wrong arguments; a name that is not a commit or fits more than one
+ref (give the full ref name or the commit id); HEAD already part of BASE (swapped arguments).
+Exit status 1, with no list: git failed.
 """
 import collections
 import os
@@ -438,6 +440,9 @@ def main(argv):
     head_ref, head = resolve(target, head_name, "HEAD")
     proc = target.run("merge-base", "--all", base, head, ok=(0, 1))
     merge_bases = proc.stdout.decode("ascii").split()
+    if head != base and merge_bases == [head]:
+        raise Failure("HEAD is already part of BASE, so nothing of it is left to read. Were BASE "
+                      "and HEAD given the other way round? The order is REPOSITORY BASE HEAD.", 2)
 
     with tempfile.TemporaryDirectory(prefix="werkstatt-code-files-") as scratch:
         git = scratch_git(scratch, objects, object_format)
@@ -482,6 +487,9 @@ def main(argv):
         print("BASE declares no quiet paths: every changed file counts as code.")
     if merge_bases:
         print("Merge base: %s" % ", ".join(merge_bases))
+        if merge_bases != [base]:
+            print("HEAD does not contain BASE: it is compared with the merge base, as a pull "
+                  "request's page does.")
     else:
         print("Merge base: none, no merge base; every file of the head is compared with an "
               "empty tree")

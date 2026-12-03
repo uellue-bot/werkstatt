@@ -186,7 +186,21 @@ class EverythingNotQuietIsCode(unittest.TestCase):
             git(s.root, "checkout", "-q", "-b", "topic", fork)
             s.write("c.py", "head\n")
             h = s.commit()
-            self.assertEqual(s.run(b, h).listed(), {'"c.py"': "not declared quiet"})
+            r = s.run(b, h)
+            self.assertEqual(r.listed(), {'"c.py"': "not declared quiet"})
+            self.assertIn("HEAD does not contain BASE", r.out)  # first user, finding 9
+            self.assertEqual(r.status, 0)
+
+    def test_swapped_arguments_are_refused(self):
+        # First user, finding 9: HEAD older than BASE would list nothing.
+        with Scratch() as s:
+            b = s.commit()
+            s.write("x.py", "a\n")
+            h = s.commit()
+            r = s.run(h, b)
+            self.assertEqual(r.status, 2)
+            self.assertIn("HEAD is already part of BASE", r.err)
+            self.assertNotIn(LIST_HEADER, r.out)
 
     def test_several_merge_bases(self):
         # A criss-cross merge: BASE and HEAD have two merge bases; the changes against both count.
