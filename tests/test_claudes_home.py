@@ -337,7 +337,9 @@ class PlacingStep(Scratch):
         lines = self.read("etc/claude-code/CLAUDE.md").split("\n")
         start = lines.index(next(l for l in lines if l.startswith("## The repository's rules")))
         self.assertEqual(sum(1 for l in lines if l.startswith("## ")), 3)
-        self.assertEqual([l for l in lines if l.startswith("### ")], ["### 10-werkstatt.md"])
+        fragments = sorted(n for n in os.listdir(os.path.join(self.tree, "enrolment", "instructions.d"))
+                           if n.endswith(".md"))
+        self.assertEqual([l for l in lines if l.startswith("### ")], ["### " + n for n in fragments])
         self.assert_no_heading(lines[start + 1:])
 
     def test_every_at_path_is_reported(self):
@@ -480,7 +482,9 @@ class PlacingStep(Scratch):
 
     def test_without_a_fragment_nothing_is_placed(self):
         # Review of piece 3, point 5: the text would go out without Werkstatt's lines.
-        os.unlink(os.path.join(self.tree, "enrolment", "instructions.d", "10-werkstatt.md"))
+        folder = os.path.join(self.tree, "enrolment", "instructions.d")
+        for name in os.listdir(folder):
+            os.unlink(os.path.join(folder, name))
         with self.assertRaises(self.step.Refused):
             self.place()
         self.assertEqual(os.listdir(self.root), [])

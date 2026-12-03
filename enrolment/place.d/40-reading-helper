@@ -1,0 +1,182 @@
+#!/usr/bin/python3 -I
+"""40-reading-helper --vm NAME --commit ID --checkout PATH --upstream URL [--params FILE]
+
+The enrolment's placing step for the reading helper and its hook (change 4-reading-helper). Run
+as root by the machine half after 30-claudes-home, with the values of row I3 of the enrolment
+interface; it uses only --params. It places:
+
+  /usr/local/bin/werkstatt-read                 the reading helper
+  /opt/werkstatt/bin/werkstatt-reading-guard    its PreToolUse hook
+  /etc/werkstatt/principal-accounts             the principal's account, one line "<number> <login>",
+                                                from the parameters principal_id and principal_login
+  /etc/claude-code/managed-settings.d/40-werkstatt-reading-helper.json
+                                                the hook's registration and the deny rules,
+                                                enrolment/reading-helper/managed-settings.json
+
+Its instruction lines are enrolment/instructions.d/40-reading-helper.md, which 30-claudes-home
+assembles. Everything is owned by root and readable by all. Without principal_id the list is
+placed empty, the helper marks no text as the principal's, and the output says what to add. It
+reads nothing from standard input. Exit status 0 when placed, 1 when not, 2 on wrong arguments.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import tempfile
+
+TREE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STEP = "enrolment/place.d/40-reading-helper"
+SOURCE = os.path.join("enrolment", "reading-helper")
+
+DROP_INS = "etc/claude-code/managed-settings.d"
+SETTINGS = DROP_INS + "/40-werkstatt-reading-helper.json"
+ACCOUNTS = "etc/werkstatt/principal-accounts"
+PROGRAMS = {"werkstatt-read": "usr/local/bin/werkstatt-read",
+            "werkstatt-reading-guard": "opt/werkstatt/bin/werkstatt-reading-guard"}
+ACCOUNT_ID = re.compile(r"[1-9][0-9]{0,19}")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+
+
+class Refused(Exception):
+    """A reason to place nothing, said in one sentence that names what to do."""
+
+
+def read_name_values(path):
+    """Lines name=value of the parameter file; blank lines and lines starting with # are skipped."""
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            name, sep, value = line.partition("=")
+            if sep:
+                values[name.strip()] = value.strip()
+    return values
+
+
+def printable(text):
+    return "".join(c if " " <= c <= "~" else f"\\x{ord(c):02x}" if ord(c) < 256 else "?" for c in text)
+
+
+def own(path):
+    if os.geteuid() == 0:
+        os.chown(path, 0, 0, follow_symlinks=False)
+
+
+def make_dir(root, rel, relied_on=True):
+    """As in 30-claudes-home: every folder made gets owner root and mode 755; a folder the step
+    relies on gets them also when it existed; a system folder that existed is left as it is."""
+    path = root
+    for part in rel.split("/"):
+        path = os.path.join(path, part)
+        if not os.path.isdir(path):
+            os.mkdir(path)
+            own(path)
+            os.chmod(path, 0o755)
+    if relied_on:
+        own(path)
+        os.chmod(path, 0o755)
+
+
+def write_file(path, data, mode):
+    """Replaces path whole: a reader sees the old file or the new one."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".place-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        own(tmp)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def accounts_list(values):
+    """(the content of the list, a line for the output or None)."""
+    pid, login = values.get("principal_id", ""), values.get("principal_login", "")
+    if not pid and not login:
+        return ("# No principal_id in the enrolment's parameter file: no text is marked as the principal's.\n",
+                "The parameter file names no principal_id and principal_login: werkstatt-read marks no text "
+                "as the principal's. Add both lines to the parameter file on the workstation (the principal's "
+                "GitHub account number and login) and run the enrolment again.")
+    if not ACCOUNT_ID.fullmatch(pid):
+        raise Refused("the parameter principal_id must be the principal's GitHub account number, digits only "
+                      "(gh api users/LOGIN --jq .id on the workstation gives it)")
+    if not LOGIN.fullmatch(login):
+        raise Refused("the parameter principal_login must be the principal's GitHub login (letters, digits "
+                      "and -), shown beside the number")
+    return (f"# The principal's GitHub accounts, one per line: <account number> <login>. Placed by the\n"
+            f"# enrolment ({STEP}) from the site's parameters; the number decides, the login is shown.\n"
+            f"{pid} {login}\n", None)
+
+
+def place(*, root, tree, params):
+    """Places the helper and its hook under root ("/" in a machine). Returns the lines to print."""
+    if params and any(ord(c) < 32 or ord(c) == 127 for c in params):
+        raise Refused("--params holds a control character, such as a line break")
+    values = read_name_values(params) if params else {}
+    accounts, warning = accounts_list(values)
+    with open(os.path.join(tree, SOURCE, "managed-settings.json"), "rb") as f:
+        settings = f.read()
+    if not isinstance(json.loads(settings), dict):
+        raise Refused(f"{SOURCE}/managed-settings.json is not one JSON object")
+    programs = {}
+    for name in PROGRAMS:
+        with open(os.path.join(tree, SOURCE, name), "rb") as f:
+            programs[name] = f.read()
+
+    def at(rel):
+        return os.path.join(root, rel)
+
+    if not os.path.isdir(at(DROP_INS)):
+        raise Refused(f"/{DROP_INS} is missing: 30-claudes-home places it and runs before this step")
+    for rel in ("opt/werkstatt/bin", "etc/werkstatt"):
+        make_dir(root, rel)
+    make_dir(root, "usr/local/bin", relied_on=False)
+    for name, rel in PROGRAMS.items():
+        write_file(at(rel), programs[name], 0o755)
+    write_file(at(ACCOUNTS), accounts.encode("ascii"), 0o644)
+    write_file(at(SETTINGS), settings, 0o644)
+    out = [f"Reading helper placed: /{PROGRAMS['werkstatt-read']}, its hook /{PROGRAMS['werkstatt-reading-guard']}, "
+           f"/{SETTINGS} and /{ACCOUNTS}."]
+    if warning:
+        out.append(warning)
+    else:
+        out.append(f"The principal's account: {printable(values['principal_login'])} "
+                   f"({values['principal_id']}).")
+    out.append("werkstatt-read needs gh, logged in: GitHub answers its requests only with a token.")
+    return out
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="40-reading-helper", add_help=True)
+    parser.add_argument("--vm", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--checkout", required=True)
+    parser.add_argument("--upstream", required=True)
+    parser.add_argument("--params")
+    parser.add_argument("--claude-token-stdin", action="store_true", help="not read by this step")
+    args = parser.parse_args(argv)
+    if os.geteuid() != 0:
+        print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.", file=sys.stderr)
+        return 1
+    os.umask(0o022)
+    try:
+        lines = place(root="/", tree=TREE, params=args.params)
+    except (Refused, ValueError) as e:
+        print(f"{STEP}: {printable(str(e))}; nothing placed, an earlier placing stays as it was.", file=sys.stderr)
+        return 1
+    except OSError as e:
+        print(f"{STEP}: stopped: {printable(str(e))}. Some files may be placed and others not; run the "
+              "enrolment again from the workstation.", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

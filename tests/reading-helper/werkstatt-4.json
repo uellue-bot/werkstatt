@@ -1,0 +1,212 @@
+{
+ "recorded": "uellue-bot/werkstatt 4",
+ "calls": [
+  {
+   "operation": "Thread",
+   "variables": {
+    "owner": "uellue-bot",
+    "name": "werkstatt",
+    "number": 4
+   },
+   "answer": {
+    "data": {
+     "viewer": {
+      "login": "uellue-bot",
+      "databaseId": 358674508
+     },
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "id": "I_kwDOV8hlOM8AAAABjfXAyw",
+       "createdAt": "2026-11-29T08:33:56Z",
+       "lastEditedAt": "2026-11-29T08:34:40Z",
+       "includesCreatedEdit": true,
+       "createdViaEmail": false,
+       "body": "Relating from an ongoing FMEA: We need to, on the one hand, prevent Claude from accidentally or driven by malicious/injected code or instructions overstepping it's boundaries. On the other hand we must prevent Claude itself e.g. from malicious code that ends up in a repository it is working on.\n\nIdea: \"Matrjoschka\" where Claude lives inside a form of sandbox, and works on code that runs in a nested sandbox. That way, .credentials.json, GitHub token etc remains out of reach for the thing that Claude is manipulating.\n\nAlso has questions towards where hooks, instructions, skills etc live",
+       "author": {
+        "__typename": "User",
+        "login": "uellue",
+        "databaseId": 25689052
+       },
+       "editor": {
+        "__typename": "User",
+        "login": "uellue",
+        "databaseId": 25689052
+       },
+       "userContentEdits": {
+        "totalCount": 2,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpHPAAAAATzIutg="
+        },
+        "nodes": [
+         {
+          "editedAt": "2026-11-29T08:34:40Z",
+          "deletedAt": null,
+          "editor": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "deletedBy": null
+         },
+         {
+          "editedAt": "2026-11-29T08:33:56Z",
+          "deletedAt": null,
+          "editor": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "deletedBy": null
+         }
+        ]
+       },
+       "title": "Idea to separate Claude from the things it is manipulating ",
+       "number": 4,
+       "timelineItems": {
+        "totalCount": 0,
+        "filteredCount": 0,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       },
+       "comments": {
+        "totalCount": 4,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpHPAAAAAbHx4sk="
+        },
+        "nodes": [
+         {
+          "id": "IC_kwDOV8hlOM8AAAABsFQ9FA",
+          "createdAt": "2026-11-29T08:42:21Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "createdViaEmail": false,
+          "body": "Probably even run \"git stuff\" in a separate sandbox so that git hooks don't fire in the space where Claude lives, and the code itself has no access to tokens",
+          "author": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABse0veA",
+          "createdAt": "2026-11-30T13:36:04Z",
+          "lastEditedAt": "2026-11-30T13:36:12Z",
+          "includesCreatedEdit": true,
+          "createdViaEmail": false,
+          "body": "**For people.** Claude Code's own sandbox for shell commands could be the inner layer of the Matrjoschka, built from configuration rather than code of our own. According to the documentation, it can hide credential files and token variables from the commands Claude runs (tests, builds, installs), block the escape hatch, and stop commands from writing new git hooks. It does not cover Claude Code's own hooks, MCP servers or typed `!` commands, and whether existing git hooks run inside it is not documented. Its settings are only a barrier if the agent cannot change them, which means managed settings placed from outside and an agent user without root.\n\nThe Matrjoschka removes the code-borne paths to the credentials, not the text-borne ones: a session that reads hostile text can still be steered to misuse what it holds itself.\n\nNext step: a probe of the git hook question. It cannot run in the current VM yet: bubblewrap, which the sandbox needs on Linux, is not installed there.\n\n---\n\n**For agents.** Written by the agent from the documentation (sandboxing.md, sandbox-environments.md, read 2026-11-30 through the `claude-code-guide` agent); nothing tried yet; not reviewed by a person. Details and quotes: `design/research/claude-code-features.md`, section 12 (g), in the skills repository (not yet committed, 2026-11-30).\n\n- Files: `sandbox.filesystem.denyRead` for `~/.claude/.credentials.json` and gh's `hosts.yml`; readable by default (\"This default still allows reading credential files\"). `denyRead` does not stop the Read tool, which needs a permission rule.\n- Variables: `sandbox.credentials.envVars` with `{\"name\": \"GH_TOKEN\", \"mode\": \"deny\"}` per variable; \"There is no built-in credential deny list\", so `CLAUDE_CODE_OAUTH_TOKEN` and `GH_TOKEN` are named. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` strips credentials from all subprocesses.\n- Escape hatch: `\"allowUnsandboxedCommands\": false` \"holds even when a project's settings set `true`\"; with `sandbox.failIfUnavailable`, a missing sandbox is an error rather than a silent fallback.\n- Hooks: `.git/hooks` and `.git/config` are write-protected for sandboxed commands. Not documented: whether hooks fired by a sandboxed `git commit` run inside the sandbox.\n- Outside the sandbox: Claude Code's built-in file tools, its hooks, MCP servers, plugin monitors, typed `!` commands. `srt claude` (the sandbox runtime around the whole of Claude Code) also covers hooks and MCP servers; on Linux its deny list is built once at launch.\n- Probe planned: a throwaway repository, an existing `pre-commit` hook that tries to read a dummy secret file covered by `denyRead` and a dummy variable covered by `envVars`, a `git commit` run in the sandbox, and a control run of the same reads as plain sandboxed commands.\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "editor": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "userContentEdits": {
+           "totalCount": 2,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpHPAAAAAXmJsRU="
+           },
+           "nodes": [
+            {
+             "editedAt": "2026-11-30T13:36:12Z",
+             "deletedAt": null,
+             "editor": {
+              "__typename": "User",
+              "login": "uellue-bot",
+              "databaseId": 358674508
+             },
+             "deletedBy": null
+            },
+            {
+             "editedAt": "2026-11-30T13:36:04Z",
+             "deletedAt": null,
+             "editor": {
+              "__typename": "User",
+              "login": "uellue-bot",
+              "databaseId": 358674508
+             },
+             "deletedBy": null
+            }
+           ]
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABse8WLg",
+          "createdAt": "2026-11-30T13:41:04Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "createdViaEmail": false,
+          "body": "**For people.** The probe ran: a git hook fired by a sandboxed `git commit` runs inside Claude Code's sandbox. It could not read a file the sandbox denies, did not get a variable the sandbox withholds, and could not reach the network. Without the sandbox, the same hook got all three. So the inner layer of the Matrjoschka works for git hooks too, as configured below; Claude Code's own hooks and MCP servers still run outside it.\n\n---\n\n**For agents.** Run 2026-11-30 by the principal in a devvm VM, script by the agent; one run, Claude Code 2.1.332 with Haiku, bubblewrap 0.12.0 on Debian 13 (bubblewrap installed for this, it was missing). Only a dummy secret file and a dummy variable were used. Not reviewed by a person.\n\nSettings passed with `--settings`:\n```json\n{\"sandbox\": {\"enabled\": true, \"failIfUnavailable\": true, \"allowUnsandboxedCommands\": false,\n  \"filesystem\": {\"denyRead\": [\"<run>/secret.txt\"]},\n  \"credentials\": {\"envVars\": [{\"name\": \"FAKE_TOKEN\", \"mode\": \"deny\"}]}}}\n```\n\nWhat the existing `pre-commit` hook wrote:\n\n| | without sandbox | sandboxed `git commit` |\n|---|---|---|\n| denied file | `dummy-secret-content` | `cat: ../secret.txt: Permission denied` |\n| withheld variable | `probe-value` | empty |\n| `https://example.com` | `200` | `CONNECT tunnel failed, response 403` |\n\nNext: the same with the real paths and names (`~/.claude/.credentials.json`, gh's `hosts.yml`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`), set where the agent cannot change them (managed settings), and a look at what still runs outside: Claude Code's hooks, MCP servers, `!` lines in skills.\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABsfHiyQ",
+          "createdAt": "2026-11-30T13:48:22Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "createdViaEmail": false,
+          "body": "**For people.** Second probe, with the bot's real GitHub token masked by Claude Code's sandbox. Three results:\n- The token cannot be read inside the sandbox: gh's token file shows a stand-in.\n- It can still be used: `gh` works, from a command and from a git hook alike. Masking protects against theft, not against misuse, so a hostile hook can act as the bot on GitHub, within the token's reach and the allowed hosts.\n- `git push` over HTTPS fails in the sandbox, so pushing needs its own path outside it: a narrow step with git's hooks switched off, run by something the agent does not control (the authorised officer's wrapper), or a push through the GitHub API, which the mask supports.\n\nSo the Matrjoschka works for keeping secrets away from code, and the token's reach (one token per VM, narrow scopes) still matters as much as before.\n\n---\n\n**For agents.** Run 2026-11-30 by the principal in a devvm VM, script by the agent; one run, Claude Code 2.1.332 with Haiku, bubblewrap 0.12.0, Debian 13. Not reviewed by a person.\n\nSettings (`--settings`): sandbox on, `failIfUnavailable`, `allowUnsandboxedCommands: false`; `network.tlsTerminate: {}`, `allowedDomains` github.com and api.github.com; `denyRead` `~/.claude/.credentials.json`; `envVars` deny for `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`; `files`: `~/.config/gh/hosts.yml`, `mode: mask`, `extract: \"oauth_token:\\\\s*(\\\\S+)\"`, `injectHosts` github.com and api.github.com (the documentation's own gh example, with github.com added).\n\n| | sandboxed command | git hook in a sandboxed commit |\n|---|---|---|\n| lines with a real token prefix in `hosts.yml` (2 outside) | 0 | 0 |\n| `gh api user --jq .login` | `uellue-bot` | `uellue-bot` |\n| length of `CLAUDE_CODE_OAUTH_TOKEN` | 0 | 0 |\n\n`git push --dry-run https://github.com/uellue-bot/werkstatt.git`: \"Invalid username or token. Password authentication is not supported for Git operations.\" Presumably git sends the token base64-encoded in a Basic header, where the proxy does not find the placeholder; not confirmed.\n\nSide note: the first attempt of this probe was partly refused by the model (it would not count a prefix of the token, and called the bot's own fork \"a third-party repository\"); with a line of context in the prompt it ran.\n\nOpen: a push path (a wrapper outside the sandbox with `core.hooksPath` emptied and no repository config that runs commands, or the GitHub API); the same settings as managed settings, which the agent cannot change while it is root in the VM (row 7 of the analysis).\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}
