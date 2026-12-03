@@ -195,6 +195,29 @@ class Done(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertTrue(self.line(out, "a push to the fork").startswith("FAILED"))
 
+    def test_the_real_list_of_commands_is_what_the_steps_place(self):
+        # The review of the build, finding 6: the list is replaced in the other tests.
+        real = load(COMMAND, "werkstatt_done_real").COMMANDS
+        place_d = os.path.join(REPO, "enrolment", "place.d")
+        placed = {}
+        for step, table in (("10-machine", "COMMANDS"), ("30-claudes-home", "COMMANDS"),
+                            ("40-reading-helper", "PROGRAMS")):
+            for name, rel in getattr(load(os.path.join(place_d, step), step.replace("-", "_")), table).items():
+                if rel.startswith("usr/local/bin/"):
+                    placed[name] = "/" + rel
+        installs = load(os.path.join(place_d, "20-installs"), "installs").read_installs(REPO)
+        home_bin = os.path.join(os.path.expanduser("~"), ".local", "bin")
+        installed = {"claude": (installs["claude"] is not None, os.path.join(home_bin, "claude")),
+                     "gh": ("gh" in installs["apt"], "/usr/bin/gh"),
+                     "openspec": (installs["npm"] == "@fission-ai/openspec", os.path.join(home_bin, "openspec"))}
+        for name, path in real.items():
+            if name in installed:
+                self.assertTrue(installed[name][0], name)
+                self.assertEqual(path, installed[name][1], name)
+            else:
+                self.assertEqual(placed.get(name), path, name)
+        self.assertEqual(set(placed) - set(real), set())
+
     def test_only_githubs_refusal_for_upstream_itself_counts(self):
         # The review of the build, finding 3
         for answer in ("403only", "localdenied", "otherrepo"):
