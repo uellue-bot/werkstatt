@@ -212,6 +212,8 @@ def fork_status(url, bot_login):
     parts = host_and_owner(url)
     if parts is None:
         return "unknown", "the address is a folder"
+    if any(seg in (".", "..") for seg in re.split(r"[/:]", url)):
+        return "unknown", "the address has a . or .. segment, which the host may resolve"
     host, owner = parts
     if host.lower() != "github.com":
         return "unknown", f"the address is on {host}, not github.com"

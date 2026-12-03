@@ -370,6 +370,12 @@ class PlacingStep(Scratch):
             "github.com:egg-bot/p": "unknown",
             "https://gitlab.com/egg-bot/p": "unknown",
             "/srv/git/egg-bot/p": "unknown",
+            # Second review, point 3: GitHub resolves dot segments, so the owner cannot be read.
+            "https://github.com/x/../egg-bot/p": "unknown",
+            "https://github.com/./egg-bot/p": "unknown",
+            "https://github.com/principal/./p": "unknown",
+            "git@github.com:../egg-bot/p": "unknown",
+            "ssh://git@github.com/principal/../../egg-bot/p": "unknown",
         }
         for url, want in cases.items():
             self.assertEqual(self.step.fork_status(url, "egg-bot")[0], want, url)
