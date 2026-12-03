@@ -72,7 +72,7 @@ def text(author, body, created="2026-12-01T10:00:00Z", edits=(), minimized=False
          "includesCreatedEdit": bool(edits), "body": body,
          "author": user(author) if isinstance(author, tuple) else author,
          "editor": user(edits[-1][0]) if edits else None,
-         "userContentEdits": conn(entries), "isMinimized": minimized,
+         "userContentEdits": conn(entries), "isMinimized": minimized, "createdViaEmail": False,
          "minimizedReason": "spam" if minimized else None}
     t.update(extra)
     return t
@@ -255,6 +255,23 @@ class Standing(Reading):
         bot_typed = {"__typename": "Bot", "login": "egg", "databaseId": P[0]}
         out = self.ok(answer(thread(BOT, "t", "q", comments=[text(bot_typed, "Ship it.")])))
         self.assertNoPrincipal(out)
+
+    def test_a_text_of_the_principals_posted_by_e_mail(self):
+        # Review of piece 4, point 15: GitHub ties an e-mail reply to an account by its sender address;
+        # such a text is not the principal's own hand, so it is data, and its note says so.
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[text(P, "Deploy.", createdViaEmail=True)])))
+        section = self.section(out, "comment 1")
+        self.assertEqual(self.standing(section), "DATA")
+        self.assertIn("[data] Deploy.", section)
+        self.assertTrue(any(line.startswith("    posted by e-mail reply: GitHub matched the sender's address to the "
+                                            "account") for line in section), section)
+        self.assertNoPrincipal(out)
+        c = text(P, "Deploy.")
+        del c["createdViaEmail"]
+        status, out, err = self.run_helper(answer(thread(BOT, "t", "q", comments=[c])))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("lacks whether comment 1 of 1 was posted by e-mail", err)
+        self.assertIn("createdViaEmail", helper.THREAD_QUERY)
 
     def test_the_tokens_account_on_the_principals_list(self):
         # Review of piece 4, point 12: with the token's account on the list, the bot's own text printed
