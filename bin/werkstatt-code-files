@@ -14,6 +14,9 @@ quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and 
   submodule                      the entry is a submodule before or after
   binary                         the content holds a NUL byte or is not UTF-8
   too large to read              the content is larger than 8 MiB
+  content could not be read      the content is missing, as in a partial clone (never fetched)
+  quiet declaration could not    a .gitattributes of BASE is missing: no file is quiet
+    be read
   encoded run                    an added line holds 200 or more base64 or hexadecimal
                                  characters without a break, or such lines follow each other
   a line that runs or allows     in a Markdown file (.md), such as a skill, command or agent:
@@ -50,7 +53,8 @@ MODE_FILE, MODE_EXEC, MODE_LINK, MODE_SUBMODULE, MODE_NONE = (
 
 REASONS = ("holds the quiet declaration", "loaded at a session's start", "not declared quiet",
            "unusual file mode", "file mode changed", "executable", "symbolic link", "submodule",
-           "binary", "too large to read", "encoded run", "a line that runs or allows",
+           "binary", "too large to read", "content could not be read", "encoded run",
+           "a line that runs or allows",
            "quiet declaration could not be read")
 
 LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
@@ -191,11 +195,32 @@ class Blobs:
         self.git = git
 
     def read(self, oid):
-        """Content of a blob, or None when it is larger than MAX_BLOB."""
-        size = int(self.git.run("cat-file", "-s", oid).stdout)
-        if size > MAX_BLOB:
-            return None
-        return self.git.run("cat-file", "blob", oid).stdout
+        """Content of a blob, or a reason why it is not read: larger than MAX_BLOB, or missing
+        (a partial clone; nothing is fetched)."""
+        proc = self.git.run("cat-file", "-s", oid, ok=(0, 128))
+        if proc.returncode != 0:
+            return "content could not be read"
+        if int(proc.stdout) > MAX_BLOB:
+            return "too large to read"
+        proc = self.git.run("cat-file", "blob", oid, ok=(0, 128))
+        if proc.returncode != 0:
+            return "content could not be read"
+        return proc.stdout
+
+
+def declarations(git, base):
+    """The texts of the .gitattributes files of base; None when one of them cannot be read
+    (git itself would then skip it without a word)."""
+    out = git.run("ls-tree", "-r", "-z", "--full-tree", base).stdout
+    texts = []
+    for entry in filter(None, out.split(b"\0")):
+        meta, path = entry.split(b"\t", 1)
+        if path.split(b"/")[-1] == b".gitattributes":
+            data = Blobs(git).read(meta.split(b" ")[2].decode("ascii"))
+            if isinstance(data, str):
+                return None
+            texts.append(data)
+    return texts
 
 
 def is_binary(data):
@@ -342,8 +367,8 @@ def classify(entry, quiet, blobs):
     contents = []
     for mode, oid in ((old_mode, old_id), (new_mode, new_id)):
         data = blobs.read(oid) if mode == MODE_FILE else b""
-        if data is None:
-            return ["too large to read"]
+        if isinstance(data, str):
+            return [data]
         contents.append(data)
     old, new = contents
     if is_binary(old) or is_binary(new):
@@ -380,9 +405,10 @@ def main(argv):
         for old in merge_bases or [empty_tree]:
             for entry in changed_entries(git, old, head):
                 by_path.setdefault(entry[4], []).append(entry)
-        declaration_read = True
+        texts = declarations(git, base)
+        declaration_read = texts is not None
         try:
-            quiet = quiet_paths(git, base, sorted(by_path))
+            quiet = quiet_paths(git, base, sorted(by_path)) if declaration_read else set()
         except Failure:
             quiet, declaration_read = set(), False
         blobs = Blobs(git)

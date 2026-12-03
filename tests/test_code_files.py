@@ -160,6 +160,29 @@ class EverythingNotQuietIsCode(unittest.TestCase):
             h = s.commit()
             self.assertEqual(s.run(b, h).listed(), {'"c.py"': "not declared quiet"})
 
+    def test_several_merge_bases(self):
+        # A criss-cross merge: BASE and HEAD have two merge bases; the changes against both count.
+        with Scratch() as s:
+            declare(s, "docs/** werkstatt-quiet\n")
+            root = s.commit()
+            git(s.root, "checkout", "-q", "-b", "x", root)
+            s.write("x.py", "x\n")
+            x1 = s.commit()
+            git(s.root, "checkout", "-q", "-b", "y", root)
+            s.write("y.py", "y\n")
+            y1 = s.commit()
+            git(s.root, "checkout", "-q", "x")
+            git(s.root, "merge", "-q", "--no-edit", y1)
+            s.write("x2.md", "x\n")
+            b = s.commit()
+            git(s.root, "checkout", "-q", "y")
+            git(s.root, "merge", "-q", "--no-edit", x1)
+            s.write("y2.md", "y\n")
+            h = s.commit()
+            r = s.run(b, h)
+            self.assertEqual(len(re.search(r"Merge base: (.*)", r.out).group(1).split(", ")), 2)
+            self.assertEqual(set(r.listed()), {'"x.py"', '"y.py"', '"y2.md"'})
+
     def test_unrelated_histories_compare_with_empty_tree(self):
         with Scratch() as s:
             declare(s, "docs/** werkstatt-quiet\n")
@@ -396,6 +419,25 @@ class KindsInQuietPaths(unittest.TestCase):
             h = s.commit()
             self.assertEqual(s.run(b, h).listed(), {'"docs/a.md"': "encoded run"})
 
+    def test_too_large_to_read(self):
+        with Scratch() as s:
+            b = self.base(s)
+            s.write("docs/big.md", b"a\n" * (4 * 1024 * 1024) + b"b")
+            s.write("docs/fits.md", b"a\n" * (4 * 1024 * 1024))
+            h = s.commit()
+            r = s.run(b, h)
+            self.assertEqual(r.listed(), {'"docs/big.md"': "too large to read"})
+            self.assertEqual(r.quiet_count(), 1)
+
+    def test_binary_on_old_side_only(self):
+        with Scratch() as s:
+            declare(s, "docs/** werkstatt-quiet\n")
+            s.write("docs/a.md", b"\x00\x01")
+            b = s.commit()
+            s.write("docs/a.md", "text\n")
+            h = s.commit()
+            self.assertEqual(s.run(b, h).listed(), {'"docs/a.md"': "binary"})
+
     def test_kind_of_deleted_file(self):
         # A quiet executable that is deleted is still listed: its old mode says what it was.
         with Scratch() as s:
@@ -558,6 +600,19 @@ class SkillLines(unittest.TestCase):
                     h = s.commit()
                     self.assertEqual(s.run(b, h).listed(),
                                      {f'"{path}"': "a line that runs or allows"})
+
+    def test_anchor_carries_value_into_another_key(self):
+        old = "---\nname: x\ndescription: &d Read\nallowed-tools: *d\n---\nbody\n"
+        new = "---\nname: x\ndescription: &d Bash\nallowed-tools: *d\n---\nbody\n"
+        self.assertEqual(set(self.run_skill(old, new).listed()), {'"skills/x/SKILL.md"'})
+
+    def test_key_case_and_underscore_are_normalised(self):
+        r = self.run_skill(SKILL.replace("description:", "Description:"),
+                           SKILL.replace("description:", "Description:").replace("x.", "y."))
+        self.assertEqual(r.listed(), {})
+        r = self.run_skill(SKILL.replace("allowed-tools", "Allowed_Tools"),
+                           SKILL.replace("allowed-tools: Read", "Allowed_Tools: Bash"))
+        self.assertEqual(set(r.listed()), {'"skills/x/SKILL.md"'})
 
     def test_agent_description_change_is_quiet(self):
         r = self.run_skill("---\nname: ag\ndescription: d\n---\nbody\n",
@@ -733,6 +788,55 @@ class InDoubt(unittest.TestCase):
             r = s.run(b, h)
             self.assertEqual(set(r.listed()), {'".gitattributes"', '"docs/a.md"', '"docs/b.md"'})
             self.assertEqual(r.quiet_count(), 0)
+
+    def test_declaration_cannot_be_read(self):
+        # Requirement "In doubt a file counts as code": the blob of the base's declaration is gone.
+        with Scratch() as s:
+            declare(s, "docs/** werkstatt-quiet\n")
+            s.write("docs/a.md", "a\n")
+            b = s.commit()
+            s.write("docs/a.md", "b\n")
+            h = s.commit()
+            blob = git(s.root, "rev-parse", f"{b}:.gitattributes")
+            os.remove(os.path.join(s.root, ".git", "objects", blob[:2], blob[2:]))
+            r = s.run(b, h, repo=s.root)
+            self.assertEqual(r.listed(), {
+                '"docs/a.md"': "not declared quiet; quiet declaration could not be read"})
+            self.assertEqual(r.quiet_count(), 0)
+
+    def test_git_variables_of_the_caller_are_dropped(self):
+        with Scratch() as s:
+            declare(s, "")
+            b = s.commit()
+            s.write("x.py", "a\n")
+            h = s.commit()
+            env = dict(GIT_ENV, GIT_DIR=os.path.join(s.top, "nowhere"),
+                       GIT_OBJECT_DIRECTORY=os.path.join(s.top, "nowhere"))
+            r = s.run(b, h, env=env)
+            self.assertEqual(r.status, 0, r.err)
+            self.assertEqual(r.listed(), {'"x.py"': "not declared quiet"})
+
+    def test_partial_clone_fetches_nothing(self):
+        # A blob missing from a partial clone is not fetched: the file counts as code.
+        with Scratch() as s:
+            declare(s, "docs/** werkstatt-quiet\n")
+            s.write("docs/a.md", "a\n" * 200)
+            b = s.commit()
+            s.write("docs/a.md", "b\n" * 200)
+            h = s.commit()
+            git(s.root, "config", "uploadpack.allowFilter", "true")
+            clone = os.path.join(s.top, "partial")
+            git(s.top, "clone", "-q", "--bare", "--no-local", "--filter=blob:limit=100",
+                "file://" + s.root, clone)
+            marker = os.path.join(s.top, "fetched")
+            prog = os.path.join(s.top, "upload.sh")
+            with open(prog, "w") as f:
+                f.write(f"#!/bin/sh\ntouch '{marker}'\nexec git-upload-pack \"$@\"\n")
+            os.chmod(prog, 0o755)
+            git(clone, "config", "remote.origin.uploadpack", prog)
+            r = s.run(b, h, repo=clone)
+            self.assertFalse(os.path.exists(marker))
+            self.assertEqual(r.listed(), {'"docs/a.md"': "content could not be read"})
 
     def test_unknown_commit(self):
         # Scenario: An unknown commit
