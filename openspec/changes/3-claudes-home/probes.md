@@ -8,6 +8,8 @@ All five probes came out as the change expects; no candidate of an "other outcom
 
 **Third probe: the template now pins that variable to `"0"`** (adopted by the directing session, told to the principal on `uellue-bot/werkstatt` issue 19). With the user's `env` still at `"1"`, the session saw `0` and did not load the checkout's `CLAUDE.md`. Other variables that a user's `env` could set to widen what a session loads are listed in "Third probe"; none of them is adopted.
 
+**Fourth probe: the trial key with the plugins, two more pins, and the new parts of `werkstatt-loaded`.** With `strictPluginOnlyCustomization: true` placed, the kaizen plugin's own `PostToolUse` hook still looked at a commit, a kaizen skill loaded, and Werkstatt's hooks recorded; nothing of the plugins was stopped. A managed `env` value `""` for `CLAUDE_CODE_SHELL_PREFIX` and `CLAUDE_CODE_PLUGIN_DIRS` won over the user's: the prefix did not run and the folder's plugin did not load; both are now pinned in the template. `CLAUDE_CODE_MANAGED_SETTINGS_PATH` changed nothing that was seen, as a folder or as a file. See "Fourth probe" at the end.
+
 ## For agents
 
 Not reviewed by a person. Run 2026-12-03 by the agent that built piece 3 (Claude Code, Opus 5.5), in the nested VM `p3-home` on the build machine (devvm at `build` 74b158e, `DEVVM_SHARE_WORKSPACE=0`, Debian 13, git 2.47.3, Python 3.13.5). Claude Code 2.1.335 installed by `devvm setup-dev` with the token file (the installer's `latest` channel, not `stable`; the enrolment's own install is piece 6's trial), with `kaizen@uellue` (a5cecd4) and `mattpocock-skills@mattpocock` at user scope. Every session: `claude -p --model haiku` from a scratch folder that is not a checkout, prompt one line. Five sessions in all (A, B, W1, W2 below, plus one that stopped at argument parsing before any request), together about $0.02 at list price.
@@ -179,3 +181,44 @@ The user's other `env` value still reaches the session (`from-user-settings`); t
 | `CLAUDE_CODE_TMPDIR`, `HOME`, `TMPDIR`, `XDG_*` | choose where Claude Code stores or writes its own files | not looked at further |
 
 Seen while looking, not widening but bearing on the same check: `CLAUDE_CODE_SHELL_PREFIX` wraps every hook command, the managed ones included, so a user's wrapper could leave out `werkstatt-session-start`; `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` stops "user, project, and auto memory" `CLAUDE.md` files, and the documentation does not say whether it also stops the managed one; `CLAUDE_CODE_SIMPLE=1` is the same as `--bare`. `CLAUDE_CODE_PROJECT_DIR_NAME` is read only from the shell, never from a settings file.
+
+### Fourth probe: strictPluginOnlyCustomization with the plugins, the two pins, CLAUDE_CODE_MANAGED_SETTINGS_PATH
+
+The trial key follows the principal's answer 85 (`openspec/stage-3-answers.md`); the pins and the variable follow the second review of piece 3, point 5.
+
+Run 2026-12-03 in the nested VM `p3-trial` (devvm `build` e4bdb36, `DEVVM_SHARE_WORKSPACE=0`, Claude Code by `devvm setup-dev`, kaizen 0.6.1-dev.2 at a5cecd4 and mattpocock-skills 1.3.2 at user scope; destroyed afterwards). Claude's home placed by `claudes-home-place.sh` from the tree of local commit 27632bc: the branch at 467cc5a plus `tests/vm/claudes-home-trial.sh`, which is committed with this record. Its template held `strictPluginOnlyCustomization: true` and only the first pin; the two new pins were tried in a drop-in and added to the template afterwards. Seven sessions on Haiku, together about $0.03.
+
+```
+claudes-home-user-scope.sh 27632bc82953a1bed6b3a47a11a541026aa8d463 none
+claudes-home-trial.sh 27632bc82953a1bed6b3a47a11a541026aa8d463 strict lifted env-user env-pinned policy-dir policy-file
+```
+
+| case | set-up | result |
+|---|---|---|
+| `none` (user scope) | the user's own hook, skill, agent, command and `env` as in the second probe | user hooks: none ran; `printenv` gave `from-user-settings` and `0`; "porcupine" 0 times; `werkstatt-loaded` showed both new parts (below) |
+| `strict` | the placed settings as they are | kaizen's `PostToolUse` hook looked at the commit (it wrote `probe-repo/.git/info/kaizen-commit-checked`); `kaizen:playbook` loaded through the Skill tool and ran its own script; Werkstatt's list recorded ("Nothing unexpected") |
+| `lifted` | drop-in `{"strictPluginOnlyCustomization": false}` | the same for the plugins; in addition the user's hooks ran (both markers), and `werkstatt-loaded` showed the user's skill, agent and command as `loads` |
+| `env-user` | user `env`: `CLAUDE_CODE_SHELL_PREFIX=/tmp/probe/prefix.sh`, `CLAUDE_CODE_PLUGIN_DIRS=/tmp/probe/plug` | `printenv` gave both; the prefix ran (marker); the folder's skill `probe-plug-skill` was listed |
+| `env-pinned` | the same, with drop-in `{"env": {"CLAUDE_CODE_SHELL_PREFIX": "", "CLAUDE_CODE_PLUGIN_DIRS": ""}}` | `printenv` gave nothing for either; no prefix marker; `probe-plug-skill` 0 times in the record; the Bash tool worked; Werkstatt's `SessionStart` hook ran |
+| `policy-dir`, `policy-file` | plain `claude -p --setting-sources user` from Claude's home, `CLAUDE_CODE_MANAGED_SETTINGS_PATH` set to a folder, then to a file, holding settings with a `SessionStart` hook that touches a marker | no marker; Werkstatt's `SessionStart` hook ran as before |
+
+`werkstatt-loaded`'s new parts, from the `strict` session's first reply:
+
+```
+The machine user's own Claude folder, /home/dev/.claude: the machine's user writes it, and so can every command a session runs; the dates are the files', which that user can set.
+  settings.json  2026-12-03 10:41 UTC  keys: enabledPlugins, env, extraKnownMarketplaces, hooks  loads
+    hooks: present; stopped by the placed settings (strictPluginOnlyCustomization)
+    env: CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, PROBE_ENV; loads, but the placed settings' env wins for CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD
+  skills/user-skill  2026-12-03 10:41 UTC  stopped by the placed settings (strictPluginOnlyCustomization)
+  agents/user-agent.md  2026-12-03 10:41 UTC  stopped by the placed settings (strictPluginOnlyCustomization)
+  commands/user-cmd.md  2026-12-03 10:41 UTC  stopped by the placed settings (strictPluginOnlyCustomization)
+  plugin kaizen@uellue  version 0.6.1-dev.2, commit a5cecd42dccc  loads
+  plugin mattpocock-skills@mattpocock  version 1.3.2, commit fe3b143d813e  loads
+
+Auto memory of Claude's home, /home/dev/.claude/projects/-opt-werkstatt-claude-home/memory: every session loads it (MEMORY.md, its first 200 lines or 25 KB); the machine's user writes it, and so does every session; the principal reviews it and moves what should last to its proper place (the machine's instruction text, the project's documentation).
+  none yet.
+```
+
+Not seen: the kaizen hook's warning text in the stream record ("closing keyword" 0 times in both `strict` and `lifted`); the marker file is the evidence that the hook ran. A memory file: none was written in these short sessions.
+
+`CLAUDE_CODE_MANAGED_SETTINGS_PATH` is not in the documentation (`env-vars.md`, fetched 2026-12-03). In the 2.1.335 binary it stands in a list beside `CLAUDE_CONFIG_DIR`, `CLAUDE_SECURESTORAGE_CONFIG_DIR`, `CLAUDE_CODE_REMOTE_SETTINGS_PATH`, `CLAUDE_CODE_DISABLE_ADMIN_ENV_UNION` and `CLAUDE_CODE_MOCK_REMOTE_SETTINGS`, and in another beside `CLAUDE_CODE_EVAL_MOCKED_TOOLS`; what it does was not found. In this run it changed nothing that was seen. The starter removes it all the same; it is not pinned, since nothing showed that a pin is needed.
