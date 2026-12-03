@@ -538,7 +538,9 @@ class Template(unittest.TestCase):
             settings = json.load(f)
         self.assertEqual(set(settings), {"crossSessionInbound", "disableClaudeAiConnectors",
                                          "disableRemoteControl", "autoUpdatesChannel", "hooks",
-                                         "env"})
+                                         "env", "strictPluginOnlyCustomization"})
+        # A trial (answers file, entry 85): stops the user's own hooks, skills, agents, commands.
+        self.assertIs(settings["strictPluginOnlyCustomization"], True)
         # A managed env value beats the user's: probes.md, third probe.
         self.assertEqual(settings["env"], {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"})
         self.assertEqual(settings["crossSessionInbound"], "refuse")
