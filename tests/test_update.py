@@ -757,6 +757,15 @@ class DevvmOnThePath(unittest.TestCase):
             self.assertIn(elsewhere, r.out)
             self.assertIn("not moved", r.out)
 
+    def test_no_note_when_nothing_moved(self):
+        with Pair() as p:
+            elsewhere = os.path.join(p.top, "src", "devvm")
+            write(os.path.join(elsewhere, "devvm"), "#!/bin/sh\n", 0o755)
+            os.symlink(os.path.join(elsewhere, "devvm"), os.path.join(p.path_dir, "devvm"))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertNotIn("Note:", r.out)
+
     def test_devvm_linked_from_the_clone(self):
         with Pair() as p:
             write(os.path.join(p.up["devvm"], "devvm"), "#!/bin/sh\n", 0o755)

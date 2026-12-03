@@ -398,7 +398,7 @@ def plain():
                          "next plain update may stop for this clone" % (ACCEPTED, stop))
                 status = 1
             print("%s: %s" % (name, line))
-            if name == "devvm":
+            if name == "devvm" and old != tip:
                 devvm_note(clone)
         except Stop as stop:
             stopped(name, clone, stop)
