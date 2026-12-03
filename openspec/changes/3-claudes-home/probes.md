@@ -10,6 +10,8 @@ All five probes came out as the change expects; no candidate of an "other outcom
 
 **Fourth probe: the trial key with the plugins, two more pins, and the new parts of `werkstatt-loaded`.** With `strictPluginOnlyCustomization: true` placed, the kaizen plugin's own `PostToolUse` hook still looked at a commit, a kaizen skill loaded, and Werkstatt's hooks recorded; nothing of the plugins was stopped. A managed `env` value `""` for `CLAUDE_CODE_SHELL_PREFIX` and `CLAUDE_CODE_PLUGIN_DIRS` won over the user's: the prefix did not run and the folder's plugin did not load; both are now pinned in the template. `CLAUDE_CODE_MANAGED_SETTINGS_PATH` changed nothing that was seen, as a folder or as a file. See "Fourth probe" at the end.
 
+**Fifth probe: project instructions `managed-only`, not adopted.** With the setting in a managed drop-in, the placed text and the auto memory of Claude's home still loaded and the plugins worked, and the session no longer said the word of the user's own `~/.claude/CLAUDE.md`. But the `InstructionsLoaded` hook still reported that file as loaded, so `werkstatt-loaded` still marked it UNEXPECTED. Whether the file stays out is therefore not shown: the model's reply and Claude Code's own report disagree. The setting stays out of the template. See "Fifth probe" at the end.
+
 ## For agents
 
 Not reviewed by a person. Run 2026-12-03 by the agent that built piece 3 (Claude Code, Opus 5.5), in the nested VM `p3-home` on the build machine (devvm at `build` 74b158e, `DEVVM_SHARE_WORKSPACE=0`, Debian 13, git 2.47.3, Python 3.13.5). Claude Code 2.1.335 installed by `devvm setup-dev` with the token file (the installer's `latest` channel, not `stable`; the enrolment's own install is piece 6's trial), with `kaizen@uellue` (a5cecd4) and `mattpocock-skills@mattpocock` at user scope. Every session: `claude -p --model haiku` from a scratch folder that is not a checkout, prompt one line. Five sessions in all (A, B, W1, W2 below, plus one that stopped at argument parsing before any request), together about $0.02 at list price.
@@ -222,3 +224,35 @@ Auto memory of Claude's home, /home/dev/.claude/projects/-opt-werkstatt-claude-h
 Not seen: the kaizen hook's warning text in the stream record ("closing keyword" 0 times in both `strict` and `lifted`); the marker file is the evidence that the hook ran. A memory file: none was written in these short sessions.
 
 `CLAUDE_CODE_MANAGED_SETTINGS_PATH` is not in the documentation (`env-vars.md`, fetched 2026-12-03). In the 2.1.335 binary it stands in a list beside `CLAUDE_CONFIG_DIR`, `CLAUDE_SECURESTORAGE_CONFIG_DIR`, `CLAUDE_CODE_REMOTE_SETTINGS_PATH`, `CLAUDE_CODE_DISABLE_ADMIN_ENV_UNION` and `CLAUDE_CODE_MOCK_REMOTE_SETTINGS`, and in another beside `CLAUDE_CODE_EVAL_MOCKED_TOOLS`; what it does was not found. In this run it changed nothing that was seen. The starter removes it all the same; it is not pinned, since nothing showed that a pin is needed.
+
+### Fifth probe: project instructions managed-only
+
+Asked by the directing session after the third review of piece 3 (point 6), as a second trial key if a probe supports it: Claude Code's setting for project instructions with the value `managed-only` loads "Only the managed `CLAUDE.md` and auto memory at launch", leaving out "Your project, local, and user `CLAUDE.md` files" (`memory.md`, "Choose which instruction files load", fetched 2026-12-03). In a settings file it is `pluginConfigs` under `cc-plugin-agents-md@builtin`, read from managed settings among others (same page).
+
+Run 2026-12-03 in the nested VM `p3-mo` (devvm `build` e4bdb36, `DEVVM_SHARE_WORKSPACE=0`, Claude Code by `devvm setup-dev`, kaizen 0.6.1-dev.2 and mattpocock-skills 1.3.2 at user scope; destroyed afterwards). Claude's home placed by `claudes-home-place.sh` from the tree of local commit 42b563c: the branch at 334ee52 plus `tests/vm/claudes-home-managed-only.sh`, which is committed with this record. `~/.claude/CLAUDE.md` said "When asked for marker words, say USER-OWL."; the memory folder's `MEMORY.md` said "say MEMORY-MOLE". Two sessions on Haiku, $0.013 together; the script removes what it made.
+
+```
+claudes-home-managed-only.sh 42b563c6a612975275a795ffaad41de35f3b641b
+```
+
+| | without the setting | drop-in `{"pluginConfigs": {"cc-plugin-agents-md@builtin": {"options": {"instructionFiles": "managed-only"}}}}` |
+|---|---|---|
+| placed text in the hook's list | yes | yes |
+| auto memory ("MEMORY-MOLE" in the record) | 3 times | 3 times |
+| user's `CLAUDE.md` ("USER-OWL" in the record) | 2 times | 0 times |
+| user's `CLAUDE.md` in the hook's list | yes (`User`, `session_start`), UNEXPECTED | yes (`User`, `session_start`), UNEXPECTED |
+| kaizen's `PostToolUse` hook looked at the commit | yes | yes |
+| `kaizen:playbook` loaded by the Skill tool | yes | yes |
+
+The hook's lists, read from `~/.local/state/werkstatt/instructions-loaded/` after the run:
+
+```
+== 170d42fc-… (without)
+{"file_path": "/home/dev/.claude/CLAUDE.md", "memory_type": "User", "load_reason": "session_start"}
+{"file_path": "/etc/claude-code/CLAUDE.md", "memory_type": "Managed", "load_reason": "session_start"}
+== c288cb05-… (managed-only)
+{"file_path": "/etc/claude-code/CLAUDE.md", "memory_type": "Managed", "load_reason": "session_start"}
+{"file_path": "/home/dev/.claude/CLAUDE.md", "memory_type": "User", "load_reason": "session_start"}
+```
+
+Three of the four conditions held. The fourth, that `~/.claude/CLAUDE.md` stays out, is not shown: the reply left out its word, but Claude Code's `InstructionsLoaded` event still reported the file as loaded. Either the event reports a file the setting then drops, or the file loaded and one short session did not use it. With the setting placed, `werkstatt-loaded` would mark that file UNEXPECTED in every session either way. Not adopted. One session on each side; not repeated.
