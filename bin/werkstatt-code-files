@@ -7,7 +7,7 @@ quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and 
 
   holds the quiet declaration    the path is a .gitattributes at any depth
   loaded at a session's start    CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json at any depth,
-                                 or any file under a folder .claude/
+                                 or any file under a folder .claude/ or .claude-plugin/
   file mode changed              the mode differs between the merge base and HEAD
   executable                     the file is executable before or after
   symbolic link                  the entry is a symbolic link before or after
@@ -16,7 +16,8 @@ quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and 
   too large to read              the content is larger than 8 MiB
   encoded run                    an added line holds 200 or more base64 or hexadecimal
                                  characters without a break, or such lines follow each other
-  a line that runs or allows     in a SKILL.md: a !`command` or a ```! block changed, or the
+  a line that runs or allows     in a Markdown file (.md), such as a skill, command or agent:
+                                 a !`command` or a ```! block changed, or the
                                  frontmatter changed in a key other than name and description
                                  or in a form the command does not read
 
@@ -53,6 +54,7 @@ REASONS = ("holds the quiet declaration", "loaded at a session's start", "not de
            "quiet declaration could not be read")
 
 LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
+LOADED_FOLDERS = {b".claude", b".claude-plugin"}
 ENCODED = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % RUN_LENGTH)
 ENCODED_LINE = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % WRAPPED_LINE_MIN)
 
@@ -319,7 +321,7 @@ def classify(entry, quiet, blobs):
     reasons = []
     if name == b".gitattributes":
         reasons.append("holds the quiet declaration")
-    if name in LOADED_NAMES or any(p.lower() == b".claude" for p in parts[:-1]):
+    if name in LOADED_NAMES or any(p.lower() in LOADED_FOLDERS for p in parts[:-1]):
         reasons.append("loaded at a session's start")
     if not quiet:
         reasons.append("not declared quiet")
@@ -348,7 +350,7 @@ def classify(entry, quiet, blobs):
         return ["binary"]
     if has_encoded_run(old, new):
         reasons.append("encoded run")
-    if name == b"skill.md" and runs_or_allows(old, new):
+    if name.endswith(b".md") and runs_or_allows(old, new):
         reasons.append("a line that runs or allows")
     return reasons
 
