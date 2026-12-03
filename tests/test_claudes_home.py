@@ -689,6 +689,26 @@ class Starter(Scratch):
         self.run_main([])
         self.assertNotIn("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", self.execs[0][2])
 
+    def test_variables_that_move_or_widen_what_loads_are_removed(self):
+        # Second review of piece 3, point 5.
+        names = ("CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS", "CLAUDE_CONFIG_DIR",
+                 "CLAUDE_CODE_MANAGED_SETTINGS_PATH", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD")
+        for name in names:
+            os.environ[name] = "/tmp/x"
+            self.addCleanup(os.environ.pop, name, None)
+        self.write_params("bot_login=egg-bot\nplugin_dir=plugins/kaizen\n")
+        self.place()
+        status, out, err = self.run_main([])
+        self.assertEqual(status, 0, err)
+        _, args, env = self.execs[0]
+        for name in names:
+            self.assertFalse(name in env, name)  # not assertNotIn: it would print the token
+        self.assertIn("--plugin-dir", args)  # the exception for a plugin's machine is a flag
+        _, out, _ = self.run_main(["--help"])
+        for name in names:
+            self.assertIn(name, out)
+        self.assertIn("not a user who sets out to get around them", " ".join(out.split()))
+
     def test_no_claude_token(self):
         # Scenario "No Claude token" (D 106: 265; answer 31 E).
         os.unlink(self.token_file)

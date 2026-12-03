@@ -21,8 +21,13 @@ Before the session starts:
   - The Claude token is read from ~/.config/werkstatt/claude-oauth-token and given to claude in its
     environment. Without that file no session and no login starts: hand a token over from the
     workstation with  devvm -n VM setup-dev --claude-token-file FILE.
-  - CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD is removed from the environment, so that the
-    checkout's CLAUDE.md does not load.
+  - Variables that would widen what the session loads, or move where it reads from, are removed
+    from the environment: CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD (the checkout's CLAUDE.md),
+    CLAUDE_CODE_SHELL_PREFIX (it wraps every hook, the enrolment's too), CLAUDE_CODE_PLUGIN_DIRS
+    (plugins from folders), CLAUDE_CONFIG_DIR (another ~/.claude) and
+    CLAUDE_CODE_MANAGED_SETTINGS_PATH (another folder of managed settings). claude itself and
+    ~/.claude belong to the machine's user, so this catches mistakes and ordinary paths, not a
+    user who sets out to get around them.
   - One line says when upstream's CLAUDE.md has changed since the enrolment ("the placed rules are
     behind"), or that it could not compare. The session still starts with the placed text; to place
     the new rules, run the enrolment again on the workstation with the command that line names.
@@ -50,6 +55,9 @@ START_DIR = "/opt/werkstatt/claude-home"
 TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "claude-oauth-token")
 COMPARE_SECONDS = 20
 OID = re.compile(r"[0-9a-f]{40}")
+# Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
+REMOVED = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS",
+           "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_MANAGED_SETTINGS_PATH"}
 
 
 class NoSession(Exception):
@@ -149,7 +157,7 @@ def prepare(argv, environ):
         args += ["--plugin-dir", plugin]
         lines.append(f"werkstatt-claude: plugin_dir is set: the plugin in {plugin} is loaded with "
                      "--plugin-dir; its skills, agents, commands and hooks come from the work branch.")
-    env = {k: v for k, v in environ.items() if k != "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"}
+    env = {k: v for k, v in environ.items() if k not in REMOVED}
     env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     return args + list(argv), env, lines
 

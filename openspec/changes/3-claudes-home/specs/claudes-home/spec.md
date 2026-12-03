@@ -63,7 +63,7 @@ The step SHALL assemble the instruction text from three parts, each under a head
 
 ### Requirement: The starter command adds the checkout without its configuration
 
-`werkstatt-claude` SHALL change to the starting folder, unset `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, give the machine's Claude token to `claude` in its environment, and start `claude --setting-sources user --add-dir <checkout>` followed by the arguments it was given (D 15, 16; the principal, 2026-12-02: "checkouts should go in with --add-dir"; `design/plan.md`, section 7).
+`werkstatt-claude` SHALL change to the starting folder, unset `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, `CLAUDE_CODE_SHELL_PREFIX`, `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (the last four: second review of piece 3, point 5; its help says that this catches mistakes and ordinary paths, not a user who sets out to get around it), give the machine's Claude token to `claude` in its environment, and start `claude --setting-sources user --add-dir <checkout>` followed by the arguments it was given (D 15, 16; the principal, 2026-12-02: "checkouts should go in with --add-dir"; `design/plan.md`, section 7).
 
 #### Scenario: The checkout's files, not its configuration (answer 22 P, result C; the harmless input)
 
@@ -72,8 +72,8 @@ The step SHALL assemble the instruction text from three parts, each under a head
 
 #### Scenario: The variable is set in the shell (round 99)
 
-- **WHEN** `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` is exported in the shell that runs `werkstatt-claude`
-- **THEN** the session's environment does not hold it
+- **WHEN** `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, or one of the other four variables, is exported in the shell that runs `werkstatt-claude`
+- **THEN** the session's environment does not hold it; with `plugin_dir` set, the plugin still loads, through `--plugin-dir`
 
 #### Scenario: No Claude token (D 106: 265; answer 31 E)
 
