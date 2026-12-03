@@ -158,11 +158,11 @@ class Clone:
         # A fetch by hand may move origin/stable backwards; the command's own ref it does not.
         self.accepted = self.commit_of(ACCEPTED) or self.commit_of(ORIGIN_STABLE)
 
-    def git(self, *args, ok=(0,), timeout=GIT_TIMEOUT):
+    def git(self, *args, ok=(0,), timeout=GIT_TIMEOUT, data=b""):
         try:
             proc = subprocess.run(["git", "--git-dir=" + self.gitdir, "--work-tree=" + self.path,
                                    *args], cwd=self.path, env=self.env, capture_output=True,
-                                  stdin=subprocess.DEVNULL, timeout=timeout, check=False)
+                                  input=data, timeout=timeout, check=False)
         except subprocess.TimeoutExpired:
             raise Stop("git %s took longer than %d seconds" % (args[0], timeout)) from None
         if proc.returncode not in ok:
@@ -265,10 +265,17 @@ class Clone:
                        "-C %s status)" % (named, " and %d more" % more if more > 0 else "",
                                           shown(self.path)))
 
-    def fetch(self, url, refspec, what, prune=False):
+    def drop_branches(self):
+        """Delete every ref under BRANCHES, so that only what this run fetches is there."""
+        out = self.git("for-each-ref", "--format=%(refname)", BRANCHES).stdout
+        commands = b"".join(b"delete " + ref + b"\n" for ref in out.splitlines() if ref)
+        if commands:
+            self.git("update-ref", "--stdin", data=commands)
+
+    def fetch(self, url, refspec, what):
         self.git("update-ref", "-d", FETCHED, ok=(0, 1))
         proc = self.git("fetch", "--quiet", "--no-tags", "--no-recurse-submodules",
-                        "--no-write-fetch-head", *(["--prune"] if prune else []),
+                        "--no-write-fetch-head",
                         "--end-of-options", url, refspec, ok=(0, 1, 128), timeout=FETCH_TIMEOUT)
         if proc.returncode != 0:
             if b"couldn't find remote ref" in proc.stderr:
@@ -432,20 +439,22 @@ def candidate(name, commit):
 def ask_and_move(name, commit, clone):
     try:
         clone.refuse_changed()
-        looked = []
+        clone.drop_branches()
+        looked, urls = [], {}
         for remote in ("origin", "candidate"):
             url = clone.url(remote)
             if url is None:
                 looked.append("no remote %s" % remote)
                 continue
             looked.append("%s %s" % (remote, shown(url)))
+            urls[remote] = url
             clone.fetch(url, "+refs/heads/*:%s%s/*" % (BRANCHES, remote),
-                        "%s %s" % (remote, shown(url)), prune=True)
+                        "%s %s" % (remote, shown(url)))
         present = clone.git("cat-file", "-t", commit, ok=(0, 1, 128)).stdout.strip() == b"commit"
         branches = []
-        if present:
+        if present and urls:  # without a pattern, for-each-ref would list every ref
             out = clone.git("for-each-ref", "--contains", commit, "--format=%(refname)",
-                            BRANCHES).stdout
+                            *("%s%s/" % (BRANCHES, r) for r in urls)).stdout
             branches = [b[len(BRANCHES):] for b in out.decode("utf-8", "surrogateescape")
                         .splitlines()]
         if not branches:
@@ -477,14 +486,14 @@ def ask_and_move(name, commit, clone):
         clone.move(commit)
     except Stop as stop:
         raise Refused("%s: not moved: %s." % (name, stop)) from None
-    origin = clone.url("origin")
-    at = "stable of origin %s" % shown(origin)
+    at = "stable of origin %s" % shown(urls.get("origin", ""))
+    first = branches[0].partition("/")[0]
     if clone.contains(commit, clone.accepted):
         print("%s: release %s, %s" % (name, clone.describe(commit), at))
     else:
-        print("%s: candidate %s, from %s; not on %s. The way back to the release: "
-              "werkstatt-update" % (name, clone.describe(commit), where(branches[0]) + " " +
-                                    shown(clone.url(branches[0].partition("/")[0])), at))
+        print("%s: candidate %s, from %s %s; not on %s. The way back to the release: "
+              "werkstatt-update" % (name, clone.describe(commit), where(branches[0]),
+                                    shown(urls[first]), at))
     if name == "devvm":
         devvm_note(clone)
     return 0

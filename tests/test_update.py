@@ -599,6 +599,28 @@ class Candidate(unittest.TestCase):
                 self.assertNotIn("Type yes", r.out)
                 self.assertEqual(p.head("werkstatt"), before)
 
+    def test_planted_refs_do_not_count_as_branches(self):
+        # A candidate's code can write refs into the command's own namespace; only the branches
+        # fetched in the same run from origin and candidate count.
+        with Pair() as p:
+            other = os.path.join(p.top, "other")
+            os.makedirs(other)
+            git(other, "init", "-q", "-b", "main")
+            git(other, "commit", "-q", "--allow-empty", "-m", "planted")
+            foreign = git(other, "rev-parse", "HEAD")
+            clone = p.clone["werkstatt"]
+            git(clone, "fetch", "-q", other, "main:refs/werkstatt-update/branches/x/evil")
+            git(clone, "update-ref", "refs/werkstatt-update/branches/candidate/old", foreign)
+            before = p.head("werkstatt")
+            for remove_candidate in (False, True):
+                if remove_candidate:
+                    git(clone, "remote", "remove", "candidate")
+                r = p.run("--candidate", "werkstatt", foreign, answer="yes")
+                self.assertNotEqual(r.status, 0, r.all)
+                self.assertIn("is on no branch", r.err)
+                self.assertNotIn("Traceback", r.all)
+                self.assertEqual(p.head("werkstatt"), before)
+
     def test_a_commit_on_a_fork_branch_without_a_candidate_remote(self):
         with Pair() as p:
             git(p.clone["werkstatt"], "remote", "remove", "candidate")
