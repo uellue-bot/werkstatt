@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -I
-"""werkstatt-update [--status | --candidate NAME COMMIT]
+"""werkstatt-update [--status | --candidate NAME COMMIT | --replace-clone NAME]
 
 Moves the workstation's clones of Werkstatt and devvm, ~/.local/share/werkstatt and
 ~/.local/share/devvm (under $XDG_DATA_HOME when it is set), to their releases. A release is the tip
@@ -33,6 +33,14 @@ of the branch `stable` of a clone's remote `origin`; only the principal moves `s
       a release (the tip of `stable` or an ancestor of it; also whether a newer one exists) or
       at a candidate (not on `stable`).
 
+  werkstatt-update --replace-clone NAME
+      The way out of a state the command cannot explain (files that differ from the commit
+      although git shows no change, a record it did not write). Makes a fresh clone of the
+      release of NAME (werkstatt or devvm) beside the clone, from the address of its `origin`, as
+      the first install does, checks it, and swaps it in. The old clone is kept beside it as
+      NAME.old-<short id>-<date>, with any changed and untracked files; nothing is deleted. Of
+      the old clone only the addresses of `origin` and `candidate` are read.
+
 Git's own test, without this command:
     git -C ~/.local/share/werkstatt fetch origin stable
     git -C ~/.local/share/werkstatt merge-base --is-ancestor HEAD origin/stable && echo release
@@ -51,6 +59,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 
 NAMES = ("devvm", "werkstatt")  # the order of moves: the command's own clone last
 ACCEPTED = "refs/werkstatt-update/release"  # the release the last plain update took
@@ -163,6 +173,29 @@ def named_files(paths):
     return named + (" and %d more" % more if more > 0 else "")
 
 
+def usable(remote, url):
+    if not url or url.startswith(b"-") or not re.fullmatch(rb"[\x21-\x7e]+", url):
+        raise Stop("the address of the remote %s is not usable: %s" % (remote, shown(url)))
+    return url
+
+
+def way_out(name):
+    return ("werkstatt-update --replace-clone %s makes a fresh clone of the release and keeps "
+            "this one beside it" % name)
+
+
+def git_outside(*args, ok=(0,), timeout=GIT_TIMEOUT):
+    """git run outside any clone, with the settings of every git call."""
+    try:
+        proc = subprocess.run(["git", *args], cwd="/", env=base_env(SAFE_CONFIG),
+                              capture_output=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise Stop("git %s took longer than %d seconds" % (args[0], timeout)) from None
+    if proc.returncode not in ok:
+        raise Stop("git %s failed: %s" % (args[0], git_message(proc)))
+    return proc
+
+
 def data_home():
     xdg = os.environ.get("XDG_DATA_HOME", "")
     if os.path.isabs(xdg):
@@ -171,9 +204,9 @@ def data_home():
 
 
 class Clone:
-    def __init__(self, name):
+    def __init__(self, name, path=None):
         self.name = name
-        self.path = os.path.join(data_home(), name)
+        self.path = path or os.path.join(data_home(), name)
         self.gitdir = os.path.join(self.path, ".git")
         self.fresh_index = os.path.join(self.gitdir, "werkstatt-update.index")
         self.env = base_env(SAFE_CONFIG)
@@ -276,21 +309,18 @@ class Clone:
                 "now points at %s: either stable moved backwards or sideways, or code that ran "
                 "in the clone (a candidate) changed that record, and the command cannot tell "
                 "which. To take %s as the release: git -C %s update-ref %s %s, then "
-                "werkstatt-update" % (self.accepted, self.tip, self.tip, shown(self.path),
-                                      ACCEPTED, self.tip))
+                "werkstatt-update; or werkstatt-update --replace-clone %s, which takes it in a "
+                "fresh clone" % (self.accepted, self.tip, self.tip, shown(self.path), ACCEPTED,
+                                 self.tip, self.name))
 
     def url(self, remote):
         proc = self.git("config", "--get", "remote.%s.url" % remote, ok=(0, 1))
         if proc.returncode != 0:
             return None
-        url = proc.stdout.rstrip(b"\n")
-        for step in range(2):
-            if not url or url.startswith(b"-") or not re.fullmatch(rb"[\x21-\x7e]+", url):
-                raise Stop("the address of the remote %s is not usable: %s"
-                           % (remote, shown(url)))
-            if step == 0:  # the address git really uses, after the user's url.*.insteadOf
-                url = self.git("ls-remote", "--get-url", url).stdout.rstrip(b"\n")
-        return url.decode("ascii")
+        url = usable(remote, proc.stdout.rstrip(b"\n"))
+        # the address git really uses, after the user's url.*.insteadOf
+        url = self.git("ls-remote", "--get-url", url).stdout.rstrip(b"\n")
+        return usable(remote, url).decode("ascii")
 
     def drop_fresh_index(self):
         try:
@@ -323,7 +353,9 @@ class Clone:
         changed = self.changed_files()
         if changed:
             raise Stop("tracked files are changed: %s; commit or undo the changes first (git "
-                       "-C %s status)" % (named_files(changed), shown(self.path)))
+                       "-C %s status). If git status shows none of them as changed, the clone's "
+                       ".git is not what it claims: %s"
+                       % (named_files(changed), shown(self.path), way_out(self.name)))
 
     def drop_branches(self):
         """Delete every ref under BRANCHES, so that only what this run fetches is there."""
@@ -372,6 +404,17 @@ class Clone:
                         ok=(0, 1, 128))
         if proc.returncode != 0:
             raise Stop("git refused to check out %s: %s" % (commit, git_message(proc)))
+        self.check_at(commit)
+
+    def first_checkout(self, commit):
+        """In a clone made with --no-checkout: check out commit, detached."""
+        proc = self.git("checkout", "--quiet", "--detach", commit, ok=(0, 1, 128))
+        if proc.returncode != 0:
+            raise Stop("git refused to check out %s in the fresh clone: %s"
+                       % (commit, git_message(proc)))
+        self.check_at(commit)
+
+    def check_at(self, commit):
         head = self.commit_of("HEAD")
         detached = self.git("symbolic-ref", "-q", "HEAD", ok=(0, 1)).returncode == 1
         if head != commit or not detached:
@@ -383,8 +426,8 @@ class Clone:
         self.drop_fresh_index()
         if changed:
             raise Mismatch("the clone is at %s, but its files %s differ from the release: the "
-                           "clone's objects are not what their ids say; do not run code from it"
-                           % (commit, named_files(changed)))
+                           "clone's objects are not what their ids say; do not run code from "
+                           "it. %s" % (commit, named_files(changed), way_out(self.name)))
 
 
 def stopped(name, clone, reason):
@@ -397,13 +440,13 @@ def stopped(name, clone, reason):
     print("%s: stopped, not moved: %s.%s" % (name, reason, where))
 
 
-def devvm_note(clone):
+def devvm_note(path):
     found = shutil.which("devvm")
     if found is None:
         print("Note: no devvm command on the PATH; the README's first install links it.")
         return
     real = os.path.realpath(found)
-    if not real.startswith(os.path.realpath(clone.path) + os.sep):
+    if not real.startswith(os.path.realpath(path) + os.sep):
         print("Note: the devvm on the PATH, %s, runs from %s; that folder was not moved by "
               "werkstatt-update." % (shown(found), shown(os.path.dirname(real))))
 
@@ -447,7 +490,7 @@ def plain():
                 status = 1
             print("%s: %s" % (name, line))
             if name == "devvm" and old != tip:
-                devvm_note(clone)
+                devvm_note(clone.path)
         except Mismatch as mismatch:
             print("%s: STOPPED after the checkout: %s." % (name, mismatch))
             status = 1
@@ -466,6 +509,100 @@ def cleanup(clone):
             clone.drop_fresh_index()
     except Stop:
         pass
+
+
+def fresh_clone(name, word, old_head=None, expected=None):
+    """Make a fresh clone of the release beside the clone NAME, as the README's first install
+    does (no checkout of main, no tags), check it, and swap it in. The old folder is kept beside
+    it under a name with its commit's short id and the date; nothing is deleted. Of the old
+    clone, only the addresses of origin and candidate are read, from its .git/config as a file.
+    Returns (the fresh Clone, the address used, the folder the old clone is kept in)."""
+    data = data_home()
+    path = os.path.join(data, name)
+    gitdir = os.path.join(path, ".git")
+    if not os.path.isdir(path) or os.path.islink(gitdir) or not os.path.isdir(gitdir):
+        raise Stop("%s is not a clone with a .git folder of its own; the README's first install "
+                   "makes it" % shown(path))
+
+    def own(key):
+        proc = git_outside("config", "--file", os.path.join(gitdir, "config"), "--get", key,
+                           ok=(0, 1))
+        return proc.stdout.rstrip(b"\n") if proc.returncode == 0 else None
+    origin = own("remote.origin.url")
+    if origin is None:
+        raise Stop("the clone has no remote origin")
+    # the address git really uses, after the user's url.*.insteadOf
+    url = usable("origin", git_outside("ls-remote", "--get-url", usable("origin", origin))
+                 .stdout.rstrip(b"\n")).decode("ascii")
+    candidate_url = own("remote.candidate.url")
+    if candidate_url is not None:
+        usable("candidate", candidate_url)
+    if old_head is None:
+        out = git_outside("--git-dir=" + gitdir, "rev-parse", "--verify", "--quiet",
+                          "HEAD^{commit}", ok=(0, 1, 128)).stdout.decode("ascii", "replace")
+        old_head = out.strip()
+    short = old_head[:7] if FULL_ID.fullmatch(old_head) else "unknown"
+
+    new = tempfile.mkdtemp(prefix=name + ".new-", dir=data)
+    kept = None
+    try:
+        what = "origin %s" % shown(url)
+        proc = git_outside("clone", "--quiet", "--no-checkout", "--no-tags", "--template=",
+                           "--", url, new, ok=(0, 1, 128), timeout=FETCH_TIMEOUT)
+        if proc.returncode != 0:
+            raise Stop("the fresh clone from %s failed: %s" % (what, git_message(proc)))
+        fresh = Clone(name, new)
+        fresh.mark_address(url)
+        tip = fresh.git("rev-parse", "--verify", "--quiet", ORIGIN_STABLE, ok=(0, 1)).stdout
+        tip = tip.strip().decode("ascii", "replace")
+        if not tip:
+            raise Stop("%s has no branch stable" % what)
+        if not FULL_ID.fullmatch(tip) or fresh.git("cat-file", "-t", tip).stdout.strip() \
+                != b"commit":
+            raise Stop("stable of %s is not a commit" % what)
+        if expected is not None and tip != expected:
+            raise Stop("stable of %s moved during the run, from %s to %s; run werkstatt-update "
+                       "again" % (what, expected, tip))
+        try:
+            fresh.first_checkout(tip)
+        except Mismatch as mismatch:
+            raise Stop("in the fresh clone: %s" % mismatch) from None
+        fresh.git("update-ref", "-m", "werkstatt-update", ACCEPTED, tip)
+        if candidate_url is not None:
+            fresh.git("remote", "add", "--no-tags", "candidate", candidate_url)
+        described = fresh.describe(tip)
+        base = os.path.join(data, "%s.%s-%s-%s" % (name, word, short, time.strftime("%Y-%m-%d")))
+        kept, number = base, 1
+        while os.path.lexists(kept):
+            number += 1
+            kept = "%s-%d" % (base, number)
+        os.rename(path, kept)
+        os.rename(new, path)
+    except BaseException:
+        if kept is not None and os.path.lexists(kept) and not os.path.lexists(path):
+            os.rename(kept, path)
+        # only the folder this run made, by the name mkdtemp gave it
+        if os.path.dirname(new) == data and os.path.basename(new).startswith(name + ".new-") \
+                and os.path.lexists(new):
+            shutil.rmtree(new)
+        raise
+    return described, url, kept
+
+
+def replace_clone(name):
+    if name not in NAMES:
+        raise Refused("NAME is werkstatt or devvm, not %s." % shown(name), 2)
+    try:
+        described, url, kept = fresh_clone(name, "old")
+    except Stop as stop:
+        print("%s: stopped, the clone is as it was: %s." % (name, stop))
+        return 1
+    print("%s: release %s, stable of origin %s, in a fresh clone; the clone that was there is "
+          "kept as %s, with any changed and untracked files it held; remove it when you no "
+          "longer need it" % (name, described, shown(url), shown(kept)))
+    if name == "devvm":
+        devvm_note(os.path.join(data_home(), name))
+    return 0
 
 
 def status():
@@ -592,7 +729,7 @@ def ask_and_move(name, commit, clone):
         print("%s: candidate %s, from %s; not on %s. The way back to the release: "
               "werkstatt-update" % (name, clone.describe(commit), where(branches[0]), at))
     if name == "devvm":
-        devvm_note(clone)
+        devvm_note(clone.path)
     return 0
 
 
@@ -606,9 +743,11 @@ def main(argv):
         return status()
     if len(argv) == 3 and argv[0] == "--candidate":
         return candidate(argv[1], argv[2])
+    if len(argv) == 2 and argv[0] == "--replace-clone":
+        return replace_clone(argv[1])
     if argv[0].startswith("-"):
-        raise Refused("usage: werkstatt-update [--status | --candidate NAME COMMIT] (--help says "
-                      "more)", 2)
+        raise Refused("usage: werkstatt-update [--status | --candidate NAME COMMIT | "
+                      "--replace-clone NAME] (--help says more)", 2)
     raise Refused("a plain update takes no commit, branch or other name; it goes to the "
                   "release, the tip of stable. A commit that is not a release goes by "
                   "werkstatt-update --candidate NAME COMMIT.", 2)

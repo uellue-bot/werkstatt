@@ -833,6 +833,95 @@ class OwnClone(unittest.TestCase):
             self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
 
 
+KEPT = r"\.(old|candidate)-([0-9a-f]{7})-\d{4}-\d{2}-\d{2}(-\d+)?"
+
+
+def kept_folders(p, name):
+    """The folders beside the clone in which a replaced clone was kept."""
+    return sorted(f for f in os.listdir(p.data) if re.fullmatch(re.escape(name) + KEPT, f))
+
+
+class ReplaceClone(unittest.TestCase):
+    """--replace-clone NAME: a fresh clone of the release, swapped in; the old one kept."""
+
+    def forged_pack(self, p):
+        """devvm moved in place to a new release whose README a planted pack forged."""
+        clone = p.clone["devvm"]
+        new = p.commit("devvm", "second release", {"README": "released\n"})
+        p.release("devvm", new)
+        git(clone, "fetch", "-q", "origin", "stable")
+        forge_pack(clone, git(p.up["devvm"], "rev-parse", new + ":README"), b"CANDIDATE CODE\n")
+        return new
+
+    def test_the_way_out_of_a_forged_pack(self):
+        with Pair() as p:
+            new = self.forged_pack(p)
+            r = p.run()
+            self.assertIn("werkstatt-update --replace-clone devvm", r.line("devvm"))
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            self.assertTrue(p.detached("devvm"))
+            with open(os.path.join(p.clone["devvm"], "README")) as f:
+                self.assertEqual(f.read(), "released\n")
+            kept = kept_folders(p, "devvm")
+            self.assertEqual(len(kept), 1, os.listdir(p.data))
+            self.assertIn(".old-%s-" % new[:7], kept[0])
+            with open(os.path.join(p.data, kept[0], "README")) as f:
+                self.assertEqual(f.read(), "CANDIDATE CODE\n")  # nothing is deleted
+            line = r.line("devvm")
+            self.assertIn("fresh clone", line)
+            self.assertIn(os.path.join(p.data, kept[0]), line)
+            self.assertIn("remove it", line)
+            self.assertEqual(git(p.clone["devvm"], "config", "remote.candidate.url"),
+                             p.fork["devvm"])
+            self.assertEqual(git(p.clone["devvm"], "tag"), "")
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertIn("already at the release", r.line("devvm"))
+
+    def test_the_way_out_of_a_forged_index(self):
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            write(os.path.join(clone, "README"), "CHANGED\n")
+            git(clone, "update-index", "--assume-unchanged", "README")
+            r = p.run()
+            self.assertIn("werkstatt-update --replace-clone devvm", r.line("devvm"))
+
+    def test_the_clones_own_configuration_does_not_redirect_it(self):
+        # url.<fork>.insteadOf in the clone stops a plain update; --replace-clone does not read
+        # the clone's configuration beyond the address of origin, so the fork does not count.
+        with Pair() as p:
+            git(p.fork["devvm"], "branch", "-f", "stable", p.feature["devvm"])
+            git(p.clone["devvm"], "config", "url.%s.insteadOf" % p.fork["devvm"], p.up["devvm"])
+            self.assertNotEqual(p.run().status, 0)
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), p.stable("devvm"))
+            self.assertEqual(len(kept_folders(p, "devvm")), 1)
+
+    def test_refused(self):
+        with Pair() as p:
+            r = p.run("--replace-clone", "skills")
+            self.assertEqual(r.status, 2, r.all)
+            shutil.rmtree(p.clone["devvm"])
+            before = sorted(os.listdir(p.data))
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 1, r.all)
+            self.assertIn("first install", r.all)
+            self.assertEqual(sorted(os.listdir(p.data)), before)
+
+    def test_no_stable_leaves_the_clone_as_it_was(self):
+        with Pair() as p:
+            before = p.head("devvm")
+            git(p.up["devvm"], "branch", "-D", "stable")
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 1, r.all)
+            self.assertIn("no branch stable", r.line("devvm"))
+            self.assertEqual(p.head("devvm"), before)
+            self.assertEqual(sorted(os.listdir(p.data)), sorted(NAMES))
+
+
 def load_command():
     """The command as a module, for its functions."""
     loader = importlib.machinery.SourceFileLoader("werkstatt_update", SCRIPT)
