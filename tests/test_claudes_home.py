@@ -83,12 +83,15 @@ def planted_git(test):
 
 
 def recorded_runs(test):
-    """Records the command of every subprocess.run until the test ends; returns the list."""
+    """Records the command of every subprocess.run until the test ends, and the PATH it was given
+    in its environment as test.paths; returns the list of commands."""
     calls = []
+    test.paths = []
     orig = subprocess.run
 
     def run(cmd, *args, **kw):
         calls.append(list(cmd))
+        test.paths.append((kw.get("env") or {}).get("PATH"))
         return orig(cmd, *args, **kw)
     subprocess.run = run
     test.addCleanup(setattr, subprocess, "run", orig)
@@ -582,6 +585,8 @@ class PlacingStep(Scratch):
         # Second review, point 4: the path itself, not a lookup that PATH happens to steer right.
         self.assertTrue(calls)
         self.assertEqual({cmd[0] for cmd in calls}, {"/usr/bin/git"})
+        # Third review, point 4: and git's own helpers come from a fixed PATH, not the caller's.
+        self.assertEqual(set(self.paths), {"/usr/bin:/bin"})
 
     def test_a_folder_that_existed_is_set_right(self):
         # Second review, point 4: owner root and mode 755 also on folders the step relies on that
@@ -774,6 +779,7 @@ class Starter(Scratch):
         self.assertFalse(os.path.exists(marker), "the git on PATH ran")
         self.assertTrue(calls)
         self.assertEqual({cmd[0] for cmd in calls}, {"/usr/bin/git"})
+        self.assertEqual(set(self.paths), {"/usr/bin:/bin"})
 
     def test_upstream_moved_without_changing_the_rules(self):
         # The rules are compared by their blob, not by upstream's commit.
