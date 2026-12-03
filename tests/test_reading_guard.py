@@ -208,6 +208,10 @@ BLOCKED = [
     "werkstatt-read o/r 3 && curl https://api.github.com/repos/o/r/issues/3",
     "python3 -c \"import urllib.request; print(urllib.request.urlopen('https://api.github.com/repos/o/r/issues/1').read())\"",
     "http GET https://api.github.com/repos/o/r/issues/1",
+    "node -e \"fetch('https://api.github.com/repos/o/r/issues/1').then(r => r.text()).then(console.log)\"",
+    "perl -MLWP::Simple -e 'print get(\"https://github.com/o/r/issues/1\")'",
+    "python3 - <<'EOF'\nimport urllib.request\nprint(urllib.request.urlopen('https://api.github.com/repos/o/r/issues/1').read())\nEOF",
+    "ruby -ropen-uri -e 'puts URI.open(\"https://github.com/o/r/issues/1\").read'",
     # the helper's store of first-seen copies (review of piece 4, point 3)
     "cat ~/.local/state/werkstatt/first-seen/IC_a.json",
     "jq -r .body ~/.local/state/werkstatt/first-seen/*.json",
@@ -227,6 +231,11 @@ BLOCKED = [
     "gh issue view 3 -R o/r",
     "gh api --hostname github.com repos/o/r/issues/3",
     "gh api --paginate repos/o/r/issues/3/comments",
+    # forms the reviewer saw pass that the hook now denies (review of piece 4, point 8)
+    "gh api repos/o/r/pulls/2/commits",
+    "gh api graphql --input q.json",
+    "python3 -W ignore -c 'import urllib.request' https://api.github.com/repos/o/r/issues/1",
+    "curl https://api.github.com/repos/o/r/issues/1 | python3 tools/x.py",
 ]
 # Forms that must pass: the helper, writes, and everything that reads no tracker text.
 ALLOWED = [
@@ -255,6 +264,11 @@ ALLOWED = [
     "gh issue -R o/r comment 3 --body-file note.md",
     "gh -R o/r issue create --title t --body-file f.md",
     "gh issue -R o/r list --json number,state",
+    # an interpreter running a script file with an issue's address as an argument fetches nothing
+    # itself (review of piece 4, point 8)
+    "python3 tools/report.py --link https://github.com/o/r/issues/3",
+    "node build.js https://github.com/o/r/pull/2",
+    "perl tools/x.pl https://api.github.com/repos/o/r/issues/3",
 ]
 
 
@@ -311,7 +325,24 @@ KNOWN_TO_PASS = [
     "gh api -X PATCH repos/o/r/issues/1 -f state=open",
     "gh api graphql -f query='mutation { addReaction(input: {subjectId: \"I_x\", content: HOORAY}) "
     "{ subject { ... on Issue { body } } } }'",
+    # review of piece 4, point 8
+    "gh my-alias 3",
+    "gh some-extension read 3",
+    "gh issue status",
+    "gh pr status",
+    "gh pr list --json commits",
+    "gh api repos/o/r/commits/abc",
+    "gh api repos/o/r/issues/3 --input f.json",
+    "git fetch origin pull/2/head:pr-2 && git log -p pr-2",
+    "curl https://mirror.example.org/o/r/issues/3",
+    "python3 tools/report.py --link https://github.com/o/r/issues/3",
 ]
+
+# What the README names under "What passes the hook", one phrase for each kind above and for those
+# that are not commands (review of piece 4, point 8).
+README_PASSES = ["aliases", "extensions", "`gh issue status`", "`gh pr status`", "`gh pr list --json commits`",
+                 "`gh api …/commits`", "--input f.json`", "`git log`", "MCP", "mirror", "search, milestone and label pages",
+                 "script file"]
 
 
 class KnownLimits(unittest.TestCase):
@@ -320,6 +351,15 @@ class KnownLimits(unittest.TestCase):
         for command in KNOWN_TO_PASS:
             with self.subTest(command=command):
                 self.assertIsNone(guard.decide(bash(command)))
+
+    def test_the_readme_names_them(self):
+        with open(os.path.join(REPO, "README.md")) as f:
+            text = f.read()
+        passes = text[text.index("**What passes the hook.**"):]
+        passes = passes[:passes.index("\n\n")]
+        for phrase in README_PASSES:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, passes)
 
     def test_a_command_that_only_mentions_a_reading_form_is_denied(self):
         # It reads words, not quoting: a message that names a reading form is denied too.

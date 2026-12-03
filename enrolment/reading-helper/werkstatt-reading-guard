@@ -47,6 +47,25 @@ GH_WORDS = {"status", "issue", "pr", "search", "release", "api", "view"}
 SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
 FETCHER = re.compile(r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
                      r"perl|ruby|php|openssl)(?=\s|$)")
+INTERPRETER = re.compile(r"python[0-9.]*|node|perl|ruby|php")
+# An interpreter's flag that runs code given in the command (python -c, -m; node, perl, ruby -e, -E).
+INLINE_CODE_FLAG = re.compile(r"-[A-Za-z]*[ceEm]")
+# Flags whose value is the next word (python -W, -X; node and ruby -r).
+VALUE_FLAGS = {"-W", "-X", "-r", "--require", "--import"}
+
+
+def runs_code_of_the_command(after):
+    """Whether an interpreter, followed by the words after, runs code the command holds (-c, -e, a
+    here-document, standard input) and not a script file named before any such flag."""
+    skip = False
+    for w in after:
+        if INLINE_CODE_FLAG.fullmatch(w) or w == "-" or w[:1] in "<|;&)":
+            return True
+        if skip or w.startswith("-"):
+            skip = w in VALUE_FLAGS
+            continue
+        return False
+    return True
 TEXT_FIELDS = re.compile(r"--json[\s=]*[^-]*\b(body|comments|reviews|latestReviews|title)\b")
 # The parts of an address of GitHub's API that read tracker text: one list for gh api and for fetchers.
 API_TEXT_WORDS = r"(issues|pulls|discussions|events|comments|notifications|timeline|reviews)"
@@ -155,10 +174,13 @@ def bash_reason(command):
                 found = gh_reason([w] + words[i + 1:])
                 if found:
                     return found
-    # A fetching program or an interpreter anywhere in the command, and a GitHub address of the
-    # kinds above anywhere in it: the address may stand in another segment, as in python3 -c "...('URL')".
+    # A fetching program, or an interpreter that runs code the command holds, anywhere in the command,
+    # and a GitHub address of the kinds above anywhere in it: the address may stand in another
+    # segment, as in python3 -c "...('URL')". An interpreter running a script file fetches nothing itself.
     plain = re.sub(r"[\\'\"]", "", command)
-    fetcher = FETCHER.search(plain)
+    fetcher = next((m for m in FETCHER.finditer(plain)
+                    if not INTERPRETER.fullmatch(m.group(2)) or runs_code_of_the_command(plain[m.end():].split())),
+                   None)
     if fetcher:
         for m in URLISH.finditer(plain):
             kind = github_kind(m.group(0))
