@@ -8,6 +8,8 @@ and a scratch HOME whose data home holds the clones `werkstatt` and `devvm`, eac
 The plain way runs without a terminal; the candidate way gets its answer through a pseudo-terminal.
 """
 import hashlib
+import importlib.machinery
+import importlib.util
 import os
 import pty
 import re
@@ -779,6 +781,58 @@ class OwnClone(unittest.TestCase):
             self.assertEqual(p.head("werkstatt"), new)
             self.assertIn(new, r.line("werkstatt"))
             self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
+
+
+def load_command():
+    """The command as a module, for its functions."""
+    loader = importlib.machinery.SourceFileLoader("werkstatt_update", SCRIPT)
+    spec = importlib.util.spec_from_loader("werkstatt_update", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class TheProjectsAddresses(unittest.TestCase):
+    MARK = "NOT the project's repository"
+
+    def test_the_forms_of_the_projects_addresses(self):
+        command = load_command()
+        for name, url in (("werkstatt", "https://github.com/uellue/werkstatt"),
+                          ("werkstatt", "https://github.com/uellue/werkstatt.git"),
+                          ("werkstatt", "git@github.com:uellue/werkstatt.git"),
+                          ("werkstatt", "ssh://git@github.com/uellue/werkstatt"),
+                          ("devvm", "https://github.com/modama-rdm/devvm"),
+                          ("devvm", "git@github.com:modama-rdm/devvm")):
+            self.assertTrue(command.is_project_address(name, url), url)
+        for name, url in (("werkstatt", "https://github.com/uellue-bot/werkstatt"),
+                          ("werkstatt", "https://github.com/modama-rdm/devvm"),
+                          ("devvm", "https://github.com/modama-rdm/devvm-evil"),
+                          ("devvm", "/home/x/devvm")):
+            self.assertFalse(command.is_project_address(name, url), url)
+
+    def test_another_address_is_marked_and_the_update_goes_on(self):
+        with Pair() as p:
+            new = p.commit("devvm", "second release")
+            p.release("devvm", new)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            lines = r.out.splitlines()
+            for name in NAMES:
+                at = lines.index(r.line(name))
+                self.assertTrue(lines[at - 1].startswith(self.MARK), r.out)
+                self.assertIn(p.up[name], lines[at - 1])
+
+    def test_an_insteadof_of_the_user_is_marked(self):
+        # The clone names the project's address; the user's own configuration redirects it.
+        with Pair() as p:
+            git(p.clone["devvm"], "remote", "set-url", "origin",
+                "https://github.com/modama-rdm/devvm")
+            write(os.path.join(p.home, ".gitconfig"),
+                  '[url "%s"]\n\tinsteadOf = https://github.com/modama-rdm/devvm\n'
+                  % p.up["devvm"])
+            r = p.run("--status")
+            self.assertIn("%s: devvm fetches from \"%s\"" % (self.MARK, p.up["devvm"]), r.out)
 
 
 class DevvmOnThePath(unittest.TestCase):
