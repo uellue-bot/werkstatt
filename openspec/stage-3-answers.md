@@ -139,6 +139,10 @@ After the review (`openspec/reviews/2026-12-02-specifications.md`). One comment 
 - **79** (finding V11) Piece d2 is withdrawn; d7 takes its one line: "Yes sounds reasonable. KISS" [D 117: 297]
 - **80** (the ceiling), in a second comment on the same issue, under choice (b): "Let's go with a $400 ceiling then. Cost of doing business, and in particular hallway tests will be important." The ceiling is $400; the review mark is $300. [D 118: 298]
 
+## The read of the tops
+
+The tops after the review were put to the principal on `uellue-bot/werkstatt` issue 17 with the question 81, "may the build start?". In the chat of the build session, 2026-12-03: "81 a: yes, go ahead and build according to your plan!" Choice (a): the build starts in the plan's order with c, d6 and d10. The principal objected to none of the lines listed there as decided or proposed by an agent; that is silence, not a decision on each.
+
 ## Cost, model, merging
 
 - **41 P** The ceiling stays at $300: "Yes, let's keep for now." It is estimated again after three built pieces.
