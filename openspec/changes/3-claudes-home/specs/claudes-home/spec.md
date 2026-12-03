@@ -104,6 +104,15 @@ The settings SHALL hold an `InstructionsLoaded` hook that appends each loaded fi
 - **WHEN** a session is started with plain `claude` in the checkout
 - **THEN** `werkstatt-loaded` lists the checkout's `CLAUDE.md` and marks it as unexpected
 
+### Requirement: What the machine user's own folder holds is shown, and one table says what loads from where
+
+After a session's list, `werkstatt-loaded` SHALL show what `~/.claude/` holds that a session can still take in: `settings.json` (its top-level keys, whether it has `hooks` or `env`), `CLAUDE.md`, rules, skills, agents, commands, and the enabled plugins with their versions, each with its modification date and whether the placed settings let it load. The README SHALL hold one table of what a session started with `werkstatt-claude` loads, from where, who can write that place, and which setting decides it (answers file `openspec/stage-3-answers.md`, entry 85: "I find it hard to understand what is loaded from where, what runs what etc.").
+
+#### Scenario: The user's own skill under the trial key
+
+- **WHEN** `~/.claude/skills/` holds a skill and the placed settings hold `strictPluginOnlyCustomization: true`
+- **THEN** `werkstatt-loaded` lists the skill with its date as stopped by the placed settings, and lists `settings.json` with its keys, its hooks as stopped, and its `env` with the names for which the placed `env` wins
+
 ### Requirement: The placed rules are brought up to date by running the enrolment again
 
 `werkstatt-claude` SHALL, before the session starts, print one line when upstream's `CLAUDE.md` at the head of its default branch differs from the placed part, or when it could not compare, and SHALL change nothing; the enrolment, run again from the workstation, places the new text (answer 58 P, taken as a trial: "sounds about right, let's try that!").

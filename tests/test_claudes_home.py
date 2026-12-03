@@ -913,5 +913,85 @@ class LoadedList(unittest.TestCase):
         self.assertIn("UNEXPECTED  /home/egg/a\\x0ab/CLAUDE.md", out)
 
 
+DATE = r"\d{4}-\d\d-\d\d \d\d:\d\d UTC"
+
+
+class OwnFolder(unittest.TestCase):
+    """werkstatt-loaded's part on the machine user's own Claude folder (answers file, entry 85)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-own-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.claude = os.path.join(self.tmp, "home", ".claude")
+        self.managed = os.path.join(self.tmp, "etc-claude-code")
+        os.makedirs(os.path.join(self.managed, "managed-settings.d"))
+        shutil.copy(os.path.join(HOME_FILES, "managed-settings.json"), self.managed)
+        self.mod = load(os.path.join(HOME_FILES, "werkstatt-loaded"), "werkstatt_loaded")
+
+    def write(self, rel, text):
+        path = os.path.join(self.claude, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def fill(self):
+        self.write("settings.json", json.dumps({
+            "env": {"X": "1", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"},
+            "hooks": {"SessionStart": []}, "enabledPlugins": {"kaizen@uellue": True, "off@x": False},
+            "model": "haiku"}))
+        self.write("CLAUDE.md", "one\ntwo\nthree\n")
+        self.write("rules/r.md", "rule\n")
+        self.write("skills/user-skill/SKILL.md", "s\n")
+        self.write("skills/a\x1bb/SKILL.md", "s\n")
+        self.write("agents/user-agent.md", "a\n")
+        self.write("commands/user-cmd.md", "c\n")
+        self.write("plugins/installed_plugins.json", json.dumps({"version": 2, "plugins": {
+            "kaizen@uellue": [{"scope": "user", "version": "0.6.1", "gitCommitSha": "a5cecd4"}]}}))
+
+    def lines(self):
+        return "\n".join(self.mod.own_folder(self.claude, self.managed))
+
+    def test_what_the_folder_holds_and_whether_it_loads(self):
+        self.fill()
+        out = self.lines()
+        self.assertRegex(out, rf"settings\.json +{DATE} +keys: enabledPlugins, env, hooks, model")
+        self.assertIn("hooks: present; stopped by the placed settings (strictPluginOnlyCustomization)", out)
+        self.assertIn("env: CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, X; loads, but the placed settings' "
+                      "env wins for CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", out)
+        self.assertRegex(out, rf"CLAUDE\.md +{DATE} +3 lines +loads")
+        self.assertRegex(out, rf"rules/r\.md +{DATE} +1 line +loads")
+        for rel in ("skills/user-skill", "agents/user-agent.md", "commands/user-cmd.md"):
+            self.assertRegex(out, rf"{rel} +{DATE} +stopped by the placed settings \(strictPluginOnlyCustomization\)")
+        self.assertIn("skills/a\\x1bb", out)
+        self.assertRegex(out, r"plugin kaizen@uellue +version 0\.6\.1, commit a5cecd4 +loads")
+        self.assertNotIn("off@x", out)
+
+    def test_without_the_key_they_load(self):
+        self.fill()
+        with open(os.path.join(self.managed, "managed-settings.d", "50-site.json"), "w") as f:
+            json.dump({"strictPluginOnlyCustomization": ["hooks"]}, f)
+        out = self.lines()
+        self.assertIn("hooks: present; stopped by the placed settings", out)
+        self.assertRegex(out, rf"skills/user-skill +{DATE} +loads")
+
+    def test_an_empty_folder(self):
+        out = self.lines()
+        self.assertIn("holds nothing a session takes in", out)
+
+    def test_shown_after_the_list(self):
+        self.fill()
+        state = os.path.join(self.tmp, "state")
+        env = {"PATH": os.environ["PATH"], "XDG_STATE_HOME": state, "HOME": os.path.join(self.tmp, "home")}
+        subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-instructions-loaded")],
+                       input=json.dumps({"session_id": "s1", "file_path": "/etc/claude-code/CLAUDE.md",
+                                         "memory_type": "Managed", "load_reason": "session_start"}).encode(),
+                       env=env, check=True)
+        proc = subprocess.run([sys.executable, "-I", os.path.join(HOME_FILES, "werkstatt-loaded"), "s1"],
+                              capture_output=True, text=True, env=env)
+        self.assertIn("Nothing unexpected", proc.stdout)
+        self.assertLess(proc.stdout.index("Nothing unexpected"), proc.stdout.index("own Claude folder"))
+        self.assertIn("user-skill", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

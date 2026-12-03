@@ -23,6 +23,22 @@ not with plain `claude`. The session starts in Claude's home, `/opt/werkstatt/cl
 
 **The first reply** shows the output of `werkstatt-loaded SESSION-ID` for the session's own id, which a hook tells the session at its start: the instruction files the session loaded. Expected is one line, `placed /etc/claude-code/CLAUDE.md (Managed, session_start)`. A line marked `UNEXPECTED`, such as the checkout's `CLAUDE.md` or `~/.claude/CLAUDE.md`, is a file the enrolment did not place: the session was started another way, or something was added; look before you go on. `No list was recorded for session …` means the list is missing, not that nothing was unexpected. `werkstatt-loaded` without an id lists the sessions that recorded a list. The lists lie in `~/.local/state/werkstatt/instructions-loaded/`, which the machine's user, and every command a session runs, can write: they show a mistake, not an attack.
 
+**What a session loads, and from where.** A session started with `werkstatt-claude` takes in these, and nothing of the checkout's configuration:
+
+| What | Where | Who can write it | What decides whether it loads |
+|---|---|---|---|
+| Werkstatt's lines and the kaizen plugin's standing instructions | `/etc/claude-code/CLAUDE.md` | root, by the enrolment | always loaded |
+| The repository's rules | the same file, its last part: `CLAUDE.md` of upstream's default branch, copied at the enrolment | root; the text comes from whoever can merge upstream (the bot, when upstream is its fork) | always loaded; changes only when the enrolment runs again |
+| The placed settings | `/etc/claude-code/managed-settings.json` and `managed-settings.d/` | root | read however `claude` is started |
+| The checkout's `CLAUDE.md`, `AGENTS.md`, rules, skills, agents, commands, hooks, settings, MCP servers | the checkout | the session and the machine's user | not loaded: `--add-dir` with `--setting-sources user`, and the placed `env` holds `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=0` |
+| The user's own `settings.json`, `CLAUDE.md`, rules | `~/.claude/` | the machine's user, and every command a session runs | loaded (the `user` source); hooks in that `settings.json` do not run (`strictPluginOnlyCustomization`), and the placed `env` wins over its `env` |
+| The user's own skills, agents, commands | `~/.claude/skills/`, `agents/`, `commands/` | the same | not loaded while the placed settings hold `strictPluginOnlyCustomization` (a trial) |
+| The plugins, such as kaizen | `~/.claude/plugins/`, installed at user scope | the machine's user | loaded when `enabledPlugins` in `~/.claude/settings.json` names them; with `plugin_dir`, the checkout's copy instead |
+| Auto memory of Claude's home | `~/.claude/projects/-opt-werkstatt-claude-home/memory/` | the machine's user, and every session | loaded, its `MEMORY.md` |
+| Settings served by claude.ai | the account whose token the machine holds | that account's administrators | above the placed file: see below |
+
+`werkstatt-loaded SESSION-ID` shows, after the session's instruction files, what `~/.claude/` holds of these kinds, with dates and whether the placed settings let each load.
+
 **When the rules are behind.** Before the session starts, `werkstatt-claude` compares upstream's `CLAUDE.md` with the placed one. After a merge that changed it, one line says `the placed rules are behind`, with both commit ids and the command to run on the workstation, `devvm -n VM setup-dev`, which runs the enrolment again. The session still starts, with the placed rules. A line `could not compare` means upstream was out of reach; the session starts all the same. A session that edits `CLAUDE.md` on its branch keeps working by the placed rules until you have merged and run the enrolment again.
 
 **No Claude token.** The token is read from `~/.config/werkstatt/claude-oauth-token`. Without it, `werkstatt-claude` starts no session and no login, and says to hand a token over from the workstation with `devvm -n VM setup-dev --claude-token-file FILE` (a token from `claude setup-token` there).

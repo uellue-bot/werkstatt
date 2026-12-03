@@ -15,6 +15,11 @@ reached it another way; ~/.claude/CLAUDE.md and ~/.claude/rules/ are written by 
 user, not by the enrolment. When no list was recorded for the session, it says so: that is not
 "nothing unexpected".
 
+After the list it shows what the machine user's own Claude folder, ~/.claude, holds that a session
+can still take in: settings.json (its top-level keys, its hooks and env), CLAUDE.md, rules,
+skills, agents, commands and the enabled plugins with their versions, each with its date and
+whether the placed settings in /etc/claude-code let it load.
+
 The lists lie in ~/.local/state/werkstatt/instructions-loaded/. That folder is one that
 the machine's user can write, and so can every command a session runs: a list is what the hook
 wrote unless someone in the machine changed it. It shows a mistake, not an attack.
@@ -57,6 +62,117 @@ def list_sessions(folder):
         print(f"  {printable(os.path.basename(path)[:-len('.jsonl')])}  {changed.strftime('%Y-%m-%d %H:%M:%S UTC')}")
     if not paths:
         print(f"  none (nothing in {state_dir()})")
+
+
+MANAGED_DIR = "/etc/claude-code"
+MAX_ENTRIES = 50
+STRICT = "strictPluginOnlyCustomization"
+
+
+def when(path):
+    stamp = datetime.datetime.fromtimestamp(os.lstat(path).st_mtime, datetime.timezone.utc)
+    return stamp.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            value = json.load(f)
+        return value if isinstance(value, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def placed_settings(managed_dir):
+    """(the value of strictPluginOnlyCustomization, the names the placed env sets), merged as Claude
+    Code merges managed-settings.json and then managed-settings.d/*.json in the order of their names."""
+    paths = [os.path.join(managed_dir, "managed-settings.json")]
+    try:
+        paths += [os.path.join(managed_dir, "managed-settings.d", n)
+                  for n in sorted(os.listdir(os.path.join(managed_dir, "managed-settings.d")))
+                  if n.endswith(".json") and not n.startswith(".")]
+    except OSError:
+        pass
+    strict, env = None, set()
+    for path in paths:
+        settings = read_json(path) or {}
+        if STRICT in settings:
+            strict = settings[STRICT]
+        if isinstance(settings.get("env"), dict):
+            env |= set(settings["env"])
+    return strict, env
+
+
+def loads(kind, strict):
+    """'loads', or why the placed settings stop that kind of the user's own files. Commands go with
+    skills (seen in the second probe with true; the documentation names no "commands")."""
+    named = {"commands": "skills"}.get(kind, kind)
+    if strict is True or (isinstance(strict, list) and named in strict):
+        return f"stopped by the placed settings ({STRICT})"
+    return "loads"
+
+
+def lines_of(path):
+    try:
+        with open(path, "rb") as f:
+            n = f.read(1024 * 1024).count(b"\n")
+    except OSError:
+        return "unreadable"
+    return f"{n} line{'s' if n != 1 else ''}"
+
+
+def own_folder(claude_dir, managed_dir):
+    """Lines on what the machine user's own Claude folder holds that a session can take in, each
+    with whether the placed settings let it load (answers file, entry 85)."""
+    strict, placed_env = placed_settings(managed_dir)
+    out = [f"The machine user's own Claude folder, {printable(claude_dir)}: the machine's user writes it, "
+           "and so can every command a session runs; the dates are the files', which that user can set."]
+    rows = []
+    settings_path = os.path.join(claude_dir, "settings.json")
+    settings = {}
+    if os.path.isfile(settings_path):
+        settings = read_json(settings_path)
+        if settings is None:
+            rows.append(f"  settings.json  {when(settings_path)}  not a JSON object: no session starts")
+            settings = {}
+        else:
+            keys = ", ".join(printable(str(k)) for k in sorted(settings)[:MAX_ENTRIES])
+            rows.append(f"  settings.json  {when(settings_path)}  keys: {keys or 'none'}  loads")
+            if "hooks" in settings:
+                rows.append(f"    hooks: present; {loads('hooks', strict)}")
+            if isinstance(settings.get("env"), dict):
+                names = sorted(settings["env"])
+                line = f"    env: {', '.join(printable(str(n)) for n in names[:MAX_ENTRIES])}; loads"
+                won = [n for n in names if n in placed_env]
+                if won:
+                    line += f", but the placed settings' env wins for {', '.join(won)}"
+                rows.append(line)
+    for rel in ("CLAUDE.md",):
+        path = os.path.join(claude_dir, rel)
+        if os.path.isfile(path):
+            rows.append(f"  {rel}  {when(path)}  {lines_of(path)}  loads")
+    for kind, files in (("rules", True), ("skills", False), ("agents", False), ("commands", False)):
+        folder = os.path.join(claude_dir, kind)
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        status = "loads" if kind == "rules" else loads(kind, strict)
+        for name in names[:MAX_ENTRIES]:
+            path = os.path.join(folder, name)
+            extra = f"  {lines_of(path)}" if files and os.path.isfile(path) else ""
+            rows.append(f"  {kind}/{printable(name)}  {when(path)}{extra}  {status}")
+        if len(names) > MAX_ENTRIES:
+            rows.append(f"  {kind}/: and {len(names) - MAX_ENTRIES} more")
+    installed = (read_json(os.path.join(claude_dir, "plugins", "installed_plugins.json")) or {}).get("plugins", {})
+    enabled = settings.get("enabledPlugins") if isinstance(settings.get("enabledPlugins"), dict) else {}
+    for plugin in sorted(p for p, on in enabled.items() if on is True)[:MAX_ENTRIES]:
+        found = installed.get(plugin) if isinstance(installed, dict) else None
+        entry = found[0] if isinstance(found, list) and found and isinstance(found[0], dict) else {}
+        version = (f"version {printable(str(entry.get('version', '?')))}, commit "
+                   f"{printable(str(entry.get('gitCommitSha', '?')))[:12]}" if entry else "not installed")
+        rows.append(f"  plugin {printable(plugin)}  {version}  loads")
+    return out + (rows or ["  holds nothing a session takes in."])
 
 
 def main(argv):
@@ -109,6 +225,8 @@ def main(argv):
         status = 1
     elif placed_seen:
         print("Nothing unexpected: only the instruction text the enrolment placed.")
+    print()
+    print("\n".join(own_folder(os.path.join(os.path.expanduser("~"), ".claude"), MANAGED_DIR)))
     return status
 
 
