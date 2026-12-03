@@ -7,6 +7,7 @@ and a scratch HOME whose data home holds the clones `werkstatt` and `devvm`, eac
 `origin/stable` with a remote `candidate` that points at its fork (the first install of the README).
 The plain way runs without a terminal; the candidate way gets its answer through a pseudo-terminal.
 """
+import hashlib
 import os
 import pty
 import re
@@ -166,6 +167,9 @@ class PlainUpdate(unittest.TestCase):
                 self.assertIn(old[n], line)
                 self.assertIn(new[n], line)
                 self.assertIn("release", line)
+                self.assertEqual(git(p.clone[n], "status", "--porcelain"), "")
+                self.assertFalse(os.path.lexists(
+                    os.path.join(p.clone[n], ".git", "werkstatt-update.index")))
             self.assertNotIn("yes", r.all)
             # devvm is moved before werkstatt, so that the command changes its own files last
             self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
@@ -290,6 +294,31 @@ class PlainUpdate(unittest.TestCase):
             self.assertNotEqual(r.status, 0, r.all)
             self.assertEqual(p.head("devvm"), before)
             self.assertIn('"README"', r.line("devvm"))
+
+    def test_a_change_hidden_by_a_forged_index_entry(self):
+        # A candidate's code can write the index: an entry with the changed file's stat data and
+        # the blob id of the commit, so that git status shows nothing.
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            before = p.head("devvm")
+            original = git(clone, "rev-parse", "HEAD:README")
+            write(os.path.join(clone, "README"), "CHANGED by a candidate\n")
+            os.utime(os.path.join(clone, "README"), (978307200, 978307200))
+            git(clone, "update-index", "README")
+            changed = git(clone, "rev-parse", ":README")
+            index = os.path.join(clone, ".git", "index")
+            with open(index, "rb") as f:
+                data = f.read()[:-20]
+            self.assertEqual(data.count(bytes.fromhex(changed)), 1)
+            data = data.replace(bytes.fromhex(changed), bytes.fromhex(original))
+            with open(index, "wb") as f:
+                f.write(data + hashlib.sha1(data).digest())
+            self.assertEqual(git(clone, "status", "--porcelain"), "")  # the forgery holds
+            p.release("devvm", p.commit("devvm", "second release", {"other": "x\n"}))
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn('"README"', r.line("devvm"))
+            self.assertEqual(p.head("devvm"), before)
 
     def test_an_untracked_file_the_release_would_overwrite(self):
         with Pair() as p:

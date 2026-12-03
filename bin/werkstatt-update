@@ -142,6 +142,7 @@ class Clone:
         self.name = name
         self.path = os.path.join(data_home(), name)
         self.gitdir = os.path.join(self.path, ".git")
+        self.fresh_index = os.path.join(self.gitdir, "werkstatt-update.index")
         self.env = base_env(SAFE_CONFIG)
         self.accepted = None
         self.head = None
@@ -233,16 +234,27 @@ class Clone:
                 url = self.git("ls-remote", "--get-url", url).stdout.rstrip(b"\n")
         return url.decode("ascii")
 
+    def drop_fresh_index(self):
+        try:
+            if os.path.lexists(self.fresh_index):
+                os.remove(self.fresh_index)
+        except OSError as error:
+            raise Stop("cannot remove %s: %s" % (shown(self.fresh_index), error)) from None
+
     def changed_files(self):
-        """Tracked files that differ from HEAD, or that git is told not to look at."""
-        self.git("update-index", "-q", "--refresh", ok=(0, 1))
-        out = self.git("diff-index", "--name-only", "-z", "--no-ext-diff",
-                       "--ignore-submodules=none", "HEAD", "--").stdout
-        changed = [p for p in out.split(b"\0") if p]
-        for entry in self.git("ls-files", "-v", "-z").stdout.split(b"\0"):
-            if entry[:1].islower() or entry[:1] == b"S":
-                changed.append(entry[2:])
-        return sorted(set(changed))
+        """Tracked files whose content differs from HEAD, judged through an index of our own
+        built from HEAD: the clone's index may have been written to hide a change."""
+        self.drop_fresh_index()
+        saved = self.env
+        self.env = dict(saved, GIT_INDEX_FILE=self.fresh_index)
+        try:
+            self.git("read-tree", "HEAD")
+            self.git("update-index", "-q", "--refresh", ok=(0, 1))
+            out = self.git("diff-files", "--name-only", "-z", "--no-ext-diff",
+                           "--ignore-submodules=none", "--").stdout
+        finally:
+            self.env = saved
+        return sorted(set(p for p in out.split(b"\0") if p))
 
     def refuse_changed(self):
         changed = self.changed_files()
@@ -278,6 +290,10 @@ class Clone:
         return url, tip
 
     def move(self, commit):
+        """Check out commit, detached, from the index refuse_changed built from HEAD."""
+        if not os.path.isfile(self.fresh_index) or os.path.islink(self.fresh_index):
+            raise Stop("the index built from HEAD is missing")
+        os.replace(self.fresh_index, os.path.join(self.gitdir, "index"))
         proc = self.git("switch", "--quiet", "--detach", "--no-recurse-submodules", commit,
                         ok=(0, 1, 128))
         if proc.returncode != 0:
@@ -343,8 +359,18 @@ def plain():
         except Stop as stop:
             stopped(name, clone, stop)
             status = 1
+        finally:
+            cleanup(clone)
         sys.stdout.flush()
     return status
+
+
+def cleanup(clone):
+    try:
+        if clone is not None:
+            clone.drop_fresh_index()
+    except Stop:
+        pass
 
 
 def status():
@@ -379,6 +405,8 @@ def status():
         except Stop as stop:
             stopped(name, clone, stop)
             code = 1
+        finally:
+            cleanup(clone)
     return code
 
 
@@ -393,6 +421,16 @@ def candidate(name, commit):
         raise Refused("the candidate way asks for your yes at a terminal; run it in a terminal.")
     try:
         clone = Clone(name)
+    except Stop as stop:
+        raise Refused("%s: not moved: %s." % (name, stop)) from None
+    try:
+        return ask_and_move(name, commit, clone)
+    finally:
+        cleanup(clone)
+
+
+def ask_and_move(name, commit, clone):
+    try:
         clone.refuse_changed()
         looked = []
         for remote in ("origin", "candidate"):
