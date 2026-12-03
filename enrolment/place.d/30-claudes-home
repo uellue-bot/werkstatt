@@ -1,0 +1,472 @@
+#!/usr/bin/python3 -I
+"""30-claudes-home --vm NAME --commit ID --checkout PATH --upstream URL [--params FILE]
+
+The enrolment's placing step for Claude's home (change 3-claudes-home). Run as root by the
+machine half, with the values of row I3 of the enrolment interface. It places:
+
+  /etc/claude-code/managed-settings.json   this piece's template, enrolment/claudes-home/
+  /etc/claude-code/managed-settings.d/     made, and emptied of *-werkstatt-*.json; later
+                                           steps (place.d/40-... and after) put theirs there
+  /etc/claude-code/CLAUDE.md               the instruction text, assembled from three parts:
+                                           enrolment/instructions.d/*.md of this tree, the kaizen
+                                           plugin's standing instructions at enrolment/kaizen.pin,
+                                           and CLAUDE.md of upstream's default branch
+  /opt/werkstatt/claude-home               the starting folder of a session; it stays empty
+  /opt/werkstatt/bin/werkstatt-instructions-loaded   the InstructionsLoaded hook
+  /opt/werkstatt/bin/werkstatt-session-start         the SessionStart hook
+  /usr/local/bin/werkstatt-claude          the starter command
+  /usr/local/bin/werkstatt-loaded          lists a session's loaded instruction files
+  /etc/werkstatt/claude-home               what the starter reads: checkout, upstream, the
+                                           placed rules' commit and blob, plugin_dir
+
+Everything is owned by root and readable by all. The two fetches (upstream's CLAUDE.md, the
+kaizen plugin) come first; when either fails, nothing is written and the earlier placing stays.
+It reads nothing from standard input. Exit status 0 when placed, 1 when not, 2 on wrong arguments.
+"""
+import argparse
+import datetime
+import fnmatch
+import json
+import os
+import re
+import resource
+import signal
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+TREE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STEP = "enrolment/place.d/30-claudes-home"
+
+# Paths in the machine, relative to its root.
+SETTINGS = "etc/claude-code/managed-settings.json"
+DROP_INS = "etc/claude-code/managed-settings.d"
+INSTRUCTIONS = "etc/claude-code/CLAUDE.md"
+START_DIR = "opt/werkstatt/claude-home"
+HOOK = "opt/werkstatt/bin/werkstatt-instructions-loaded"
+COMMANDS = {"werkstatt-claude": "usr/local/bin/werkstatt-claude",
+            "werkstatt-loaded": "usr/local/bin/werkstatt-loaded",
+            "werkstatt-instructions-loaded": HOOK,
+            "werkstatt-session-start": "opt/werkstatt/bin/werkstatt-session-start"}
+RECORD = "etc/werkstatt/claude-home"
+OUR_DROP_INS = "*-werkstatt-*.json"
+
+MAX_TEXT = 256 * 1024     # bytes of a CLAUDE.md or of the standing instructions taken from a remote
+MAX_FETCH = 64 * 1024 * 1024   # bytes of any one file git writes while it fetches
+FETCH_SECONDS = 180
+FULL_ID = re.compile(r"[0-9a-f]{40}")
+PLUGIN_DIR = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
+
+
+class Refused(Exception):
+    """A reason to place nothing, said in one sentence that names what to do."""
+
+
+GIT = "/usr/bin/git"     # by its path: a git earlier on PATH is not this step's
+
+
+def git_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
+               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", LC_ALL="C", PATH="/usr/bin:/bin")
+    return env
+
+
+def bound_writes():
+    """In git's process before it starts: no file it writes grows beyond MAX_FETCH bytes."""
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FETCH, MAX_FETCH))
+
+
+def run_git(args, what):
+    try:
+        proc = subprocess.run([GIT, *args], env=git_env(), stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=FETCH_SECONDS, preexec_fn=bound_writes)
+    except subprocess.TimeoutExpired:
+        raise Refused(f"{what}: git did not finish within {FETCH_SECONDS} seconds")
+    err = printable(proc.stderr.decode("utf-8", "replace"))[:400]
+    if proc.returncode != 0 and (f"signal {int(signal.SIGXFSZ)}" in err or proc.returncode == -signal.SIGXFSZ):
+        raise Refused(f"{what}: the download is larger than the {MAX_FETCH} bytes this step takes")
+    if proc.returncode != 0:
+        raise Refused(f"{what}: git failed: {err}")
+    return proc.stdout
+
+
+def git(repo, *args, what):
+    return run_git(["-C", repo, *args], what)
+
+
+def printable(text):
+    """Text from a remote as printable ASCII, anything else as \\xNN."""
+    return "".join(c if " " <= c <= "~" else f"\\x{ord(c):02x}" if ord(c) < 256 else "?" for c in text)
+
+
+def text_of_blob(repo, spec, what):
+    size = int(git(repo, "cat-file", "-s", spec, what=what).decode().strip())
+    if size > MAX_TEXT:
+        raise Refused(f"{what} is {size} bytes, more than the {MAX_TEXT} this step takes")
+    data = git(repo, "cat-file", "blob", spec, what=what)
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refused(f"{what} is not UTF-8 text")
+    if "\0" in text:
+        raise Refused(f"{what} holds a NUL byte")
+    return text
+
+
+def upstream_rules(url, scratch):
+    """(commit, blob id or None, text or None) of CLAUDE.md at the head of upstream's default branch."""
+    repo = os.path.join(scratch, "upstream.git")
+    what = f"upstream's CLAUDE.md ({printable(url)})"
+    # --no-local: a folder is read as a remote too, so that --depth, --filter and the bound hold
+    run_git(["clone", "--quiet", "--bare", "--no-local", "--depth", "1", "--filter=blob:none", "--no-tags",
+             "--", url, repo], what)
+    commit = git(repo, "rev-parse", "--verify", "HEAD^{commit}", what=what).decode().strip()
+    listing = git(repo, "ls-tree", "HEAD", "--", "CLAUDE.md", what=what).decode()
+    if not listing:
+        return commit, None, None
+    mode_type_id = listing.split("\t")[0].split()
+    if mode_type_id[1] != "blob" or mode_type_id[0] == "120000":
+        raise Refused(f"{what}: CLAUDE.md at {commit} is not a plain file")
+    blob = mode_type_id[2]
+    return commit, blob, text_of_blob(repo, blob, what)
+
+
+def read_pin(tree):
+    pin = read_name_values(os.path.join(tree, "enrolment", "kaizen.pin"))
+    for name in ("repository", "commit", "path"):
+        if not pin.get(name):
+            raise Refused(f"enrolment/kaizen.pin names no {name}")
+    if not remote_form_ok(pin["repository"]):
+        raise Refused("enrolment/kaizen.pin: repository is not an address in a form devvm takes")
+    if not FULL_ID.fullmatch(pin["commit"]):
+        raise Refused("enrolment/kaizen.pin: commit is not a full id of 40 hexadecimal digits")
+    return pin
+
+
+def kaizen_standing_instructions(pin, scratch):
+    """The text block of the plugin's standing instructions at the pinned commit."""
+    repo = os.path.join(scratch, "kaizen.git")
+    what = f"the kaizen plugin's standing instructions ({printable(pin['repository'])} at {pin['commit']})"
+    os.mkdir(repo)
+    git(repo, "init", "--quiet", "--bare", what=what)
+    git(repo, "remote", "add", "origin", pin["repository"], what=what)
+    git(repo, "fetch", "--quiet", "--depth", "1", "--no-tags", "origin", pin["commit"], what=what)
+    text = text_of_blob(repo, f"{pin['commit']}:{pin['path']}", what)
+    block = re.search(r"^```text\n(.*?)^```$", text, re.S | re.M)
+    if not block:
+        raise Refused(f"{what}: {pin['path']} holds no ```text block")
+    return block.group(1).rstrip("\n")
+
+
+def read_name_values(path):
+    """Lines name=value of a parameter or pin file; blank lines and lines starting with # are skipped."""
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            name, sep, value = line.partition("=")
+            if sep:
+                values[name.strip()] = value.strip()
+    return values
+
+
+# The forms of a remote that devvm's create --from takes (check_remote in devvm, branch build), and
+# its reading of the owner (remote_owner there): the two agree on every address.
+_P, _H, _U = r"[A-Za-z0-9._~+/-]", r"[A-Za-z0-9][A-Za-z0-9.-]*", r"[A-Za-z0-9][A-Za-z0-9._-]*"
+REMOTE_FORMS = [re.compile(rf"https://{_H}(:[0-9]+)?/{_P}+"),
+                re.compile(rf"ssh://({_U}@)?{_H}(:[0-9]+)?/{_P}+"),
+                re.compile(rf"{_U}@{_H}:[A-Za-z0-9._~/]{_P}*"),
+                re.compile(rf"/{_P}*")]
+
+
+def remote_form_ok(url):
+    return any(form.fullmatch(url) for form in REMOTE_FORMS)
+
+
+def host_and_owner(url):
+    """(host, owner) of an address in devvm's forms, as devvm's remote_owner reads them; None for a folder."""
+    if url.startswith("/"):
+        return None
+    if url.startswith("https://"):
+        rest = url[len("https://"):]
+        host, path = rest.split("/", 1)
+    elif url.startswith("ssh://"):
+        rest = url[len("ssh://"):]
+        host, path = rest.split("/", 1)
+        host = host.split("@", 1)[-1]
+    else:
+        rest = url.split("@", 1)[1]
+        host, path = rest.split(":", 1)
+    host = host.split(":", 1)[0]
+    path = path[1:] if path.startswith("/") else path
+    return host, path.split("/", 1)[0]
+
+
+def fork_status(url, bot_login):
+    """("yes" | "no" | "unknown", why) for: is upstream the bot's fork?"""
+    if not remote_form_ok(url):
+        return "unknown", "the address is not in a form devvm takes"
+    parts = host_and_owner(url)
+    if parts is None:
+        return "unknown", "the address is a folder"
+    if any(seg in (".", "..") for seg in re.split(r"[/:]", url)):
+        return "unknown", "the address has a . or .. segment, which the host may resolve"
+    host, owner = parts
+    if host.lower() != "github.com":
+        return "unknown", f"the address is on {host}, not github.com"
+    if not bot_login:
+        return "unknown", "the parameter file names no bot_login"
+    return ("yes" if owner.lower() == bot_login.lower() else "no"), f"its owner is {owner}"
+
+
+def fragments(tree):
+    folder = os.path.join(tree, "enrolment", "instructions.d")
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))
+    except OSError:
+        raise Refused("the tree has no folder enrolment/instructions.d; Werkstatt's own lines would be missing")
+    if not names:
+        raise Refused("enrolment/instructions.d of the tree holds no fragment; Werkstatt's own lines "
+                      "would be missing")
+    parts = []
+    for name in names:
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            parts.append((name, f.read().rstrip("\n")))
+    return parts
+
+
+def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, bot_fork, fork_why, date):
+    up_commit, _, up_text = rules
+    lines = [
+        "# The instruction text of this machine",
+        "",
+        f"Placed on {date} by the enrolment ({STEP} of Werkstatt at {commit}). The file is owned by "
+        "root; a session does not change it. Running the enrolment again from the workstation "
+        "places a new version.",
+        "",
+        f"## Werkstatt's own lines (enrolment/instructions.d/ of Werkstatt at {commit})",
+        "",
+        f"- Your checkout is `{checkout}`. It is added to the session with `--add-dir`; the session "
+        f"starts in `/{START_DIR}`, which holds nothing.",
+    ]
+    for name, text in frags:
+        lines += ["", f"### {name}", "", text]
+    lines += [
+        "",
+        f"## The kaizen plugin's standing instructions ({pin['repository']} at {pin['commit']}, "
+        f"{pin['path']})",
+        "",
+        kaizen,
+        "",
+    ]
+    if bot_fork == "yes":
+        lines.append(f"## The repository's rules: CLAUDE.md of the bot's fork {upstream} at {up_commit}")
+        lines += ["", "These rules come from the default branch of the bot's fork, not from the "
+                  "principal's repository: the bot's token can change them.", ""]
+    else:
+        lines.append(f"## The repository's rules: CLAUDE.md of {upstream} at {up_commit}, the head of "
+                     "its default branch")
+        lines.append("")
+        if bot_fork == "unknown":
+            lines += [f"Whether this is the bot's fork cannot be told ({fork_why}). If it is, the bot's "
+                      "token can change these rules.", ""]
+    if up_text is None:
+        lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
+    else:
+        lines += ["Everything from here to the end of this file is the repository's own CLAUDE.md, as "
+                  "its default branch holds it. It is the last part; the enrolment moved its headings "
+                  "three levels down, so none of them is a heading of this file's parts.", ""]
+        lines.append(demoted(up_text).rstrip("\n"))
+    return "\n".join(lines) + "\n"
+
+
+LEAD = re.compile(r"[^A-Za-z0-9#]*")  # any run of characters that are not ASCII letters or digits
+INLINE_HASHES = re.compile(r"(?<![A-Za-z0-9#])(#{1,3})(?=\s|$)")
+UNDERLINE = re.compile(r"[ \t>]*[=-][=\- \t]*")
+HTML_HEADING = re.compile(r"<(?=\s*/?\s*h[1-6])", re.I)
+
+
+def demoted(text):
+    """The repository's text, read as untrusted text without following Markdown's grammar: every
+    line break becomes \\n (str.splitlines: also a lone CR, U+2028 and the like); invisible
+    characters (Unicode category Cf: U+200B, U+FEFF, U+2060, U+00AD and the like) are removed; a
+    line whose first # comes after nothing but characters that are not ASCII letters or digits gets
+    ### more, and so does every run of one to three # that follows such a character and comes
+    before a space or the line's end ("a. ## x", "(1) ## x"; also "use # here"), so that none is
+    more than a heading of level 4; a line of only = and - (after spaces, tabs and >) is escaped; <
+    of an HTML heading tag becomes &lt;. Code blocks are not spared. It keeps its words, and cannot
+    open a part (##) or a fragment (###) of the file it is placed in."""
+    out = []
+    for line in text.splitlines():
+        line = "".join(c for c in line if unicodedata.category(c) != "Cf")
+        at = LEAD.match(line).end()
+        if line[at:].startswith("#"):
+            line = line[:at] + "###" + line[at:]
+        line = INLINE_HASHES.sub(r"###\1", line)
+        if UNDERLINE.fullmatch(line):
+            at = len(line) - len(line.lstrip(" \t>"))
+            line = line[:at] + "\\" + line[at:]
+        out.append(HTML_HEADING.sub("&lt;", line))
+    return "\n".join(out)
+
+
+AT_PATH = re.compile(r"(?<![A-Za-z0-9])@[^\s]+")
+
+
+def imports_of(text):
+    """Every @path of a CLAUDE.md, anywhere in a line, which Claude Code may read as an import; an
+    address such as a@b.c is not one. More is reported than imports (in code, say), never less."""
+    return AT_PATH.findall(text or "")
+
+
+def write_file(path, data, mode):
+    """Replaces path whole: a reader sees the old file or the new one."""
+    folder = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".place-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        own(tmp)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def own(path):
+    """Owner root: as root, on what the step relies on, also when it existed before."""
+    if os.geteuid() == 0:
+        os.chown(path, 0, 0, follow_symlinks=False)
+
+
+def make_dir(root, rel, relied_on=True):
+    """Makes root/rel; every folder it makes gets owner root and mode 755 whatever the umask. A folder
+    the step relies on gets them also when it existed; a system folder such as /usr/local/bin that
+    existed is left as it is."""
+    path = root
+    for part in rel.split("/"):
+        path = os.path.join(path, part)
+        if not os.path.isdir(path):
+            os.mkdir(path)
+            own(path)
+            os.chmod(path, 0o755)
+    if relied_on:
+        own(path)
+        os.chmod(path, 0o755)
+
+
+def place(*, root, tree, vm, commit, checkout, upstream, params, date):
+    """Places Claude's home under root ("/" in a machine). Returns the lines to print."""
+    for name, value in (("--vm", vm), ("--commit", commit), ("--checkout", checkout), ("--upstream", upstream),
+                        ("--params", params or "")):
+        if any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise Refused(f"{name} holds a control character, such as a line break")
+    if not remote_form_ok(upstream):
+        raise Refused("--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
+                      "absolute path, in letters, digits and . _ ~ + / - only, as devvm's create --from does")
+    values = read_name_values(params) if params else {}
+    plugin_dir = values.get("plugin_dir", "")
+    if plugin_dir and (not PLUGIN_DIR.fullmatch(plugin_dir) or ".." in plugin_dir.split("/")):
+        raise Refused("the parameter plugin_dir must be a folder of the checkout, given relative to it "
+                      "(letters, digits, '.', '_', '-' and '/', no '..'), such as plugins/kaizen")
+    bot_fork, fork_why = fork_status(upstream, values.get("bot_login", ""))
+    pin = read_pin(tree)
+    with open(os.path.join(tree, "enrolment", "claudes-home", "managed-settings.json"), "rb") as f:
+        settings = f.read()
+    json.loads(settings)  # a template that is not JSON would keep every session from starting
+    frags = fragments(tree)
+
+    with tempfile.TemporaryDirectory(prefix="werkstatt-place-") as scratch:
+        rules = upstream_rules(upstream, scratch)
+        kaizen = kaizen_standing_instructions(pin, scratch)
+
+    text = instruction_text(commit=commit, checkout=checkout, upstream=upstream, frags=frags, pin=pin,
+                            kaizen=kaizen, rules=rules, bot_fork=bot_fork, fork_why=fork_why, date=date)
+
+    def at(rel):
+        return os.path.join(root, rel)
+
+    for rel in ("etc/claude-code", DROP_INS, "opt/werkstatt", START_DIR, os.path.dirname(HOOK),
+                os.path.dirname(RECORD)):
+        make_dir(root, rel)
+    make_dir(root, "usr/local/bin", relied_on=False)
+    removed = []
+    for name in sorted(os.listdir(at(DROP_INS))):
+        path = os.path.join(at(DROP_INS), name)
+        if fnmatch.fnmatchcase(name, OUR_DROP_INS) and not os.path.isdir(path):
+            os.unlink(path)
+            removed.append(name)
+    write_file(at(SETTINGS), settings, 0o644)
+    write_file(at(INSTRUCTIONS), text.encode("utf-8"), 0o644)
+    for name, rel in COMMANDS.items():
+        with open(os.path.join(tree, "enrolment", "claudes-home", name), "rb") as f:
+            write_file(at(rel), f.read(), 0o755)
+    up_commit, up_blob, up_text = rules
+    imports = " ".join(printable(line) for line in imports_of(up_text))
+    record = {"vm": vm, "commit": commit, "checkout": checkout, "upstream": upstream,
+              "upstream_is_bot_fork": bot_fork, "rules_commit": up_commit,
+              "rules_blob": up_blob or "none", "rules_imports": imports, "plugin_dir": plugin_dir,
+              "placed": date}
+    write_file(at(RECORD), "".join(f"{k}={v}\n" for k, v in record.items()).encode("utf-8"), 0o644)
+
+    out = [f"Claude's home placed: /{SETTINGS}, /{INSTRUCTIONS}, /{START_DIR}, "
+           "werkstatt-claude and werkstatt-loaded."]
+    if removed:
+        out.append(f"Removed from /{DROP_INS} before the later steps place theirs: {', '.join(removed)}")
+    if bot_fork == "yes":
+        out.append(f"The repository's rules come from the bot's fork {printable(upstream)}, not from the "
+                   "principal's repository.")
+    elif bot_fork == "unknown":
+        out.append(f"Whether upstream {printable(upstream)} is the bot's fork cannot be told "
+                   f"({printable(fork_why)}); the instruction text says so.")
+    out.append(f"The repository's rules are CLAUDE.md of {printable(upstream)} at {up_commit}"
+               + ("." if up_blob else " (it holds none)."))
+    if imports:
+        out.append(f"Upstream's CLAUDE.md names files with @path, which Claude Code may follow as "
+                   f"imports of files the machine's user can write; they are placed as they are: {imports}")
+    if plugin_dir:
+        out.append(f"plugin_dir={plugin_dir}: werkstatt-claude adds {os.path.join(checkout, plugin_dir)} "
+                   "with --plugin-dir.")
+    out.append("Start a session in the machine with: werkstatt-claude")
+    return out
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="30-claudes-home", add_help=True)
+    parser.add_argument("--vm", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--checkout", required=True)
+    parser.add_argument("--upstream", required=True)
+    parser.add_argument("--params")
+    parser.add_argument("--claude-token-stdin", action="store_true", help="not read by this step")
+    args = parser.parse_args(argv)
+    if os.geteuid() != 0:
+        print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.",
+              file=sys.stderr)
+        return 1
+    if not os.path.isabs(args.checkout):
+        print(f"{STEP}: --checkout must be an absolute path; nothing placed.", file=sys.stderr)
+        return 2
+    os.umask(0o022)
+    if not os.access(GIT, os.X_OK):
+        print(f"{STEP}: {GIT} is not installed; nothing placed.", file=sys.stderr)
+        return 1
+    try:
+        lines = place(root="/", tree=TREE, vm=args.vm, commit=args.commit, checkout=args.checkout,
+                      upstream=args.upstream, params=args.params,
+                      date=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+    except Refused as e:
+        print(f"{STEP}: {e}; nothing placed, an earlier placing stays as it was.", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

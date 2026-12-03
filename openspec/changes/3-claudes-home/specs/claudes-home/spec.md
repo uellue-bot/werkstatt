@@ -16,7 +16,7 @@ The placed `/etc/claude-code/managed-settings.json` SHALL be this piece's templa
 #### Scenario: The first template
 
 - **WHEN** the settings are placed
-- **THEN** `managed-settings.json` holds `crossSessionInbound: "refuse"` (D 13 to 15), `disableClaudeAiConnectors: true` (D 15), `disableRemoteControl: true` (D 44: 117), `autoUpdatesChannel: "stable"` (D 50: 128), and the two hooks of the requirement "A session says which instruction files it loaded"
+- **THEN** `managed-settings.json` holds `crossSessionInbound: "refuse"` (D 13 to 15), `disableClaudeAiConnectors: true` (D 15), `disableRemoteControl: true` (D 44: 117), `autoUpdatesChannel: "stable"` (D 50: 128), `env` with only `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "0"` (so that the machine user's own `env` cannot load the checkout's `CLAUDE.md`; `probes.md`, "Third probe"; adopted by the directing session, told to the principal on `uellue-bot/werkstatt` issue 19), `CLAUDE_CODE_SHELL_PREFIX: ""` and `CLAUDE_CODE_PLUGIN_DIRS: ""` (so that the user's own `env` can neither wrap the hooks nor add plugins from folders; second review of piece 3, point 5; `probes.md`, "Fourth probe"), `strictPluginOnlyCustomization: true` as a trial, lifted where it gets in the way (answers file `openspec/stage-3-answers.md`, entry 85: "tighten what we reasonably can there ... and lift restrictions that turn out problematic in tests"; evidence: `probes.md`, "Second probe", where it stopped the user's own hooks, skills, agents and commands and kept the installed plugins and Werkstatt's hooks; `allowManagedHooksOnly` is left out, as it added nothing beyond it there and may stop a plugin's own hook), and the two hooks of the requirement "A session says which instruction files it loaded"
 
 ### Requirement: A later piece adds settings and instruction lines as files of its own
 
@@ -63,7 +63,7 @@ The step SHALL assemble the instruction text from three parts, each under a head
 
 ### Requirement: The starter command adds the checkout without its configuration
 
-`werkstatt-claude` SHALL change to the starting folder, unset `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, give the machine's Claude token to `claude` in its environment, and start `claude --setting-sources user --add-dir <checkout>` followed by the arguments it was given (D 15, 16; the principal, 2026-12-02: "checkouts should go in with --add-dir"; `design/plan.md`, section 7).
+`werkstatt-claude` SHALL change to the starting folder, unset `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, `CLAUDE_CODE_SHELL_PREFIX`, `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (the last four: second review of piece 3, point 5; its help says that this catches mistakes and ordinary paths, not a user who sets out to get around it), give the machine's Claude token to `claude` in its environment, and start `claude --setting-sources user --add-dir <checkout>` followed by the arguments it was given (D 15, 16; the principal, 2026-12-02: "checkouts should go in with --add-dir"; `design/plan.md`, section 7).
 
 #### Scenario: The checkout's files, not its configuration (answer 22 P, result C; the harmless input)
 
@@ -72,8 +72,13 @@ The step SHALL assemble the instruction text from three parts, each under a head
 
 #### Scenario: The variable is set in the shell (round 99)
 
-- **WHEN** `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` is exported in the shell that runs `werkstatt-claude`
-- **THEN** the session's environment does not hold it
+- **WHEN** `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, or one of the other four variables, is exported in the shell that runs `werkstatt-claude`
+- **THEN** the session's environment does not hold it; with `plugin_dir` set, the plugin still loads, through `--plugin-dir`
+
+#### Scenario: Another account, endpoint or mode in the shell (third review of piece 3, point 5)
+
+- **WHEN** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, one of `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`, `CLAUDE_CODE_USE_MANTLE`, `CLAUDE_CODE_USE_ANTHROPIC_AWS`, `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` (the names in Claude Code's `env-vars.md`, read 2026-12-03), or `CLAUDE_CODE_SIMPLE` is exported in the shell that runs `werkstatt-claude`
+- **THEN** the session's environment does not hold it, and one line on standard error names those removed, without their values; `NODE_OPTIONS`, `LD_PRELOAD`, `PATH`, `HOME` and `XDG_*` stay, as the user's own
 
 #### Scenario: No Claude token (D 106: 265; answer 31 E)
 
@@ -103,6 +108,33 @@ The settings SHALL hold an `InstructionsLoaded` hook that appends each loaded fi
 
 - **WHEN** a session is started with plain `claude` in the checkout
 - **THEN** `werkstatt-loaded` lists the checkout's `CLAUDE.md` and marks it as unexpected
+
+### Requirement: What the machine user's own folder holds is shown, and one table says what loads from where
+
+After a session's list, `werkstatt-loaded` SHALL show what `~/.claude/` holds that a session can still take in: `settings.json` (its top-level keys, whether it has `hooks` or `env`), `CLAUDE.md`, rules, skills, agents, commands, and the enabled plugins with their versions, each with its modification date and whether the placed settings let it load. The README SHALL hold one table of what a session started with `werkstatt-claude` loads, from where, who can write that place, and which setting decides it (answers file `openspec/stage-3-answers.md`, entry 85: "I find it hard to understand what is loaded from where, what runs what etc.").
+
+#### Scenario: The user's own skill under the trial key
+
+- **WHEN** `~/.claude/skills/` holds a skill and the placed settings hold `strictPluginOnlyCustomization: true`
+- **THEN** `werkstatt-loaded` lists the skill with its date as stopped by the placed settings, and lists `settings.json` with its keys, its hooks as stopped, and its `env` with the names for which the placed `env` wins
+
+### Requirement: Auto memory stays on and is shown
+
+Auto memory SHALL stay on. `werkstatt-loaded` SHALL show the memory folder of Claude's home, `~/.claude/projects/-opt-werkstatt-claude-home/memory/`: each file's path, size, date and number of lines, the first lines of `MEMORY.md` (at most 10, each at most 160 characters, printable only), and one sentence that every session loads it, that the machine's user writes it, and that the principal reviews it and moves what should last to its proper place. Reviewing and moving is not built here; it belongs to the kaizen plugin's sync and debrief (answers file `openspec/stage-3-answers.md`, entry 83: "I'd leave it on, track/monitor it, and route instructions and info in it to proper places").
+
+#### Scenario: A memory file with a control sequence
+
+- **WHEN** `MEMORY.md` holds 31 lines, one of them with an escape character, and a second file lies beside it
+- **THEN** `werkstatt-loaded` lists both with size, date and lines, shows the first 10 lines of `MEMORY.md` with the escape character as `\x1b`, and says who loads, writes and reviews it
+
+### Requirement: Settings served by claude.ai are explained, not fought
+
+Nothing SHALL be built against settings served by claude.ai. The README SHALL name them as the layer above the placed file, say how a person sees whether any are in effect, and say that the account whose token goes into agent machines should serve none unless the principal means it to (answers file `openspec/stage-3-answers.md`, entry 84: "works as designed! Documenting it properly and making it visible, understandable and adjustable for the user would be my goal").
+
+#### Scenario: Settings served by claude.ai are explained
+
+- **WHEN** a person reads the README's part on starting a session
+- **THEN** it says that served settings rank above the placed file, that `/status` shows the source in force on its `Setting sources` line (`(remote)` for served settings), citing Claude Code's documentation with the date it was read, and that the account should serve none
 
 ### Requirement: The placed rules are brought up to date by running the enrolment again
 

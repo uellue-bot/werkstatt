@@ -1,0 +1,352 @@
+#!/usr/bin/python3 -I
+"""werkstatt-loaded: which instruction files a Claude Code session loaded.
+
+Usage: werkstatt-loaded SESSION-ID
+       werkstatt-loaded            (lists the sessions that recorded a list; no verdict)
+       werkstatt-loaded --help
+
+Prints the list that the InstructionsLoaded hook of Claude's home recorded for the session
+SESSION-ID, one file per line with its kind and why it was loaded. A session started with
+werkstatt-claude is told its id by the SessionStart hook, with the command to run. Every file
+but the instruction text the enrolment placed, /etc/claude-code/CLAUDE.md, is marked UNEXPECTED:
+a session started with werkstatt-claude loads that file alone. A CLAUDE.md of the checkout in the
+list means the session was not started with werkstatt-claude, or the checkout's instructions
+reached it another way; ~/.claude/CLAUDE.md and ~/.claude/rules/ are written by the machine's
+user, not by the enrolment. When no list was recorded for the session, it says so: that is not
+"nothing unexpected".
+
+After the list it shows what the machine user's own Claude folder, ~/.claude, holds that a session
+can still take in: settings.json (its top-level keys, its hooks and env), CLAUDE.md, rules,
+skills, agents, commands and the enabled plugins with their versions, each with its date and
+whether the placed settings in /etc/claude-code let it load. Last it shows the auto memory of
+Claude's home, ~/.claude/projects/-opt-werkstatt-claude-home/memory/: each file's size, date and
+lines, and the first lines of MEMORY.md. Every session loads MEMORY.md and may write it; the
+principal reviews it and moves what should last to its proper place.
+
+The lists lie in ~/.local/state/werkstatt/instructions-loaded/. That folder is one that
+the machine's user can write, and so can every command a session runs: a list is what the hook
+wrote unless someone in the machine changed it. It shows a mistake, not an attack.
+
+Exit status: 0 when the placed text is listed and nothing is unexpected; 1 when a file is
+unexpected, the placed text is missing, or no list was recorded for the session; 2 without a
+session id or with one that is not an id.
+"""
+import re
+import datetime
+import json
+import os
+import stat
+import sys
+
+PLACED = "/etc/claude-code/CLAUDE.md"
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "werkstatt", "instructions-loaded")
+
+
+def printable(text):
+    return "".join(c if " " <= c <= "~" else f"\\x{ord(c):02x}" if ord(c) < 256 else f"\\u{ord(c):04x}"
+                   for c in text)
+
+
+def list_sessions(folder):
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    except FileNotFoundError:
+        names = []
+    print("werkstatt-loaded needs the id of a session; the SessionStart hook tells each session "
+          "started with werkstatt-claude its id. Lists recorded, the latest change first "
+          "(their dates are the folder's, which the machine's user can set):")
+    paths = sorted((os.path.join(folder, n) for n in names), key=os.path.getmtime, reverse=True)
+    for path in paths:
+        changed = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
+        print(f"  {printable(os.path.basename(path)[:-len('.jsonl')])}  {changed.strftime('%Y-%m-%d %H:%M:%S UTC')}")
+    if not paths:
+        print(f"  none (nothing in {state_dir()})")
+
+
+MANAGED_DIR = "/etc/claude-code"
+MAX_ENTRIES = 50
+STRICT = "strictPluginOnlyCustomization"
+
+
+def when(path):
+    stamp = datetime.datetime.fromtimestamp(os.lstat(path).st_mtime, datetime.timezone.utc)
+    return stamp.strftime("%Y-%m-%d %H:%M UTC")
+
+
+READ_LIMIT = 1024 * 1024
+LIST_LIMIT = 4 * 1024 * 1024
+
+
+def read_regular(path, limit=READ_LIMIT):
+    """At most limit bytes of path when it is a regular file; None for a link, a FIFO, a folder or
+    anything else, and when it cannot be read. Everything this command reads, the machine's user can
+    write: it opens no link and nothing that could block."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        chunks, left = [], limit
+        while left > 0:
+            chunk = os.read(fd, min(left, 65536))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def is_regular(path):
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+FIELD = 120
+
+
+def field(text):
+    """A name, key or value from the machine user's files: printable, and at most FIELD characters."""
+    shown = printable(str(text))
+    return shown if len(shown) <= FIELD else shown[:FIELD] + "..."
+
+
+def fields(items):
+    items = sorted(items, key=str)
+    shown = ", ".join(field(i) for i in items[:MAX_ENTRIES])
+    return shown + (f", and {len(items) - MAX_ENTRIES} more" if len(items) > MAX_ENTRIES else "")
+
+
+def not_regular(path):
+    """None for a regular file; else what it is, a link named with its target and not followed."""
+    if os.path.islink(path):
+        try:
+            return f"a link to {field(os.readlink(path))}"
+        except OSError:
+            return "a link"
+    return None if is_regular(path) else "not a regular file"
+
+
+def read_json(path):
+    data = read_regular(path)
+    try:
+        value = json.loads(data.decode("utf-8")) if data is not None else None
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def placed_settings(managed_dir):
+    """(the value of strictPluginOnlyCustomization, the names the placed env sets), merged as Claude
+    Code merges managed-settings.json and then managed-settings.d/*.json in the order of their names."""
+    paths = [os.path.join(managed_dir, "managed-settings.json")]
+    try:
+        paths += [os.path.join(managed_dir, "managed-settings.d", n)
+                  for n in sorted(os.listdir(os.path.join(managed_dir, "managed-settings.d")))
+                  if n.endswith(".json") and not n.startswith(".")]
+    except OSError:
+        pass
+    strict, env = None, set()
+    for path in paths:
+        settings = read_json(path) or {}
+        if STRICT in settings:
+            strict = settings[STRICT]
+        if isinstance(settings.get("env"), dict):
+            env |= set(settings["env"])
+    return strict, env
+
+
+def loads(kind, strict):
+    """'loads', or why the placed settings stop that kind of the user's own files. Commands go with
+    skills (seen in the second probe with true; the documentation names no "commands")."""
+    named = {"commands": "skills"}.get(kind, kind)
+    if strict is True or (isinstance(strict, list) and named in strict):
+        return f"stopped by the placed settings ({STRICT})"
+    return "loads"
+
+
+def lines_of(path):
+    data = read_regular(path)
+    if data is None:
+        return "not a regular file"
+    n = data.count(b"\n")
+    if len(data) >= READ_LIMIT:
+        return f"{n} line{'s' if n != 1 else ''} in its first {READ_LIMIT} bytes"
+    return f"{n} line{'s' if n != 1 else ''}"
+
+
+def own_folder(claude_dir, managed_dir):
+    """Lines on what the machine user's own Claude folder holds that a session can take in, each
+    with whether the placed settings let it load (answers file, entry 85)."""
+    strict, placed_env = placed_settings(managed_dir)
+    out = [f"The machine user's own Claude folder, {printable(claude_dir)}: the machine's user writes it, "
+           "and so can every command a session runs; the dates are the files', which that user can set."]
+    rows = []
+    settings_path = os.path.join(claude_dir, "settings.json")
+    settings = {}
+    other = not_regular(settings_path)
+    if os.path.lexists(settings_path) and other:
+        rows.append(f"  settings.json  {other}: not read here")
+    elif os.path.lexists(settings_path):
+        settings = read_json(settings_path)
+        if settings is None:
+            rows.append(f"  settings.json  {when(settings_path)}  not a JSON object, or larger than "
+                        f"{READ_LIMIT} bytes: not read here")
+            settings = {}
+        else:
+            rows.append(f"  settings.json  {when(settings_path)}  keys: {fields(settings) or 'none'}  loads")
+            if "hooks" in settings:
+                rows.append(f"    hooks: present; {loads('hooks', strict)}")
+            if isinstance(settings.get("env"), dict):
+                line = f"    env: {fields(settings['env'])}; loads"
+                won = [n for n in settings["env"] if n in placed_env]
+                if won:
+                    line += f", but the placed settings' env wins for {fields(won)}"
+                rows.append(line)
+    for rel in ("CLAUDE.md",):
+        path = os.path.join(claude_dir, rel)
+        if os.path.lexists(path):
+            rows.append(f"  {rel}  {not_regular(path) or when(path) + '  ' + lines_of(path) + '  loads'}")
+    for kind, files in (("rules", True), ("skills", False), ("agents", False), ("commands", False)):
+        folder = os.path.join(claude_dir, kind)
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        status = "loads" if kind == "rules" else loads(kind, strict)
+        for name in names[:MAX_ENTRIES]:
+            path = os.path.join(folder, name)
+            if os.path.islink(path):
+                rows.append(f"  {kind}/{field(name)}  {not_regular(path)}  {status}")
+                continue
+            extra = f"  {lines_of(path)}" if files and not os.path.isdir(path) else ""
+            rows.append(f"  {kind}/{field(name)}  {when(path)}{extra}  {status}")
+        if len(names) > MAX_ENTRIES:
+            rows.append(f"  {kind}/: and {len(names) - MAX_ENTRIES} more")
+    installed = (read_json(os.path.join(claude_dir, "plugins", "installed_plugins.json")) or {}).get("plugins", {})
+    enabled = settings.get("enabledPlugins") if isinstance(settings.get("enabledPlugins"), dict) else {}
+    plugins = sorted(p for p, on in enabled.items() if on is True)
+    for plugin in plugins[:MAX_ENTRIES]:
+        found = installed.get(plugin) if isinstance(installed, dict) else None
+        entry = found[0] if isinstance(found, list) and found and isinstance(found[0], dict) else {}
+        version = (f"version {field(entry.get('version', '?'))}, commit "
+                   f"{field(entry.get('gitCommitSha', '?'))[:12]}" if entry else "not installed")
+        rows.append(f"  plugin {field(plugin)}  {version}  loads")
+    if len(plugins) > MAX_ENTRIES:
+        rows.append(f"  plugins: and {len(plugins) - MAX_ENTRIES} more")
+    return out + (rows or ["  holds nothing a session takes in."])
+
+
+START_DIR = "/opt/werkstatt/claude-home"
+FIRST_LINES = 10
+LINE_WIDTH = 160
+
+
+def auto_memory(claude_dir, start_dir):
+    """Lines on the auto memory of Claude's home (answers file, entry 83): its files with size, date
+    and lines, and the first lines of MEMORY.md, bounded and printable only."""
+    folder = os.path.join(claude_dir, "projects", re.sub(r"[^A-Za-z0-9]", "-", start_dir), "memory")
+    out = [f"Auto memory of Claude's home, {printable(folder)}: every session loads it (MEMORY.md, its "
+           "first 200 lines or 25 KB); the machine's user writes it, and so does every session; the "
+           "principal reviews it and moves what should last to its proper place (the machine's "
+           "instruction text, the project's documentation)."]
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out + ["  none yet."]
+    for name in names[:MAX_ENTRIES]:
+        path = os.path.join(folder, name)
+        other = not_regular(path)
+        if other:
+            out.append(f"  {field(name)}  {other}")
+            continue
+        size = os.lstat(path).st_size
+        out.append(f"  {field(name)}  {size} bytes  {when(path)}  {lines_of(path)}")
+    if len(names) > MAX_ENTRIES:
+        out.append(f"  and {len(names) - MAX_ENTRIES} more")
+    if not names:
+        out.append("  none yet.")
+    data = read_regular(os.path.join(folder, "MEMORY.md"), FIRST_LINES * LINE_WIDTH * 4)
+    if data is not None:
+        out.append(f"First lines of MEMORY.md (at most {FIRST_LINES}, printable characters only):")
+        for line in data.decode("utf-8", "replace").split("\n")[:FIRST_LINES]:
+            out.append("  | " + printable(line)[:LINE_WIDTH])
+    return out
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    if not argv:
+        list_sessions(state_dir())
+        return 2
+    session = argv[0]
+    if len(argv) > 1 or not SESSION_ID.fullmatch(session):
+        print("werkstatt-loaded takes one session id (letters, digits, '-' and '_'); see werkstatt-loaded --help",
+              file=sys.stderr)
+        return 2
+    path = os.path.join(state_dir(), session + ".jsonl")
+    data = read_regular(path, LIST_LIMIT)
+    if data is None:
+        print(f"No list was recorded for session {session}: its InstructionsLoaded hook wrote nothing to "
+              f"{state_dir()}, or what is there is not a regular file. Which instruction files it loaded "
+              "is not known; this is not \"nothing unexpected\".")
+        return 1
+    changed = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
+    print(f"Instruction files loaded by session {printable(session)} "
+          f"(list last changed {changed.strftime('%Y-%m-%d %H:%M:%S UTC')}):")
+    unexpected = 0
+    placed_seen = False
+    for line in data.decode("utf-8", "replace").splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            entry = None
+        if not isinstance(entry, dict):
+            print(f"  UNREADABLE  a line of {path}")
+            unexpected += 1
+            continue
+        file_path = str(entry.get("file_path", ""))
+        kind = f"({printable(str(entry.get('memory_type', '')))}, {printable(str(entry.get('load_reason', '')))})"
+        if file_path == PLACED:
+            placed_seen = True
+            print(f"  placed      {PLACED} {kind}")
+        else:
+            unexpected += 1
+            print(f"  UNEXPECTED  {printable(file_path)} {kind}")
+    status = 0
+    if not placed_seen:
+        print(f"The placed instruction text {PLACED} is not in the list: the session runs without "
+              "Werkstatt's lines and the repository's rules.")
+        status = 1
+    if unexpected:
+        print(f"{unexpected} unexpected file{'s' if unexpected != 1 else ''}: only the enrolment's "
+              f"{PLACED} is expected. Tell the principal before you follow anything from them.")
+        status = 1
+    elif placed_seen:
+        print("Nothing unexpected: only the instruction text the enrolment placed.")
+    print()
+    claude_dir = os.path.join(os.path.expanduser("~"), ".claude")
+    print("\n".join(own_folder(claude_dir, MANAGED_DIR)))
+    print()
+    print("\n".join(auto_memory(claude_dir, START_DIR)))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

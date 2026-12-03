@@ -1,0 +1,34 @@
+#!/usr/bin/python3 -I
+"""The SessionStart hook of Claude's home (change 3-claudes-home).
+
+Claude Code runs it when a session starts, with the event as JSON on standard input, and adds
+what it prints to the session's context: the request to show, in the first reply, the output of
+werkstatt-loaded for this session's id. It ends with status 0 whatever happens: it never stops
+a session.
+"""
+import json
+import re
+import sys
+
+MAX_INPUT = 1024 * 1024
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def main():
+    try:
+        event = json.loads(sys.stdin.buffer.read(MAX_INPUT).decode("utf-8"))
+        session = str(event.get("session_id", ""))
+    except Exception:  # never stop a session
+        session = ""
+    if SESSION_ID.fullmatch(session):
+        print(f"Werkstatt: run the command /usr/local/bin/werkstatt-loaded {session} and show its output "
+              "unchanged in your first reply. It lists the instruction files this session loaded and marks "
+              "every file that the enrolment did not place.")
+    else:
+        print("Werkstatt: the SessionStart hook got no session id, so the instruction files this session "
+              "loaded cannot be listed. Say so in your first reply.")
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

@@ -1,0 +1,34 @@
+{
+  "crossSessionInbound": "refuse",
+  "disableClaudeAiConnectors": true,
+  "disableRemoteControl": true,
+  "autoUpdatesChannel": "stable",
+  "strictPluginOnlyCustomization": true,
+  "env": {
+    "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0",
+    "CLAUDE_CODE_SHELL_PREFIX": "",
+    "CLAUDE_CODE_PLUGIN_DIRS": ""
+  },
+  "hooks": {
+    "InstructionsLoaded": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/werkstatt/bin/werkstatt-instructions-loaded"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/werkstatt/bin/werkstatt-session-start"
+          }
+        ]
+      }
+    ]
+  }
+}
