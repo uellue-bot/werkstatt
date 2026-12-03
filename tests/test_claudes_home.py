@@ -80,6 +80,29 @@ def planted_git(test):
     return marker
 
 
+@contextlib.contextmanager
+def redirecting_git_configuration(test, url, elsewhere, how="home"):
+    """The caller's git configuration sends url to elsewhere: in ~/.gitconfig and
+    ~/.config/git/config, or in GIT_CONFIG_* variables of the environment."""
+    saved = dict(os.environ)
+    if how == "home":
+        home = tempfile.mkdtemp(prefix="test-home-")
+        test.addCleanup(shutil.rmtree, home)
+        os.makedirs(os.path.join(home, ".config", "git"))
+        for path in (os.path.join(home, ".gitconfig"), os.path.join(home, ".config", "git", "config")):
+            with open(path, "w") as f:
+                f.write(f'[url "{elsewhere}"]\n\tinsteadOf = {url}\n')
+        os.environ.update(HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"))
+    else:
+        os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{elsewhere}.insteadOf",
+                          GIT_CONFIG_VALUE_0=url)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 class Scratch(unittest.TestCase):
     """A scratch tree of the enrolment, upstream and the kaizen plugin, and a machine root."""
 
@@ -338,6 +361,48 @@ class PlacingStep(Scratch):
                       f"Your checkout is `{self.checkout}`"):
             self.assertIn(words, text)
 
+    def test_the_users_git_configuration_does_not_steer_the_fetch(self):
+        # Review of piece 3, point 6: ~/.gitconfig and GIT_CONFIG_* of the caller are not read.
+        other = make_repo(os.path.join(self.tmp, "other"), {"CLAUDE.md": "OTHER RULES\n"})
+        for how in ("home", "environment"):
+            with redirecting_git_configuration(self, self.upstream, other, how):
+                self.place()
+            text = self.read("etc/claude-code/CLAUDE.md")
+            self.assertIn("MAIN RULES", text, how)
+            self.assertNotIn("OTHER RULES", text, how)
+
+    def test_a_link_as_claude_md_is_refused(self):
+        os.unlink(os.path.join(self.upstream, "CLAUDE.md"))
+        os.symlink("/etc/passwd", os.path.join(self.upstream, "CLAUDE.md"))
+        git(self.upstream, "add", "-A")
+        git(self.upstream, "commit", "-q", "-m", "link")
+        with self.assertRaises(self.step.Refused) as caught:
+            self.place()
+        self.assertIn("not a plain file", str(caught.exception))
+
+    def test_an_option_as_the_address_is_not_an_option_to_git(self):
+        # place() refuses such an address first; upstream_rules itself also passes it after --.
+        # Without --, git would take the address as --upload-pack and clone from the next argument,
+        # a repository planted here, running the command named.
+        marker = os.path.join(self.tmp, "MARKER")
+        scratch = tempfile.mkdtemp(dir=self.tmp)
+        git(self.tmp, "clone", "-q", "--bare", self.upstream, os.path.join(scratch, "upstream.git"))
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            with self.assertRaises(self.step.Refused):
+                self.step.upstream_rules(f"--upload-pack=touch {marker}; git-upload-pack", scratch)
+        finally:
+            os.chdir(cwd)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_kaizen_out_of_reach_places_nothing(self):
+        with open(os.path.join(self.tree, "enrolment", "kaizen.pin"), "w") as f:
+            f.write(f"repository={self.tmp}/gone\ncommit={'a' * 40}\npath=p.md\n")
+        with self.assertRaises(self.step.Refused):
+            self.place()
+        self.assertEqual(os.listdir(self.root), [])
+
     def test_unreachable_upstream_places_nothing(self):
         self.place()
         before = self.read("etc/claude-code/CLAUDE.md")
@@ -592,9 +657,27 @@ class Starter(Scratch):
         self.assertFalse(os.path.exists(marker), "the git on PATH ran")
 
     def test_upstream_moved_without_changing_the_rules(self):
+        # The rules are compared by their blob, not by upstream's commit.
         commit_files(self.upstream, {"other.txt": "x"}, "other")
-        self.run_main([])
+        status, _, err = self.run_main([])
+        self.assertEqual(status, 0)
         self.assertEqual(len(self.execs), 1)
+        self.assertEqual(err, "")
+
+    def test_the_token_is_printed_nowhere(self):
+        status, out, err = self.run_main(["-p", "hi"])
+        self.assertEqual(status, 0)
+        self.assertNotIn("sk-test-token", out + err)
+        self.assertNotIn("sk-test-token", " ".join(self.execs[0][1]))
+
+    def test_the_users_git_configuration_does_not_steer_the_comparison(self):
+        # Review of piece 3, point 6: a url.insteadOf of the user's that leads to other rules.
+        other = make_repo(os.path.join(self.tmp, "other"), {"CLAUDE.md": "OTHER RULES\n"})
+        for how in ("home", "environment"):
+            with redirecting_git_configuration(self, self.upstream, other, how):
+                status, _, err = self.run_main([])
+            self.assertEqual(status, 0)
+            self.assertEqual(err, "", how)
 
     def test_upstream_out_of_reach(self):
         shutil.rmtree(self.upstream)
