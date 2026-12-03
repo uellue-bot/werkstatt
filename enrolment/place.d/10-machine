@@ -121,12 +121,37 @@ def parameters(params):
     return name, email, login
 
 
-def owner_on_github(url):
-    """The owner of a github.com address in devvm's forms; None for another host or a folder."""
-    m = (re.fullmatch(r"https://github\.com/([^/]+)/.*", url, re.I)
-         or re.fullmatch(r"ssh://(?:[^@/]+@)?github\.com(?::[0-9]+)?/([^/]+)/.*", url, re.I)
-         or re.fullmatch(r"[^@/]+@github\.com:/?([^/]+)/.*", url, re.I))
-    return m.group(1) if m else None
+_OWNER, _REPO = r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))", r"([A-Za-z0-9._-]+?)(?:\.git)?"
+GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
+                re.compile(rf"git@github\.com:{_OWNER}/{_REPO}"),
+                re.compile(rf"ssh://git@github\.com/{_OWNER}/{_REPO}")]
+GITHUB_CANONICAL = ("https://github.com/OWNER/REPOSITORY, git@github.com:OWNER/REPOSITORY or "
+                    "ssh://git@github.com/OWNER/REPOSITORY, each with or without .git")
+
+
+def github_address(url):
+    """(owner, repository) of an address on GitHub; None for another host or a folder. An address
+    whose host is github.com or a name below it, in any case and with a trailing dot, must be in one
+    of the canonical forms, so that its owner is the one GitHub reads: no port, no other host name,
+    no user but git in the ssh forms, no //, . or .. segment, no trailing slash, no percent sign."""
+    if re.match(r"(?i)(https|ssh)://", url):
+        host = url.split("://", 1)[1].split("/", 1)[0].rsplit("@", 1)[-1].split(":", 1)[0]
+    else:
+        m = re.match(r"[^/@:]+@([^/:]+):", url)
+        if not m:
+            return None
+        host = m.group(1)
+    host = host.lower().rstrip(".")
+    if host != "github.com" and not host.endswith(".github.com"):
+        return None
+    for form in GITHUB_FORMS:
+        m = form.fullmatch(url)
+        if m and m.group(2) not in (".", "..") and not m.group(2).endswith(".git"):
+            return m.group(1), m.group(2)
+    raise Refused(f"--upstream {printable(url)} is on GitHub but not in a canonical form, which shows whose "
+                  f"repository it is: {GITHUB_CANONICAL}. Make the machine again with an address in that "
+                  "form; no port, other host name, user, upper case in the host, trailing dot or slash, //, "
+                  ". or .. segment, or percent sign")
 
 
 def repository_name(url):
@@ -186,13 +211,14 @@ def place(*, vm, commit, checkout, upstream, params, user, home, date):
                         ("--upstream", upstream), ("--params", params or "")):
         if any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise Refused(f"{name} holds a control character, such as a line break")
+    on_github = github_address(upstream)   # first: a GitHub address in another form is named as such
     if not any(form.fullmatch(upstream) for form in REMOTE_FORMS):
         raise Refused("--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
                       "absolute path, as devvm's create --from does")
     bot_name, bot_email, bot_login = parameters(params)
-    owner = owner_on_github(upstream)
-    bot_fork = owner is not None and owner.lower() == bot_login.lower()
-    fork = upstream if bot_fork else f"https://github.com/{bot_login}/{repository_name(upstream)}"
+    bot_fork = on_github is not None and on_github[0].lower() == bot_login.lower()
+    name = on_github[1] if on_github else repository_name(upstream)
+    fork = upstream if bot_fork else f"https://github.com/{bot_login}/{name}"
     m = Machine(user, home)
     out = []
 

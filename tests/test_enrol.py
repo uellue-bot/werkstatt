@@ -8,6 +8,8 @@ switch to the user pointed into the test's folder. The other steps (the installs
 are stand-ins that record their arguments and standard input. Upstream is a scratch repository;
 nothing is fetched from a network, and nothing is written outside the test's folder.
 """
+import importlib.machinery
+import importlib.util
 import os
 import pty
 import shutil
@@ -77,6 +79,15 @@ sys.exit(m.main(sys.argv[1:]))
 def git(cwd, *args, env=None):
     return subprocess.run(["git", *args], cwd=cwd, env=env or GIT_ENV, capture_output=True,
                           check=True).stdout.decode().strip()
+
+
+def load_step(name):
+    path = os.path.join(ENROLMENT, "place.d", name)
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
 
 
 def write(path, text, mode=0o644):
@@ -326,6 +337,35 @@ class Enrol(unittest.TestCase):
         self.assertIn("Upstream is the bot's fork", out)
         self.assertIn("rules come from the fork's default branch", out)
         self.assertIn("counts every commit on the fork as from upstream", out)
+
+    def test_a_github_address_not_in_canonical_form_is_refused(self):
+        # The review of the build, finding 1: such an address hid that upstream is the bot's fork.
+        for url in ("https://github.com:443/egg-bot/project", "https://www.github.com/egg-bot/project",
+                    "https://github.com./egg-bot/project", "https://github.com//egg-bot/project",
+                    "https://GitHub.com/egg-bot/project", "ssh://git@ssh.github.com:443/egg-bot/project",
+                    "ssh://git@github.com:22/egg-bot/project", "ssh://egg@github.com/egg-bot/project",
+                    "ssh://github.com/egg-bot/project", "egg@github.com:egg-bot/project",
+                    "https://github.com/principal/a/../../egg-bot/project",
+                    "https://github.com/./egg-bot/project", "https://github.com/egg-bot/project/",
+                    "https://github.com/egg-bot/project/extra", "https://github.com/egg%2dbot/project",
+                    "https://github.com/egg-bot/project.git.git", "https://github.com/egg-bot/..",
+                    "git@github.com:/egg-bot/project"):
+            status, out = self.enrol(upstream=url)
+            self.assertEqual(status, 1, url)
+            self.assertIn("stopped at step 10-machine", out, url)
+            self.assertIn("https://github.com/OWNER/REPOSITORY", out, url)
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")), url)
+
+    def test_the_canonical_forms_of_the_bots_fork_are_told(self):
+        machine = load_step("10-machine")
+        for url in ("https://github.com/egg-bot/project", "https://github.com/egg-bot/project.git",
+                    "https://github.com/Egg-Bot/project", "git@github.com:egg-bot/project.git",
+                    "ssh://git@github.com/egg-bot/project"):
+            self.assertEqual(machine.github_address(url)[0].lower(), "egg-bot", url)
+        self.assertEqual(machine.github_address("https://github.com/egg-bot/project.git")[1], "project")
+        for url in ("https://gitlab.com/egg-bot/project", "/srv/git/project", "https://notgithub.com/a/b",
+                    "https://github.com.example.org/egg-bot/project"):
+            self.assertIsNone(machine.github_address(url), url)
 
     def test_the_stand_in_sudo_refuses_a_step_outside_the_test(self):
         proc = subprocess.run([os.path.join(self.tmp, "bin", "sudo"), "-n", "--", "/usr/bin/true"],
