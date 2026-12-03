@@ -161,6 +161,8 @@ werkstatt-update --replace-clone werkstatt
 
 (or `devvm`). It makes a fresh clone of the release beside the clone, from the address of its `origin`, as the first install does, checks it and swaps it in. The old clone is kept beside it as `werkstatt.old-<short id>-<date>`, with any changed and untracked files; nothing is deleted, and the line says where it is. Remove it when you no longer need it. Of the old clone only the addresses of `origin` and `candidate` and the commit of `HEAD` are read, as files; no git command runs in it. `candidate` is added to the fresh clone again.
 
+The swap is two renames. If the command is interrupted between them, no clone lies at `~/.local/share/werkstatt` (or `…/devvm`): the old one is then `werkstatt.candidate-<short id>-<date>` or `werkstatt.old-<short id>-<date>` beside it (without the short id where it could not be read), and the fresh one `werkstatt.new-<random letters>`. Put the old one back, for example `mv ~/.local/share/werkstatt.old-1a2b3c4-2026-12-03 ~/.local/share/werkstatt`, and run `werkstatt-update` again; the `.new-` folder can be removed.
+
 It takes no commit, branch or other name: `werkstatt-update 3f2c…` is refused. A commit that is not a release goes by `--candidate`.
 
 ### Release or candidate: `werkstatt-update --status`
