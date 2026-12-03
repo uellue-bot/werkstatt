@@ -80,6 +80,19 @@ def planted_git(test):
     return marker
 
 
+def recorded_runs(test):
+    """Records the command of every subprocess.run until the test ends; returns the list."""
+    calls = []
+    orig = subprocess.run
+
+    def run(cmd, *args, **kw):
+        calls.append(list(cmd))
+        return orig(cmd, *args, **kw)
+    subprocess.run = run
+    test.addCleanup(setattr, subprocess, "run", orig)
+    return calls
+
+
 @contextlib.contextmanager
 def redirecting_git_configuration(test, url, elsewhere, how="home"):
     """The caller's git configuration sends url to elsewhere: in ~/.gitconfig and
@@ -555,8 +568,34 @@ class PlacingStep(Scratch):
 
     def test_the_step_runs_git_by_its_absolute_path(self):
         marker = planted_git(self)
+        calls = recorded_runs(self)
         self.place()
         self.assertFalse(os.path.exists(marker), "the git on PATH ran")
+        # Second review, point 4: the path itself, not a lookup that PATH happens to steer right.
+        self.assertTrue(calls)
+        self.assertEqual({cmd[0] for cmd in calls}, {"/usr/bin/git"})
+
+    def test_a_folder_that_existed_is_set_right(self):
+        # Second review, point 4: owner root and mode 755 also on folders the step relies on that
+        # existed before with another mode; /usr/local/bin, a system folder, is left as it is.
+        for rel in ("etc/claude-code", "etc/claude-code/managed-settings.d", "etc/werkstatt", "opt/werkstatt",
+                    "opt/werkstatt/claude-home", "opt/werkstatt/bin", "usr/local/bin"):
+            os.makedirs(self.at(rel))
+            os.chmod(self.at(rel), 0o775)
+        calls = []
+        orig_chown, orig_euid = os.chown, os.geteuid
+        os.chown = lambda path, uid, gid, **kw: calls.append(os.path.relpath(path, self.root))
+        os.geteuid = lambda: 0
+        try:
+            self.place()
+        finally:
+            os.chown, os.geteuid = orig_chown, orig_euid
+        for rel in ("etc/claude-code", "etc/claude-code/managed-settings.d", "etc/werkstatt", "opt/werkstatt",
+                    "opt/werkstatt/claude-home", "opt/werkstatt/bin"):
+            self.assertEqual(stat.S_IMODE(os.stat(self.at(rel)).st_mode), 0o755, rel)
+            self.assertIn(rel, calls)
+        self.assertEqual(stat.S_IMODE(os.stat(self.at("usr/local/bin")).st_mode), 0o775)
+        self.assertNotIn("usr/local/bin", calls)
 
     def read_template(self):
         with open(os.path.join(HOME_FILES, "managed-settings.json")) as f:
@@ -699,9 +738,12 @@ class Starter(Scratch):
     def test_the_starter_runs_git_by_its_absolute_path(self):
         # Review of piece 3, point 2.
         marker = planted_git(self)
+        calls = recorded_runs(self)
         status, _, err = self.run_main([])
         self.assertEqual(status, 0, err)
         self.assertFalse(os.path.exists(marker), "the git on PATH ran")
+        self.assertTrue(calls)
+        self.assertEqual({cmd[0] for cmd in calls}, {"/usr/bin/git"})
 
     def test_upstream_moved_without_changing_the_rules(self):
         # The rules are compared by their blob, not by upstream's commit.
