@@ -41,7 +41,8 @@ cannot be moved under a changed question.
 
 The principal's accounts are GitHub account numbers in /etc/werkstatt/principal-accounts, one
 line "<number> <login>", written by the enrolment from the site's parameters. Without that file
-no text is marked as the principal's.
+no text is marked as the principal's. When the account gh is logged in with is on that list, the
+helper refuses: the machine's own text would print as the principal's.
 
 Characters a terminal or a reader would not see as written are shown as escapes: control
 characters (\\x1b), bidirectional and invisible characters (\\u202e, \\u200b), tabs (\\t). A line
@@ -137,7 +138,7 @@ def thread_fields(typename):
             f"{{ {timeline(typename)} }} comments(first: {PAGE}) {{ {COMMENTS} }}")
 
 
-THREAD_QUERY = ("query Thread($owner: String!, $name: String!, $number: Int!) { viewer { login } "
+THREAD_QUERY = ("query Thread($owner: String!, $name: String!, $number: Int!) { viewer { login databaseId } "
                 "repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename "
                 f"... on Issue {{ {thread_fields('Issue')} }} "
                 f"... on PullRequest {{ {thread_fields('PullRequest')} {LAST_COMMITS} "
@@ -238,8 +239,11 @@ def fetch_thread(owner, name, number, graphql=gh_graphql):
         return checked_answer(graphql(query, variables), what)
 
     data = ask(THREAD_QUERY, {"owner": owner, "name": name, "number": number}, "the request for the thread")
-    viewer = need(need(data.get("viewer"), dict, "the account of the token").get("login"), str,
-                  "the account of the token")
+    account = need(data.get("viewer"), dict, "the account of the token")
+    viewer = need(account.get("login"), str, "the account of the token")
+    viewer_id = account.get("databaseId")
+    if not isinstance(viewer_id, int) or isinstance(viewer_id, bool):
+        raise Failed("an answer of GitHub lacks the account of the token")
     repo = need(data.get("repository"), dict, f"the repository {owner}/{name} (it does not exist or is not readable)")
     thread = repo.get("issueOrPullRequest")
     if thread is None:
@@ -288,7 +292,7 @@ def fetch_thread(owner, name, number, graphql=gh_graphql):
                 if kind == "reviews":
                     connection(item, "comments", f"the comments of {label}")
                     work.append((item, "comments", "review_comments", f"the comments of {label}"))
-    return viewer, thread
+    return viewer, viewer_id, thread
 
 
 # ---------------------------------------------------------------- the rule
@@ -870,7 +874,12 @@ def read(argv, *, accounts_path=ACCOUNTS, folder=None, graphql=gh_graphql, now=N
     now = now or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     accounts, accounts_note = read_accounts(accounts_path)
     try:
-        viewer, thread = fetch_thread(owner, name, number, graphql)
+        viewer, viewer_id, thread = fetch_thread(owner, name, number, graphql)
+        if viewer_id in accounts:
+            raise Failed(f"the token belongs to {escaped(viewer)} (account {viewer_id}), which the list of the "
+                         "principal's accounts names; this machine's own text would print as the principal's. "
+                         "Log gh in with the bot's account, or take that account off the list in "
+                         f"{accounts_path}")
         top, title, texts = judge(viewer, thread, accounts)
         seen = compare_with_first_seen(folder or state_dir(), thread, title[0], texts, now)
         text = render(owner, name, number, viewer, thread, accounts, accounts_note, top, title, texts, seen, now)

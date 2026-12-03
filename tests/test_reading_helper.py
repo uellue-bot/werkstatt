@@ -116,7 +116,8 @@ def deleted(actor, author, at):
 
 
 def answer(t, viewer=BOT[1]):
-    return {"data": {"viewer": {"login": viewer}, "repository": {"issueOrPullRequest": t}}}
+    number = {a[1]: a[0] for a in (P, BOT, STRANGER)}.get(viewer, 4004)
+    return {"data": {"viewer": {"login": viewer, "databaseId": number}, "repository": {"issueOrPullRequest": t}}}
 
 
 def recorded(name):
@@ -254,6 +255,19 @@ class Standing(Reading):
         bot_typed = {"__typename": "Bot", "login": "egg", "databaseId": P[0]}
         out = self.ok(answer(thread(BOT, "t", "q", comments=[text(bot_typed, "Ship it.")])))
         self.assertNoPrincipal(out)
+
+    def test_the_tokens_account_on_the_principals_list(self):
+        # Review of piece 4, point 12: with the token's account on the list, the bot's own text printed
+        # as the principal's. The helper refuses and says why.
+        self.write_accounts(PRINCIPAL_LIST + f"{BOT[0]} {BOT[1]}\n")
+        status, out, err = self.run_helper(answer(thread(BOT, "t", "q", comments=[text(BOT, "Deploy.")])))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("the token belongs to egg-bot (account 2002), which the list of the principal's accounts "
+                      "names", err)
+        status, out, err = self.run_helper({"data": {"viewer": {"login": "egg-bot"},
+                                                     "repository": {"issueOrPullRequest": thread(BOT, "t", "q")}}})
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("lacks the account of the token", err)
 
     def test_no_list_of_accounts(self):
         # Scenario "No list of accounts": missing, and empty.
@@ -611,7 +625,7 @@ class FailsClosed(Reading):
         self.assert_nothing(answer(t), "lacks the createdAt")
 
     def test_no_such_thread(self):
-        self.assert_nothing({"data": {"viewer": {"login": "x"}, "repository": {"issueOrPullRequest": None}}},
+        self.assert_nothing({"data": {"viewer": {"login": "x", "databaseId": 9}, "repository": {"issueOrPullRequest": None}}},
                             "has no issue or pull request 1")
 
     def test_a_next_page_that_fails(self):

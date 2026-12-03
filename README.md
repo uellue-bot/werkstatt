@@ -87,7 +87,7 @@ principal_id=12345678          # gh api users/LOGIN --jq .id gives it
 principal_login=LOGIN          # shown beside the number
 ```
 
-Without them, the output says so and no text is marked as the principal's.
+Without them, the output says so and no text is marked as the principal's. When the account `gh` is logged in with is on the list, the helper prints nothing and says why: the machine's own text would print as the principal's.
 
 **It fails closed.** It needs `gh`, logged in: GitHub answers GraphQL requests only with a token, and without one the read fails (seen as `API rate limit exceeded … (log gh in: gh auth login)`). It reads every page of every list; when a request fails, a list comes back incomplete or an answer lacks a field the rules need, it prints nothing of the thread, says which request failed and ends with status 1. It fetches nothing a text names.
 
