@@ -48,9 +48,22 @@ COMMANDS = {"werkstatt-incoming": "/usr/local/bin/werkstatt-incoming",
             "openspec": os.path.join(LOCAL_BIN, "openspec")}
 SECONDS = 60
 PROBE_BRANCH = "refs/heads/werkstatt-done-check"
-# What GitHub says when a token may not write to a repository, over HTTPS
-REFUSED = re.compile(r"Permission to \S+ denied|returned error: 403|Write access to repository not granted",
-                     re.I)
+# The canonical forms of an address on GitHub (as enrolment/place.d/10-machine takes them)
+_OWNER, _REPO = r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))", r"([A-Za-z0-9._-]+?)(?:\.git)?"
+GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
+                re.compile(rf"git@github\.com:{_OWNER}/{_REPO}"),
+                re.compile(rf"ssh://git@github\.com/{_OWNER}/{_REPO}")]
+
+
+def refused(url, err):
+    """Whether err is GitHub's refusal of this token for that repository itself, over HTTPS:
+    "remote: Permission to OWNER/REPO.git denied to LOGIN." A bare 403 (also an archived
+    repository, or one behind SSO) or a refusal for another repository does not count."""
+    m = next((f.fullmatch(url) for f in GITHUB_FORMS if f.fullmatch(url)), None)
+    if not m:
+        return False
+    name = re.escape(f"{m.group(1)}/{m.group(2)}")
+    return re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M) is not None
 
 LIMITS = [
     "What this check does not prove, while the key list and the host half do not exist:",
@@ -176,7 +189,7 @@ def pushes(record):
         if rc == 0:
             items.append(("FAILED", up, f"{printable(record['upstream'])} would accept a push: the token can "
                                         "write to the principal's repository. Make a token for the fork only"))
-        elif REFUSED.search(err):
+        elif refused(record["upstream"], err):
             items.append(("passed", up, f"refused by {printable(record['upstream'])} ({first})"))
         else:
             items.append(("FAILED", up, f"the dry run failed, but not as a refusal: {first}"))

@@ -67,6 +67,16 @@ if answer == "denied":
     print("remote: Permission to principal/project.git denied to egg-bot.\n"
           "fatal: unable to access '" + url + "/': The requested URL returned error: 403", file=sys.stderr)
     sys.exit(128)
+if answer == "403only":     # an archived repository, or one behind SSO, answers so too
+    print("fatal: unable to access '" + url + "/': The requested URL returned error: 403", file=sys.stderr)
+    sys.exit(128)
+if answer == "localdenied":
+    print("error: Permission to write denied: .git/FETCH_HEAD", file=sys.stderr)
+    sys.exit(128)
+if answer == "otherrepo":
+    print("remote: Permission to someone/else.git denied to egg-bot.\n"
+          "fatal: unable to access '" + url + "/': The requested URL returned error: 403", file=sys.stderr)
+    sys.exit(128)
 print("fatal: unable to access '" + url + "/': Could not resolve host: github.com", file=sys.stderr)
 sys.exit(128)
 '''
@@ -184,6 +194,14 @@ class Done(unittest.TestCase):
         status, out = self.run_cmd()
         self.assertNotEqual(status, 0)
         self.assertTrue(self.line(out, "a push to the fork").startswith("FAILED"))
+
+    def test_only_githubs_refusal_for_upstream_itself_counts(self):
+        # The review of the build, finding 3
+        for answer in ("403only", "localdenied", "otherrepo"):
+            self.answers(upstream=answer, fork="ok")
+            status, out = self.run_cmd()
+            self.assertNotEqual(status, 0, answer)
+            self.assertTrue(self.line(out, "a push to upstream").startswith("FAILED"), answer)
 
     def test_a_network_failure_is_not_a_refusal(self):
         self.answers(upstream="network", fork="ok")
