@@ -66,3 +66,42 @@ Not reviewed by a person.
 - The clean series and the ready link per change; the archive of each OpenSpec change.
 - For the principal, by hand: a `stable` branch in `uellue/werkstatt` and `modama-rdm/devvm`; the MIT notice for the code taken from energymanager into piece 4.
 - The build machine: `/tmp` is a 16 GB memory file system that also holds Claude Code's working folder; tests use `TMPDIR=/home/dev/wt/tmp` and run one at a time since it filled on 2026-12-03.
+
+### To resume, in a fresh session
+
+Start as `design/plan.md`, section 11, starts a session (from `~/claude-home`, the three checkouts added with `--add-dir`), with the prompt: "Read ~/werkstatt/openspec/build/record.md and ~/werkstatt/openspec/build/brief-build.md, then continue the build of the first try-out as the record's section 'To resume' says." What a fresh session needs is in this file, in `openspec/stage-3-answers.md` (the principal's words), in each change under `openspec/changes/`, and on the branches named above. The earlier session's sub-agents cannot be resumed from another session: brief fresh ones, with this file's entry for the piece and the branch's log.
+
+If the build machine is lost: everything named in this file is on the three forks. Lost with the machine would be the agents' transcripts (`~/.claude/projects/`), the reviewers' test repositories and scripts, and whatever a running builder had not yet committed.
+
+**The way of working from here** (the principal's choice, round 119 of the collection):
+
+- At most one review and one second look per piece. A third look only for a finding that defeats what the piece is for.
+- A builder gets the findings in one message, fixes them one commit each with a test that fails first, and pushes after every commit.
+- The directing session says something to the principal when a piece changes state (built, reviewed, merged, stopped), not at every notification. Questions that need thought go to the tracker with their context and an `@uellue` mention.
+- After every piece that is merged: measure, and add the figure to the table below. Stop and report at three quarters of the budget.
+- Models as in `design/plan.md`, section 5: Opus 5.5 for code of a piece that guards, Sonnet 5.5 for other code, text and hallway tests, Fable 5.2 for the directing session and for reviews. Give a reviewer the diff and the specification, not the whole history.
+- Scratch space: `export TMPDIR=/home/dev/wt/tmp`; one test or mutation run at a time.
+
+**Next steps, in this order**
+
+1. **d7:** the second look was cut off. Brief a fresh reviewer with this file's entry for d7, the first review's eight findings as fixed in `eab0162..d6dbe2d`, and the points of the second look that were asked for: the state "definition says agent, mark missing" against every command; where a sourced file can still act before the values are read-only; the lock per name; everything from the VM in `setup-dev` printable and bounded; `devvm setup`'s safe set and quoting; `cp` and the mark. Then merge into devvm's `build`, run `tests/run.sh lint unit` and the suite with a real VM on the merged branch.
+2. **Piece 2:** on `2-update-command-draft` (`e956088`), with uncommitted work kept as the branch `2-update-command-wip`. Done of the second review: 13, 14, 15. Left: 11 (check the files against the release again after an in-place move), 12 (a named way out, `--replace-clone NAME`), 16 (the project's two addresses as constants and a marked line for any other; the README sentence on what lies outside any promise), and the change of approach: leaving a candidate, or any state the command cannot explain, by a fresh clone of the release swapped in, the old folder kept beside it under a name with the candidate's short id and the date; the specification on the branch updated for it. Then one second look, then merge.
+3. **Piece 4:** on `4-reading-helper-draft` (`df1adac`), with uncommitted work kept as `4-reading-helper-wip`. Done of the review's fifteen points: 5, 1, 2, 3, 6. Left: 4 (a review's commit against the head; who dismissed), 7 to 15 (see the piece's entry above and the review's list in the builder's last commits' messages; the decisions on 11, 4 and 15 are: a deletion with a null comment author does not make a thread doubtful and is named at the top; whether deleting a review comment leaves an event stays under "not checked"; `createdViaEmail` is asked for, the app a text was posted through only if it costs one bounded request per thread). Then one second look, then merge.
+4. **Piece 6**, the enrolment in the machine: not started. It needs d7 merged (devvm calls it through the interface of nine rows) and piece 3 (merged). Opus 5.5. Its builder's prompt should name: the change `6-enrolment-machine-half`, the interface `d7-6-enrolment-interface`, piece 3's conventions (`enrolment/place.d/`, `enrolment/instructions.d/`, `enrolment/kaizen.pin`, the token at `~/.config/werkstatt/claude-oauth-token`, install steps named below `30`), the accepted branch tip with a full id, and the scenario "upstream is the bot's fork".
+5. **The walk through the whole** (the first try-out's definition of done, `design/plan.md` section 4): a fresh agent, from the READMEs alone, makes an agent machine from a remote with `devvm -n VM create --agent --from REMOTE`, enrols it, starts a session with `werkstatt-claude`, and pushes a branch to the fork. It is also the hallway test of d7, 6, 3 and 4.
+6. **s3**, the clean branch of `kaizen-0.6.2` (brief `openspec/briefs/s3.md`), and the texts **0** and **r** (briefs in `openspec/briefs/`): Sonnet 5.5.
+7. The page "try this" for the principal; per change the clean series, the ready link and the archive.
+
+**Cost**
+
+Measured with `python3 -I ~/skills/plugins/kaizen/scripts/usage.py` from `~/claude-home` for the session and each sub-agent's transcript, priced by `openspec/build/cost.py` (list prices per million tokens: Fable 5.2 $8 in and $40 out, Opus 5.5 $4 and $20, Sonnet 5.5 $2 and $10; cache reads at a tenth of the input price; cache writes at 1.25 or 2 times it, the second being the likelier here).
+
+| When | What | Cost at list price |
+|---|---|---|
+| 2026-12-03, at the stop | the directing session | $108 to $118 |
+| | sub-agents on Fable 5.2 (the specifications, every review) | $248 to $302 |
+| | sub-agents on Opus 5.5 (builders of pieces that guard) | $189 to $208 |
+| | sub-agents on Sonnet 5.5 (other builders, hallway tests) | $23 to $26 |
+| | **total at the stop** | **$569 to $654** |
+
+Of the total, about $150 was the specifications. The budget from the stop on is another $300 [D 119: 299]; the review is due when $225 of it is spent. A new session's cost is measured for that session and added to a new row.
