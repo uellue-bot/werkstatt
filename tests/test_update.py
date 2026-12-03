@@ -332,6 +332,20 @@ class PlainUpdate(unittest.TestCase):
                 self.assertEqual(f.read(), "mine\n")
             self.assertIn("stays at " + before, r.line("devvm"))
 
+    def test_an_ignored_file_the_release_would_overwrite(self):
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            before = p.head("devvm")
+            p.release("devvm", p.commit("devvm", "adds a file", {"local.conf": "released\n"}))
+            write(os.path.join(clone, ".git", "info", "exclude"), "local.conf\n")
+            write(os.path.join(clone, "local.conf"), "mine\n")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            self.assertIn("local.conf", r.line("devvm"))
+            with open(os.path.join(clone, "local.conf")) as f:
+                self.assertEqual(f.read(), "mine\n")
+
     def test_untracked_files_do_not_stop_a_move(self):
         with Pair() as p:
             new = p.commit("devvm", "second release")
