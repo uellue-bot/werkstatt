@@ -196,6 +196,21 @@ class PlainUpdate(unittest.TestCase):
                 self.assertIn(a, line)
                 self.assertIn("already at the release", r.line("werkstatt"))
 
+    def test_stable_moved_backwards_and_fetched_by_hand(self):
+        # The README's test by hand fetches origin's stable; a backwards stable fetched so is
+        # still not taken by the next plain update.
+        with Pair() as p:
+            a = p.head("devvm")
+            b = p.commit("devvm", "release B")
+            p.release("devvm", b)
+            self.assertEqual(p.run().status, 0)
+            p.release("devvm", a)
+            git(p.clone["devvm"], "fetch", "-q", "origin", "+stable:refs/remotes/origin/stable")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), b)
+            self.assertIn("no longer contains " + b, r.line("devvm"))
+
     def test_stable_moved_sideways(self):
         with Pair() as p:
             a = p.head("devvm")

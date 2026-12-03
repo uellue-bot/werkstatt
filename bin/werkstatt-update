@@ -13,7 +13,9 @@ of the branch `stable` of a clone's remote `origin`; only the principal moves `s
       It stops for a clone, says why, leaves it where it is and handles the other clone, when:
       tracked files in the clone are changed; `origin` has no branch `stable`; the fetch fails;
       or the clone was at a release and the new tip of `stable` does not contain that commit
-      (`stable` moved backwards or sideways). The exit status is then 1.
+      (`stable` moved backwards or sideways; the release the last plain update took is kept in
+      the clone as refs/werkstatt-update/release, which a fetch by hand does not move). The exit
+      status is then 1.
       It takes no commit, branch or other name: a commit that is not a release goes by
       --candidate.
 
@@ -50,7 +52,8 @@ import subprocess
 import sys
 
 NAMES = ("devvm", "werkstatt")  # the order of moves: the command's own clone last
-ACCEPTED = "refs/remotes/origin/stable"  # the release the last update took
+ACCEPTED = "refs/werkstatt-update/release"  # the release the last plain update took
+ORIGIN_STABLE = "refs/remotes/origin/stable"  # what a first install by hand checked out
 FETCHED = "refs/werkstatt-update/stable"  # the tip just fetched, before it is accepted
 BRANCHES = "refs/werkstatt-update/branches/"  # branches fetched for a candidate
 FULL_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -139,7 +142,8 @@ class Clone:
         self.head = self.commit_of("HEAD")
         if self.head is None:
             raise Stop("%s has no commit checked out" % shown(self.path))
-        self.accepted = self.commit_of(ACCEPTED)
+        # A fetch by hand may move origin/stable backwards; the command's own ref it does not.
+        self.accepted = self.commit_of(ACCEPTED) or self.commit_of(ORIGIN_STABLE)
 
     def git(self, *args, ok=(0,), timeout=GIT_TIMEOUT):
         try:
@@ -298,7 +302,8 @@ def plain():
                             % (old, clone.describe(tip), at, name, old))
                 else:
                     line = "release, moved from %s to %s, %s" % (old, clone.describe(tip), at)
-            clone.git("update-ref", "-m", "werkstatt-update", ACCEPTED, tip)
+            for ref in (ACCEPTED, ORIGIN_STABLE):
+                clone.git("update-ref", "-m", "werkstatt-update", ref, tip)
             clone.accepted = tip
             print("%s: %s" % (name, line))
             if name == "devvm":
