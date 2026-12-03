@@ -241,6 +241,15 @@ BLOCKED = [
     "gh pr list -R o/r --json number,title",
     "/bin/sh -c 'gh issue list --json title'",
     "sh -c 'curl -s https://api.github.com/repos/o/r/issues/1'",
+    # code in the command without a space or with long flags (second look at piece 4, finding 2)
+    "python3 -c\"import urllib.request as u; print(u.urlopen('https://api.github.com/repos/o/r/issues/1').read())\"",
+    "node --eval \"fetch('https://api.github.com/repos/o/r/issues/1').then(r => r.text()).then(console.log)\"",
+    "node --eval=\"fetch('https://api.github.com/repos/o/r/issues/1')\"",
+    "node -p \"require('child_process').execSync('curl -s https://api.github.com/repos/o/r/issues/1')\"",
+    "node --print \"fetch('https://github.com/o/r/issues/1')\"",
+    "php -r 'echo file_get_contents(\"https://api.github.com/repos/o/r/issues/1\");'",
+    "python3 /dev/stdin <<EOF\nimport urllib.request\nurllib.request.urlopen('https://api.github.com/repos/o/r/issues/1')\nEOF",
+    "python3 /dev/fd/0 < get.py https://github.com/o/r/issues/1",
 ]
 # Forms that must pass: the helper, writes, and everything that reads no tracker text.
 ALLOWED = [

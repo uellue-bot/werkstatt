@@ -48,18 +48,25 @@ SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
 FETCHER = re.compile(r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
                      r"perl|ruby|php|openssl)(?=\s|$)")
 INTERPRETER = re.compile(r"python[0-9.]*|node|perl|ruby|php")
-# An interpreter's flag that runs code given in the command (python -c, -m; node, perl, ruby -e, -E).
-INLINE_CODE_FLAG = re.compile(r"-[A-Za-z]*[ceEm]")
+# The short flags by which an interpreter runs code given in the command, alone, combined (-Ic) or
+# with the code attached (-c"..."): python -c, -m; node -e, -p; perl -e, -E; ruby -e; php -r, -R, -B, -E.
+INLINE_LETTERS = {"python": "cm", "node": "ep", "perl": "eE", "ruby": "e", "php": "rRBE"}
+INLINE_LONG = {"--eval", "--print", "--run"}
 # Flags whose value is the next word (python -W, -X; node and ruby -r).
 VALUE_FLAGS = {"-W", "-X", "-r", "--require", "--import"}
+# A script read from standard input.
+STDIN_SCRIPT = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 
 
-def runs_code_of_the_command(after):
-    """Whether an interpreter, followed by the words after, runs code the command holds (-c, -e, a
-    here-document, standard input) and not a script file named before any such flag."""
+def runs_code_of_the_command(name, after):
+    """Whether the interpreter name, followed by the words after, runs code the command holds (-c, -e,
+    a here-document, standard input) and not a script file named before any such flag."""
+    letters = INLINE_LETTERS[re.sub(r"[0-9.]+$", "", name)]
+    inline = re.compile(rf"-[A-Za-z]*?[{letters}]")
     skip = False
     for w in after:
-        if INLINE_CODE_FLAG.fullmatch(w) or w == "-" or w[:1] in "<|;&)":
+        if (inline.match(w) and not w.startswith("--")) or w.split("=")[0] in INLINE_LONG or \
+                w in STDIN_SCRIPT or w[:1] in "<|;&)":
             return True
         if skip or w.startswith("-"):
             skip = w in VALUE_FLAGS
@@ -179,7 +186,7 @@ def bash_reason(command):
     # segment, as in python3 -c "...('URL')". An interpreter running a script file fetches nothing itself.
     plain = re.sub(r"[\\'\"]", "", command)
     fetcher = next((m for m in FETCHER.finditer(plain)
-                    if not INTERPRETER.fullmatch(m.group(2)) or runs_code_of_the_command(plain[m.end():].split())),
+                    if not INTERPRETER.fullmatch(m.group(2)) or runs_code_of_the_command(m.group(2), plain[m.end():].split())),
                    None)
     if fetcher:
         for m in URLISH.finditer(plain):
