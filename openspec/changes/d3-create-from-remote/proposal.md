@@ -2,15 +2,15 @@
 
 ## For people
 
-`devvm -n VM create --from REMOTE` makes a VM without a checkout on the workstation. It asks once whether you trust the remote's `.devvm/`; changed content asks again and shows the change. The work repository is cloned inside the VM only.
+`devvm -n VM create --from REMOTE` makes a VM without a workstation checkout. It asks once whether you trust the remote's `.devvm/`; changed content asks again and shows the change. The work repository is cloned inside the VM only.
 
-**Open, yours to decide:** "never from the bot's fork" is no longer enforced; `--from` takes any remote you say yes to. Choose: (a) accept for the trial; (b) the question warns when the remote's owner is new to this workstation; (c) the enrolment's upstream is named apart from `--from`.
+**Decided by the principal (answer 78):** the bot's fork is not refused. The question always names the remote and its owner; for the bot's account it says so and what follows: agents write the fork's branches, and the session's rules and "from upstream" then come from it.
 
 Harmless input: a commit message that tries to become code in a trusted `.devvm/`.
 
 ## For agents
 
-Not reviewed by a person. Serves piece d3 of `design/plan.md`, section 3. Refs uellue-bot/devvm#3. It no longer needs d2.
+Not reviewed by a person. Serves piece d3 of `design/plan.md`, section 3. Refs uellue-bot/devvm#3. Piece d2, which it once needed, is withdrawn (D 117: 297).
 
 ### Why
 
@@ -20,6 +20,7 @@ Not reviewed by a person. Serves piece d3 of `design/plan.md`, section 3. Refs u
 
 - `create --from REMOTE [--commit REV] [--work REMOTE] [--branch BRANCH]`, with `-n VM` (issue 3; sheet D2). With the agent switch of `d7-devvm-agent-machine` the one form is `devvm -n VM create --agent --from REMOTE`; `create --agent` requires `--from` (answers file, 5 E), and an agent machine always has a stored definition.
 - A question at first use in place of a list: "Maybe instead add a 'do you trust this folder / remote' question like Claude does it? and `-y` to override?" (the principal; answers file, 51 P), settled as a trial with "Let's try that!" (75 P): the remembered answer is tied to the content of `.devvm/` at the commit used; a changed definition asks again and shows what changed; `-y` skips the question only for content already trusted; a separate, longer option stands for "trust whatever is there", here `--trust-unread-definition`.
+- No refusal of the bot's fork; the question says what is what: "That is my preference. Warn, say what is what, but no refusal. Especially for testing this will be legitimate. And no matter who created the repository, I have to think and check that it is safe. Also, we have these monitoring scripts as an additional safeguard, and also general monitoring of bot activities." (the principal; D 117: 296; answers file, 78). This replaces "never the bot's fork" (D 27, 31, 34) as far as devvm goes. devvm knows the bot's account from the line `DEVVM_AGENT_ACCOUNT=<login>` in `site.env`, which `d7-devvm-agent-machine` defines; without the line the question names the owner and no more.
 - `DEVVM_TRUSTED_REMOTES`, which the first version of this change had, is gone: "I'm too lazy to maintain sth like that" (51 P). With it go the check that the commit lies on the remote's main branch, and the rule that a site with such a list reads no `.devvm/` from the current folder.
 - A stored definition per VM in the pool; later commands on that VM read `.devvm/` from there and from nowhere else (answers file, 6 E).
 - For a VM made from a remote: `push` and `fetch` refuse (sheet D3); `test` runs only with `--no-reset`.
