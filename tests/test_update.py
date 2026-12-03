@@ -485,6 +485,20 @@ class PlainUpdate(unittest.TestCase):
             with open(os.path.join(clone, "local.conf")) as f:
                 self.assertEqual(f.read(), "mine\n")
 
+    def test_an_untracked_attributes_file(self):
+        # `eol=crlf` in an untracked bin/.gitattributes changes the line ends of what is
+        # checked out, as .git/info/attributes would
+        with Pair() as p:
+            before = p.head("devvm")
+            write(os.path.join(p.clone["devvm"], "bin", ".gitattributes"), "* text eol=crlf\n")
+            p.release("devvm", p.commit("devvm", "second release", {"bin/run.sh": "echo\n"}))
+            r = p.run()
+            self.assertEqual(r.status, 1, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            line = r.line("devvm")
+            self.assertIn('"bin/.gitattributes"', line)
+            self.assertIn("--replace-clone devvm", line)
+
     def test_untracked_files_do_not_stop_a_move(self):
         with Pair() as p:
             new = p.commit("devvm", "second release")

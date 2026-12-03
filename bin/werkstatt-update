@@ -380,6 +380,19 @@ class Clone:
                        "-C %s status). If git status shows none of them as changed, the clone's "
                        ".git is not what it claims: %s"
                        % (named_files(changed), shown(self.path), way_out(self.name)))
+        # judged through the index refuse_changed just built from HEAD, not the clone's own
+        saved = self.env
+        self.env = dict(saved, GIT_INDEX_FILE=self.fresh_index)
+        try:
+            out = self.git("ls-files", "--others", "-z").stdout
+        finally:
+            self.env = saved
+        attributes = sorted(p for p in out.split(b"\0")
+                            if p == b".gitattributes" or p.endswith(b"/.gitattributes"))
+        if attributes:
+            raise Stop("the clone holds the untracked %s, which change what a checkout writes "
+                       "(line ends, encodings); a release does not hold them: remove them, or %s"
+                       % (named_files(attributes), way_out(self.name)))
 
     def drop_branches(self):
         """Delete every ref under BRANCHES, so that only what this run fetches is there."""
