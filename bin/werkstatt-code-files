@@ -2,7 +2,8 @@
 """werkstatt-code-files REPOSITORY BASE HEAD
 
 Lists the files changed from the merge base of BASE and HEAD to HEAD that count as code, each with
-its reasons, and counts the rest as quiet. A file is quiet only when the project declared its path
+what happened to it (added, deleted or modified; for a rename, where it came from or went to) and
+its reasons, and counts the rest as quiet. Both paths of a rename are judged. A file is quiet only when the project declared its path
 quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and none of these holds:
 
   holds the quiet declaration    the path is a .gitattributes at any depth
@@ -180,6 +181,35 @@ def changed_entries(git, old, new):
             raise Failure("unexpected output of git diff-tree.", 1)
         entries.append((meta[0], meta[1], meta[2], meta[3], fields[i + 1]))
     return entries
+
+
+def renames(git, old, new):
+    """{path: note} for the renames git finds between two tree-ish ids. Only for the reader: the
+    list itself is built without rename detection, so both paths of a rename are judged."""
+    out = git.run("diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv",
+                  "--ignore-submodules=none", old, new).stdout
+    fields = out.split(b"\0")
+    notes, i = {}, 0
+    while i + 1 < len(fields):
+        status = fields[i].split(b" ")[-1]
+        if status.startswith((b"R", b"C")) and i + 2 < len(fields):
+            src, dst = fields[i + 1], fields[i + 2]
+            if status.startswith(b"R"):
+                notes[src] = "renamed to " + shown(dst)
+                notes[dst] = "renamed from " + shown(src)
+            i += 3
+        else:
+            i += 2
+    return notes
+
+
+def state(entries):
+    old_mode, new_mode = entries[0][0], entries[0][1]
+    if old_mode == MODE_NONE:
+        return "added"
+    if new_mode == MODE_NONE:
+        return "deleted"
+    return "modified"
 
 
 def quiet_paths(git, base, paths):
@@ -431,6 +461,10 @@ def main(argv):
                 reasons.add("quiet declaration could not be read")
             if reasons:
                 code[p] = [r for r in REASONS if r in reasons]
+        notes = {}
+        if code:
+            for old in merge_bases or [empty_tree]:
+                notes.update(renames(git, old, head))
 
     print("Repository: %s" % shown(path))
     for label, name, ref, oid in (("Base", base_name, base_ref, base),
@@ -452,7 +486,8 @@ def main(argv):
     else:
         print("%s:" % LIST_HEADER)
         for p in sorted(code):
-            print("  %s: %s" % (shown(p), "; ".join(code[p])))
+            note = ", " + notes[p] if p in notes else ""
+            print("  %s %s%s: %s" % (state(by_path[p]), shown(p), note, "; ".join(code[p])))
     return 0
 
 

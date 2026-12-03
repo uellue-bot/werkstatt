@@ -36,17 +36,23 @@ class Result:
         self.out = proc.stdout.decode("ascii")  # the command prints ASCII only
         self.err = proc.stderr.decode("ascii")
 
-    def listed(self):
-        """{printed path: reasons} of the list of code files, which must be the last part."""
+    def entries(self):
+        """[(state, printed path, rename note, reasons)] of the list of code files, which must be
+        the last part of the output."""
         lines = self.out.splitlines()
         heads = [i for i, l in enumerate(lines) if l.startswith(LIST_HEADER)]
         assert len(heads) == 1, self.out
-        found = {}
+        found = []
         for line in lines[heads[0] + 1:]:
-            m = re.fullmatch(r'  (".*"): (.*)', line)
+            m = re.fullmatch(r'  (added|deleted|modified) ("(?:[^"\\]|\\.)*")'
+                             r'(?:, (renamed (?:from|to) "(?:[^"\\]|\\.)*"))?: (.*)', line)
             assert m, f"line after the list header is not a list entry: {line!r}\n{self.out}"
-            found[m.group(1)] = m.group(2)
+            found.append(m.groups())
         return found
+
+    def listed(self):
+        """{printed path: reasons} of the list of code files."""
+        return {path: reasons for _, path, _, reasons in self.entries()}
 
     def quiet_count(self):
         m = re.search(r"(\d+) quiet", self.out)
@@ -136,6 +142,28 @@ class EverythingNotQuietIsCode(unittest.TestCase):
             r = s.run(b, h)
             self.assertEqual(r.listed(), {'"tools/run.py"': "not declared quiet"})
             self.assertEqual(r.quiet_count(), 1)
+
+    def test_script_renamed_into_quiet_folder(self):
+        # First user, finding 7: both paths listed, with what happened to each.
+        with Scratch() as s:
+            declare(s, "design/record/** werkstatt-quiet\n")
+            s.write("src/run.sh", "#!/bin/sh\necho hi\n")
+            s.write("src/a.py", "1\n")
+            s.write("src/b.py", "1\n")
+            b = s.commit()
+            os.makedirs(s.path("design/record"))
+            os.rename(s.path("src/run.sh"), s.path("design/record/run.md"))
+            s.remove("src/b.py")
+            s.write("src/a.py", "2\n")
+            s.write("src/c.py", "2\n")
+            h = s.commit()
+            self.assertEqual(sorted(s.run(b, h).entries()), [
+                ("added", '"design/record/run.md"', 'renamed from "src/run.sh"', "starts with #!"),
+                ("added", '"src/c.py"', None, "not declared quiet"),
+                ("deleted", '"src/b.py"', None, "not declared quiet"),
+                ("deleted", '"src/run.sh"', 'renamed to "design/record/run.md"',
+                 "not declared quiet"),
+                ("modified", '"src/a.py"', None, "not declared quiet")])
 
     def test_rename_out_of_quiet_path(self):
         with Scratch() as s:

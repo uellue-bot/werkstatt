@@ -18,7 +18,7 @@ bin/werkstatt-code-files ~/src/skills origin/main origin/some-branch
 
 - `REPOSITORY` is a bare repository or a checkout; the command reads git objects only, checks out nothing and runs no hook, filter or program that the repository's configuration or `HEAD` names.
 - `BASE` is upstream's `main`; `HEAD` is the commit to read. It compares the merge base of the two with `HEAD`, which is what a pull request's page shows.
-- It prints the commits it used, how many files changed and how many are quiet, and last the files that count as code, each with its reasons. Names from the repository are printed with bytes outside printable ASCII as `\xNN`.
+- It prints the commits it used, how many files changed and how many are quiet, and last the files that count as code, each with what happened to it (`added`, `deleted` or `modified`, and for a rename the path it came from or went to) and its reasons. Both paths of a rename are judged. Names from the repository are printed with bytes outside printable ASCII as `\xNN`.
 - Exit status 0 whether or not a file counts as code; 2 for wrong arguments or a name that is not a commit, 1 when git fails; then no list is printed.
 
 **Declaring quiet paths.** A project declares the paths whose changes are text to read, not code that runs, with the git attribute `werkstatt-quiet` in `.gitattributes`, for example:
