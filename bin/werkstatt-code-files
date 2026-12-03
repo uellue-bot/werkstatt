@@ -1,0 +1,391 @@
+#!/usr/bin/env -S python3 -I
+"""werkstatt-code-files REPOSITORY BASE HEAD
+
+Lists the files changed from the merge base of BASE and HEAD to HEAD that count as code, each with
+its reasons, and counts the rest as quiet. A file is quiet only when the project declared its path
+quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and none of these holds:
+
+  holds the quiet declaration    the path is a .gitattributes at any depth
+  loaded at a session's start    CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json at any depth,
+                                 or any file under a folder .claude/
+  file mode changed              the mode differs between the merge base and HEAD
+  executable                     the file is executable before or after
+  symbolic link                  the entry is a symbolic link before or after
+  submodule                      the entry is a submodule before or after
+  binary                         the content holds a NUL byte or is not UTF-8
+  too large to read              the content is larger than 8 MiB
+  encoded run                    an added line holds 200 or more base64 or hexadecimal
+                                 characters without a break, or such lines follow each other
+  a line that runs or allows     in a SKILL.md: a !`command` or a ```! block changed, or the
+                                 frontmatter keys allowed-tools or hooks changed
+
+The declaration is read from BASE only: never from HEAD, never from the repository's
+info/attributes, the user's attributes file or the system's. Pass upstream's main as BASE.
+The command reads git objects only: it checks out nothing and runs no hook, filter, diff
+program or other program that the repository's configuration or HEAD names. It works on a bare
+repository and on a checkout.
+
+It points and clears nothing: the exit status is 0 whether or not a file counts as code. Every
+string that comes from the repository is printed with bytes outside printable ASCII as \\xNN,
+and the list of code files comes last. Exit status 2: wrong arguments or a name that is not a
+commit; 1: git failed; in both cases no list is printed.
+"""
+import collections
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ATTRIBUTE = "werkstatt-quiet"
+MAX_BLOB = 8 * 1024 * 1024
+RUN_LENGTH = 200
+WRAPPED_LINE_MIN = 20
+LIST_HEADER = "Files that count as code"
+
+MODE_FILE, MODE_EXEC, MODE_LINK, MODE_SUBMODULE, MODE_NONE = (
+    "100644", "100755", "120000", "160000", "000000")
+
+REASONS = ("holds the quiet declaration", "loaded at a session's start", "not declared quiet",
+           "unusual file mode", "file mode changed", "executable", "symbolic link", "submodule",
+           "binary", "too large to read", "encoded run", "a line that runs or allows",
+           "quiet declaration could not be read")
+
+LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
+ENCODED = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % RUN_LENGTH)
+ENCODED_LINE = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % WRAPPED_LINE_MIN)
+
+
+class Failure(Exception):
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
+def shown(data):
+    """A string from the repository as printable ASCII: other bytes as \\xNN, quotes escaped."""
+    if isinstance(data, str):
+        data = data.encode("utf-8", "surrogateescape")
+    out = []
+    for byte in data:
+        if byte == 0x5C:
+            out.append("\\\\")
+        elif byte == 0x22:
+            out.append('\\"')
+        elif 0x20 <= byte <= 0x7E:
+            out.append(chr(byte))
+        else:
+            out.append("\\x%02x" % byte)
+    return '"' + "".join(out) + '"'
+
+
+def clean_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1",
+               GIT_ATTR_NOSYSTEM="1", GIT_PAGER="cat", PAGER="cat")
+    return env
+
+
+# Settings for every git call: no hooks, no fsmonitor, no user attributes file.
+SAFE_CONFIG = ["-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
+               "-c", "core.attributesFile=" + os.devnull, "-c", "core.pager=cat"]
+
+
+class Git:
+    def __init__(self, prefix, env):
+        self.prefix = prefix
+        self.env = env
+
+    def run(self, *args, data=None, ok=(0,)):
+        proc = subprocess.run(["git", *SAFE_CONFIG, *self.prefix, *args], input=data,
+                              env=self.env, capture_output=True, check=False)
+        if proc.returncode not in ok:
+            raise Failure("git %s failed: %s" % (args[0], shown(proc.stderr.strip())), 1)
+        return proc
+
+
+def resolve(target, name, what):
+    proc = target.run("rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}",
+                      ok=(0, 1, 128))
+    out = proc.stdout.decode("ascii", "replace").strip()
+    if proc.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", out):
+        raise Failure("%s %s is not a commit of the repository." % (what, shown(name)), 2)
+    return out
+
+
+def open_repository(path):
+    """Resolve names in the repository itself; read objects through a scratch git directory."""
+    if "\n" in path or not os.path.isdir(path):
+        raise Failure("%s is not a directory." % shown(path), 2)
+    target = Git(["-C", path], clean_env())
+    proc = target.run("rev-parse", "--path-format=absolute", "--git-path", "objects",
+                      "--show-object-format", ok=(0, 128))
+    if proc.returncode != 0:
+        raise Failure("%s is not a git repository." % shown(path), 2)
+    lines = proc.stdout.decode("utf-8", "surrogateescape").splitlines()
+    if len(lines) != 2 or not os.path.isdir(lines[0]):
+        raise Failure("cannot find the objects of %s." % shown(path), 1)
+    return target, lines[0], lines[1]
+
+
+def scratch_git(scratch, objects, object_format):
+    """A git directory of our own whose only objects are the repository's: no configuration,
+    no info/attributes and no refs of the repository take effect."""
+    gitdir = os.path.join(scratch, "git")
+    env = clean_env()
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    Git([], env).run("init", "-q", "--bare", "--object-format=" + object_format, gitdir)
+    with open(os.path.join(gitdir, "objects", "info", "alternates"), "w", encoding="utf-8",
+              errors="surrogateescape") as f:
+        f.write(objects + "\n")
+    return Git(["--git-dir=" + gitdir], env)
+
+
+def changed_entries(git, old, new):
+    """[(old mode, new mode, old id, new id, path bytes)] between two tree-ish ids."""
+    out = git.run("diff-tree", "-r", "-z", "--no-renames", "--no-ext-diff", "--no-textconv",
+                  "--ignore-submodules=none", "--abbrev=64", old, new).stdout
+    fields = out.split(b"\0")
+    if fields and fields[-1] == b"":
+        fields.pop()
+    entries = []
+    for i in range(0, len(fields), 2):
+        meta = fields[i].decode("ascii").lstrip(":").split(" ")
+        if len(meta) != 5 or i + 1 >= len(fields):
+            raise Failure("unexpected output of git diff-tree.", 1)
+        entries.append((meta[0], meta[1], meta[2], meta[3], fields[i + 1]))
+    return entries
+
+
+def quiet_paths(git, base, paths):
+    """The subset of paths whose attribute in base is exactly 'set'."""
+    if not paths:
+        return set()
+    data = b"".join(p + b"\0" for p in paths)
+    out = git.run("check-attr", "--source=" + base, "-z", "--stdin", ATTRIBUTE, data=data).stdout
+    fields = out.split(b"\0")
+    quiet = set()
+    for i in range(0, len(fields) - 2, 3):
+        if fields[i + 1] == ATTRIBUTE.encode() and fields[i + 2] == b"set":
+            quiet.add(fields[i])
+    return quiet
+
+
+class Blobs:
+    def __init__(self, git):
+        self.git = git
+
+    def read(self, oid):
+        """Content of a blob, or None when it is larger than MAX_BLOB."""
+        size = int(self.git.run("cat-file", "-s", oid).stdout)
+        if size > MAX_BLOB:
+            return None
+        return self.git.run("cat-file", "blob", oid).stdout
+
+
+def is_binary(data):
+    if b"\0" in data:
+        return True
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
+def lines_of(data):
+    return [l.rstrip(b"\r") for l in data.split(b"\n")]
+
+
+def has_encoded_run(old, new):
+    added = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
+    if any(ENCODED.search(l) for l in added):
+        return True
+    # An encoded run wrapped over lines: consecutive lines that are runs only, one of them added.
+    run, touched = 0, False
+    for line in lines_of(new) + [b""]:
+        if ENCODED_LINE.fullmatch(line.strip()):
+            run += len(line.strip())
+            touched = touched or line in added
+        else:
+            if run >= RUN_LENGTH and touched:
+                return True
+            run, touched = 0, False
+    return False
+
+
+COMMAND = re.compile(rb"!\s*`[^`]*`?")
+FENCE = re.compile(rb"\s*(`{3,}|~{3,})\s*(.*)")
+KEY_LINE = re.compile(rb"([A-Za-z0-9_-]+)\s*:")
+ANCHOR = re.compile(rb"(?:^|[\s\[{,])&\S")
+WATCHED_KEYS = {b"allowed-tools", b"hooks"}
+
+
+def commands(text):
+    """What can run in a skill: !`...` spans (also over lines) and the bodies of ```! blocks."""
+    found = collections.Counter(m.group(0) for m in COMMAND.finditer(text))
+    fence, body = None, []
+    for line in lines_of(text):
+        m = FENCE.fullmatch(line)
+        if fence is None:
+            if m and m.group(2).startswith(b"!"):
+                fence, body = m.group(1), [line]
+        elif m and m.group(1).startswith(fence[:3]) and not m.group(2):
+            found[b"\n".join(body)] += 1
+            fence = None
+        else:
+            body.append(line)
+    if fence is not None:
+        found[b"\n".join(body)] += 1
+    return found
+
+
+def frontmatter_watch(text):
+    """The frontmatter entries that run or allow something, or None when the frontmatter is not
+    the plain form this reads (then any change in it counts)."""
+    lines = [l.lstrip(b"\xef\xbb\xbf").rstrip() for l in lines_of(text)]
+    marks = [i for i, l in enumerate(lines) if l == b"---"]
+    if not marks:
+        return {}, []
+    end = marks[1] if len(marks) > 1 else len(lines)
+    block = lines[marks[0] + 1:end]
+    if any(ANCHOR.search(line) for line in block):
+        return None, block  # an alias could carry a changed value into a watched key
+    entries, key = collections.defaultdict(list), None
+    for line in block:
+        m = KEY_LINE.match(line)
+        if m:
+            key = m.group(1).lower().replace(b"_", b"-")
+            entries[key].append(line)
+        elif line.strip() == b"" or line.startswith(b"#"):
+            continue
+        elif key is not None and (line[:1] in (b" ", b"\t") or line.startswith(b"-")):
+            entries[key].append(line)  # the value of the key above, on its own lines
+        else:
+            return None, block
+    return {k: v for k, v in entries.items() if k in WATCHED_KEYS}, block
+
+
+def skill_runs_or_allows(old, new):
+    if commands(old) != commands(new):
+        return True
+    old_changed = collections.Counter(lines_of(old)) - collections.Counter(lines_of(new))
+    new_changed = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
+    if any(re.search(rb"!\s*`", l) for l in list(old_changed) + list(new_changed)):
+        return True
+    old_watch, old_block = frontmatter_watch(old)
+    new_watch, new_block = frontmatter_watch(new)
+    if old_watch is None or new_watch is None:
+        return old_block != new_block
+    return old_watch != new_watch
+
+
+def classify(entry, quiet, blobs):
+    old_mode, new_mode, old_id, new_id, path = entry
+    parts = path.split(b"/")
+    name = parts[-1].lower()
+    reasons = []
+    if name == b".gitattributes":
+        reasons.append("holds the quiet declaration")
+    if name in LOADED_NAMES or any(p.lower() == b".claude" for p in parts[:-1]):
+        reasons.append("loaded at a session's start")
+    if not quiet:
+        reasons.append("not declared quiet")
+    modes = {old_mode, new_mode} - {MODE_NONE}
+    if modes - {MODE_FILE, MODE_EXEC, MODE_LINK, MODE_SUBMODULE}:
+        reasons.append("unusual file mode")
+    if MODE_NONE not in (old_mode, new_mode) and old_mode != new_mode:
+        reasons.append("file mode changed")
+    if MODE_EXEC in modes:
+        reasons.append("executable")
+    if MODE_LINK in modes:
+        reasons.append("symbolic link")
+    if MODE_SUBMODULE in modes:
+        reasons.append("submodule")
+    if reasons:
+        return reasons
+    # A quiet regular file whose kind is plain: look at its content.
+    contents = []
+    for mode, oid in ((old_mode, old_id), (new_mode, new_id)):
+        data = blobs.read(oid) if mode == MODE_FILE else b""
+        if data is None:
+            return ["too large to read"]
+        contents.append(data)
+    old, new = contents
+    if is_binary(old) or is_binary(new):
+        return ["binary"]
+    if has_encoded_run(old, new):
+        reasons.append("encoded run")
+    if name == b"skill.md" and skill_runs_or_allows(old, new):
+        reasons.append("a line that runs or allows")
+    return reasons
+
+
+def main(argv):
+    if len(argv) == 1 and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    if len(argv) != 3:
+        print("usage: werkstatt-code-files REPOSITORY BASE HEAD (--help says more)",
+              file=sys.stderr)
+        return 2
+    path, base_name, head_name = argv
+    target, objects, object_format = open_repository(path)
+    base = resolve(target, base_name, "BASE")
+    head = resolve(target, head_name, "HEAD")
+    proc = target.run("merge-base", "--all", base, head, ok=(0, 1))
+    merge_bases = proc.stdout.decode("ascii").split()
+
+    with tempfile.TemporaryDirectory(prefix="werkstatt-code-files-") as scratch:
+        git = scratch_git(scratch, objects, object_format)
+        empty_tree = git.run("hash-object", "-t", "tree", "--stdin", data=b"").stdout
+        empty_tree = empty_tree.decode("ascii").strip()
+        # Several merge bases: the union of the changes against each; a file is quiet only if it
+        # is quiet against all of them.
+        by_path = {}
+        for old in merge_bases or [empty_tree]:
+            for entry in changed_entries(git, old, head):
+                by_path.setdefault(entry[4], []).append(entry)
+        declaration_read = True
+        try:
+            quiet = quiet_paths(git, base, sorted(by_path))
+        except Failure:
+            quiet, declaration_read = set(), False
+        blobs = Blobs(git)
+        code = {}
+        for p, entries in sorted(by_path.items()):
+            reasons = set()
+            for entry in entries:
+                reasons.update(classify(entry, p in quiet, blobs))
+            if not declaration_read:
+                reasons.add("quiet declaration could not be read")
+            if reasons:
+                code[p] = [r for r in REASONS if r in reasons]
+
+    print("Repository: %s" % shown(path))
+    print("Base: %s = %s (the quiet declaration is read from here)" % (shown(base_name), base))
+    print("Head: %s = %s" % (shown(head_name), head))
+    if merge_bases:
+        print("Merge base: %s" % ", ".join(merge_bases))
+    else:
+        print("Merge base: none, no merge base; every file of the head is compared with an "
+              "empty tree")
+    print("%d files changed: %d quiet, %d count as code." %
+          (len(by_path), len(by_path) - len(code), len(code)))
+    print("The list points at the files to read line by line; it clears none.")
+    print()
+    if not code:
+        print("%s: none" % LIST_HEADER)
+    else:
+        print("%s:" % LIST_HEADER)
+        for p in sorted(code):
+            print("  %s: %s" % (shown(p), "; ".join(code[p])))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Failure as failure:
+        print("werkstatt-code-files: %s" % failure, file=sys.stderr)
+        sys.exit(failure.status)

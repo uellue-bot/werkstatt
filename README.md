@@ -6,3 +6,28 @@ Tools and infrastructure to coordinate agentic workflows
 Run `./check.sh` before calling any change ready. It checks that every `[D …]` mark in `design/design.md` names a round that `design/record/debriefs/fmea-collection.md` has a heading for (only the round numbers, not the item numbers after the colon), that no other tracked Markdown file carries the heading of a design part, and it runs the tests in `tests/` and `shellcheck` on the tracked shell scripts.
 
 On a failure it prints the file, the line and a "What to do" line, and exits non-zero. A passing run ends with `check.sh: all parts passed` and exit status 0. Only files git tracks are checked: untracked `.md` and `.sh` files are not, and the output says how many were left out (`git add` includes them). It needs `python3` and `shellcheck`; no hook or CI runs it for you.
+
+## Which changed files run code: `bin/werkstatt-code-files`
+
+Before you read a change that an agent wrote, this command tells you which of its files to read line by line. It points and clears nothing: a file it does not list can still hold a harmful line, and a listed file is not judged.
+
+```sh
+bin/werkstatt-code-files REPOSITORY BASE HEAD
+bin/werkstatt-code-files ~/src/skills origin/main origin/some-branch
+```
+
+- `REPOSITORY` is a bare repository or a checkout; the command reads git objects only, checks out nothing and runs no hook, filter or program that the repository's configuration or `HEAD` names.
+- `BASE` is upstream's `main`; `HEAD` is the commit to read. It compares the merge base of the two with `HEAD`, which is what a pull request's page shows.
+- It prints the commits it used, how many files changed and how many are quiet, and last the files that count as code, each with its reasons. Names from the repository are printed with bytes outside printable ASCII as `\xNN`.
+- Exit status 0 whether or not a file counts as code; 2 for wrong arguments or a name that is not a commit, 1 when git fails; then no list is printed.
+
+**Declaring quiet paths.** A project declares the paths whose changes are text to read, not code that runs, with the git attribute `werkstatt-quiet` in `.gitattributes`, for example:
+
+```
+design/record/** werkstatt-quiet
+docs/**/*.md werkstatt-quiet
+```
+
+Every file not declared quiet counts as code. The declaration is read from `BASE` only, never from `HEAD`, the repository's `info/attributes` or a user's attributes file, so a branch cannot declare its own files quiet; a change to any `.gitattributes` is itself listed. Only the plain form `werkstatt-quiet` makes a path quiet (`werkstatt-quiet=…` and `-werkstatt-quiet` do not). Write `dir/**`, not `dir/`: in `.gitattributes` a pattern for a folder does not cover the files in it.
+
+A quiet file still counts as code when it is a `.gitattributes`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json` or lies under a `.claude/` folder; when its file mode changed, it is executable, a symbolic link or a submodule; when it is binary or larger than 8 MiB; when an added line holds 200 or more base64 or hexadecimal characters without a break; and, in a `SKILL.md`, when a `` !`command` `` or the frontmatter keys `allowed-tools` or `hooks` changed. `bin/werkstatt-code-files --help` gives the full list.
