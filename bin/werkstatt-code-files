@@ -29,7 +29,10 @@ quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and 
                                  or in a form the command does not read
 
 The declaration is read from BASE only: never from HEAD, never from the repository's
-info/attributes, the user's attributes file or the system's. Pass upstream's main as BASE.
+info/attributes, the user's attributes file or the system's. Pass upstream's main as BASE: in a
+checkout refs/remotes/<remote>/main, in a bare clone refs/heads/main, or a commit id.
+The list reads "none" when no file counts as code, "none, because no file changed" when no file
+changed at all.
 The command reads git objects only: it checks out nothing and runs no hook, filter, diff
 program or other program that the repository's configuration or HEAD names. It works on a bare
 repository and on a checkout.
@@ -493,11 +496,17 @@ def main(argv):
     else:
         print("Merge base: none, no merge base; every file of the head is compared with an "
               "empty tree")
-    print("%d files changed: %d quiet, %d count as code." %
-          (len(by_path), len(by_path) - len(code), len(code)))
+    if not by_path:
+        print("0 files changed.")
+    else:
+        print("%d %s changed: %d quiet, %d %s as code." %
+              (len(by_path), "file" if len(by_path) == 1 else "files",
+               len(by_path) - len(code), len(code), "counts" if len(code) == 1 else "count"))
     print("The list points at the files to read line by line; it clears none.")
     print()
-    if not code:
+    if not by_path:
+        print("%s: none, because no file changed" % LIST_HEADER)
+    elif not code:
         print("%s: none" % LIST_HEADER)
     else:
         print("%s:" % LIST_HEADER)

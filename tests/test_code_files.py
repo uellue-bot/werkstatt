@@ -838,6 +838,24 @@ class PointsAndClearsNothing(unittest.TestCase):
             self.assertEqual(r.quiet_count(), 2)
             self.assertNotRegex(r.out.lower(), r"\bsafe\b(?! line by line)|no risk|approved")
 
+    def test_nothing_changed_is_said(self):
+        # First user, finding 10: "none" alone also appeared when nothing changed.
+        with Scratch() as s:
+            b = s.commit()
+            r = s.run(b, b)
+            self.assertEqual(r.status, 0)
+            self.assertIn("0 files changed.", r.out)
+            self.assertTrue(r.out.rstrip("\n").endswith(
+                f"{LIST_HEADER}: none, because no file changed"), r.out)
+
+    def test_one_file_in_the_singular(self):
+        with Scratch() as s:
+            declare(s, "")
+            b = s.commit()
+            s.write("x.py", "a\n")
+            h = s.commit()
+            self.assertIn("1 file changed: 0 quiet, 1 counts as code.", s.run(b, h).out)
+
     def test_same_status_with_code(self):
         with Scratch() as s:
             declare(s, "")

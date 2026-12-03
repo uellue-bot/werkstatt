@@ -13,12 +13,15 @@ Before you read a change that an agent wrote, this command tells you which of it
 
 ```sh
 bin/werkstatt-code-files REPOSITORY BASE HEAD
-bin/werkstatt-code-files ~/src/skills origin/main origin/some-branch
+bin/werkstatt-code-files ~/src/skills refs/remotes/origin/main refs/remotes/bot/some-branch
+bin/werkstatt-code-files ~/mirror/skills.git refs/heads/main 3f2c1e9…
 ```
+
+In a checkout, upstream's branches are `refs/remotes/<remote>/…`. A bare clone has no remote branches: its branches are `refs/heads/…` (`git -C REPOSITORY for-each-ref` lists them), or give commit ids. Full ref names cannot be confused with a tag of the same short name.
 
 - `REPOSITORY` is a bare repository or a checkout; the command reads git objects only, checks out nothing and runs no hook, filter or program that the repository's configuration or `HEAD` names.
 - `BASE` is upstream's `main`; `HEAD` is the commit to read. It compares the merge base of the two with `HEAD`, which is what a pull request's page shows.
-- It prints the commits it used, one line when `BASE` declares no quiet paths (then every changed file counts as code), how many files changed and how many are quiet, and last the files that count as code, each with what happened to it (`added`, `deleted` or `modified`, and for a rename the path it came from or went to) and its reasons. Both paths of a rename are judged. Names from the repository are printed with bytes outside printable ASCII as `\xNN`.
+- It prints the commits it used, one line when `BASE` declares no quiet paths (then every changed file counts as code), how many files changed and how many are quiet, and last the files that count as code, each with what happened to it (`added`, `deleted` or `modified`, and for a rename the path it came from or went to) and its reasons. Both paths of a rename are judged. When no file counts as code, the list reads `none`; when no file changed at all, `none, because no file changed`. Names from the repository are printed with bytes outside printable ASCII as `\xNN`.
 - When `HEAD` does not contain `BASE` (upstream moved on since the branch began), one line says so and the comparison starts at the merge base; that is a note, not an error.
 - Exit status 0 whether or not a file counts as code. Status 2, with no list: wrong arguments; a name that is not a commit or fits more than one ref (give the full ref name, such as `refs/remotes/origin/main`, or the commit id); or `HEAD` already part of `BASE`, which is what swapped arguments look like. Status 1, with no list: git failed.
 
