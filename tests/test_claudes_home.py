@@ -622,8 +622,10 @@ class Template(unittest.TestCase):
                                          "env", "strictPluginOnlyCustomization"})
         # A trial (answers file, entry 85): stops the user's own hooks, skills, agents, commands.
         self.assertIs(settings["strictPluginOnlyCustomization"], True)
-        # A managed env value beats the user's: probes.md, third probe.
-        self.assertEqual(settings["env"], {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0"})
+        # A managed env value beats the user's: probes.md, third probe; the other two: second
+        # review, point 5, tried in the fourth probe.
+        self.assertEqual(settings["env"], {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0",
+                                           "CLAUDE_CODE_SHELL_PREFIX": "", "CLAUDE_CODE_PLUGIN_DIRS": ""})
         self.assertEqual(settings["crossSessionInbound"], "refuse")
         self.assertIs(settings["disableClaudeAiConnectors"], True)
         self.assertIs(settings["disableRemoteControl"], True)
