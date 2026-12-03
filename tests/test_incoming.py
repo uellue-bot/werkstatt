@@ -1,0 +1,323 @@
+"""Tests of werkstatt-incoming, the check of incoming commits (change 6-enrolment-machine-half,
+requirement "A check of incoming commits, as a command"; task 1.1).
+
+The command is loaded as a module; its paths in the machine (the enrolment record, the own-key
+file, the list of accepted tips) point into a scratch folder. Keys are made per test with
+ssh-keygen in that folder; git runs with the caller's global and system configuration off.
+"""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COMMAND = os.path.join(REPO, "enrolment", "commands", "werkstatt-incoming")
+
+GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+
+
+def git(cwd, *args, env=None):
+    out = subprocess.run(["git", *args], cwd=cwd, env=env or GIT_ENV, capture_output=True, check=True)
+    return out.stdout.decode().strip()
+
+
+def load(path, name):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def make_key(folder, name):
+    path = os.path.join(folder, name)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", path],
+                   check=True, stdin=subprocess.DEVNULL)
+    return path
+
+
+class Incoming(unittest.TestCase):
+    """Upstream, a checkout with the remote upstream fetched, the machine's key and a stranger's."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-incoming-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.own_key = make_key(self.tmp, "own")
+        self.other_key = make_key(self.tmp, "other")
+        with open(self.own_key + ".pub") as f:
+            pub = f.read().split()
+        self.own_key_file = os.path.join(self.tmp, "own-key")
+        with open(self.own_key_file, "w") as f:
+            f.write(f"bot@example.org {pub[0]} {pub[1]}\n")
+        # upstream, with one commit on main
+        self.upstream = os.path.join(self.tmp, "upstream")
+        os.mkdir(self.upstream)
+        git(self.upstream, "init", "-q", "-b", "main")
+        self.commit(self.upstream, "upstream: first")
+        self.checkout = os.path.join(self.tmp, "checkout")
+        git(self.tmp, "clone", "-q", "-o", "upstream", self.upstream, self.checkout)
+        git(self.checkout, "remote", "add", "origin", "https://github.com/egg-bot/upstream")
+        self.home = os.path.join(self.tmp, "home")
+        os.mkdir(self.home)
+        self.record = os.path.join(self.tmp, "enrolment")
+        self.write_record(self.upstream, "no")
+        self.cmd = load(COMMAND, "werkstatt_incoming")
+        self.cmd.RECORD = self.record
+        self.cmd.OWN_KEY = self.own_key_file
+        self.cmd.ACCEPTED = os.path.join(self.home, ".local", "state", "werkstatt", "accepted-tips")
+
+    def write_record(self, upstream, bot_fork):
+        with open(self.record, "w") as f:
+            f.write(f"vm=egg-1\ncommit={'1' * 40}\nupstream={upstream}\ncheckout={self.checkout}\n"
+                    f"upstream_is_bot_fork={bot_fork}\nenrolled=2026-12-03 10:00 UTC\n")
+
+    def commit(self, repo, message, key=None, author="t"):
+        args = ["-c", f"user.name={author}", "-c", "user.email=t@e"]
+        if key:
+            args += ["-c", "gpg.format=ssh", "-c", f"user.signingkey={key}", "-c", "commit.gpgSign=true"]
+        env = dict(GIT_ENV, GIT_AUTHOR_NAME=author)
+        git(repo, *args, "commit", "-q", "--allow-empty", "-m", message, env=env)
+        return git(repo, "rev-parse", "HEAD")
+
+    def branch(self, name):
+        git(self.checkout, "checkout", "-q", "-b", name, "upstream/main")
+
+    def run_cmd(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = self.cmd.main(list(argv))
+        return status, out.getvalue(), err.getvalue()
+
+    def check(self, ref):
+        """Runs the check of ref from main, as a session would before merging it."""
+        git(self.checkout, "checkout", "-q", "main")
+        return self.run_cmd(ref)
+
+    def accepted_list(self):
+        try:
+            with open(self.cmd.ACCEPTED) as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    # The four kinds (D 97: 250)
+
+    def test_foreign_signed_commit_is_reported_with_the_accept_line(self):
+        self.branch("topic")
+        foreign = self.commit(self.checkout, "egg: foreign commit", key=self.other_key, author="Stranger")
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1)
+        self.assertIn(foreign, out)
+        self.assertIn("foreign", out)
+        self.assertIn("Stranger", out)
+        self.assertIn("signed, not with this machine's key", out)
+        last = out.strip().splitlines()[-1]
+        self.assertIn(f"werkstatt-incoming --accept {foreign} --because", last)
+
+    def test_foreign_unsigned_commit_is_reported(self):
+        self.branch("topic")
+        foreign = self.commit(self.checkout, "unsigned")
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1)
+        self.assertIn(foreign, out)
+        self.assertIn("unsigned", out)
+
+    def test_own_and_upstream_commits_pass_with_counts(self):
+        self.commit(self.upstream, "upstream: second")
+        git(self.checkout, "fetch", "-q", "upstream")
+        self.branch("topic")
+        git(self.checkout, "merge", "-q", "--ff-only", "upstream/main")
+        self.commit(self.checkout, "own work", key=self.own_key)
+        self.commit(self.checkout, "more own work", key=self.own_key)
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 0, out)
+        self.assertIn("3 commits", out)
+        self.assertIn("1 from upstream", out)
+        self.assertIn("2 own", out)
+        self.assertIn("0 foreign", out)
+
+    def test_nothing_new_is_status_0(self):
+        status, out, _ = self.check("main")
+        self.assertEqual(status, 0, out)
+        self.assertIn("0 commits", out)
+
+    def test_upstream_reaches_a_commit_that_is_neither_signed_nor_accepted(self):
+        self.commit(self.upstream, "upstream: unsigned")
+        git(self.checkout, "fetch", "-q", "upstream")
+        status, out, _ = self.check("upstream/main")
+        self.assertEqual(status, 0, out)
+        self.assertIn("1 from upstream", out)
+
+    def test_no_remote_with_the_upstream_url_passes_nothing(self):
+        self.write_record("https://github.com/principal/elsewhere", "no")
+        self.commit(self.upstream, "upstream: second")
+        git(self.checkout, "fetch", "-q", "upstream")
+        status, out, err = self.check("upstream/main")
+        self.assertNotEqual(status, 0)
+        self.assertIn("no remote", out + err)
+        self.assertNotIn("from upstream:", out)
+
+    def test_the_commands_own_git_ignores_a_signing_program_of_the_global_configuration(self):
+        # The check verifies with ssh-keygen under the own-key file, whatever the user's git
+        # configuration says; a foreign commit stays foreign.
+        self.branch("topic")
+        self.commit(self.checkout, "foreign", key=self.other_key)
+        git(self.checkout, "config", "gpg.ssh.allowedSignersFile", self.other_key + ".pub")
+        status, _, _ = self.check("topic")
+        self.assertEqual(status, 1)
+
+    def test_hostile_text_of_a_commit_is_shown_as_printable_ascii(self):
+        self.branch("topic")
+        self.commit(self.checkout, "evil \x1b[2J subject", author="Bad\x1b]0;x\x07Name")
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1)
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("\x07", out)
+        self.assertTrue(all(c == "\n" or " " <= c <= "~" for c in out), repr(out))
+
+    def test_a_ref_that_looks_like_an_option_is_refused(self):
+        status, out, err = self.check("--output=/tmp/x")
+        self.assertEqual(status, 2)
+        self.assertEqual(self.accepted_list(), None)
+
+    def test_the_check_changes_nothing_in_the_repository(self):
+        self.branch("topic")
+        self.commit(self.checkout, "foreign", key=self.other_key)
+        before = git(self.checkout, "for-each-ref")
+        self.check("topic")
+        self.assertEqual(git(self.checkout, "for-each-ref"), before)
+
+    # Accepted tips (answer 57 P)
+
+    def test_an_accepted_tip_and_what_it_reaches_are_accepted(self):
+        self.branch("build")
+        self.commit(self.checkout, "foreign one", key=self.other_key)
+        tip = self.commit(self.checkout, "foreign two")
+        status, out, _ = self.run_cmd("--accept", tip, "--because", "take origin/build up to commit abc123")
+        self.assertEqual(status, 0, out)
+        line = self.accepted_list().strip()
+        self.assertEqual(len(line.splitlines()), 1)
+        self.assertTrue(line.startswith(tip + " "))
+        self.assertTrue(line.endswith(" take origin/build up to commit abc123"))
+        self.assertIn(line, out)
+        status, out, _ = self.check("build")
+        self.assertEqual(status, 0, out)
+        self.assertIn("2 accepted", out)
+
+    def test_a_commit_after_the_accepted_tip_is_foreign_again(self):
+        self.branch("build")
+        self.commit(self.checkout, "foreign one")
+        tip = self.commit(self.checkout, "foreign two")
+        self.run_cmd("--accept", tip, "--because", "take build up to commit " + tip[:7])
+        git(self.checkout, "checkout", "-q", "build")
+        later = self.commit(self.checkout, "foreign three")
+        status, out, _ = self.check("build")
+        self.assertEqual(status, 1)
+        self.assertIn(later, out)
+        self.assertIn("1 foreign", out)
+        self.assertIn("2 accepted", out)
+        self.assertEqual(out.count("foreign commit "), 1, out)
+
+    def test_merging_the_accepted_integration_branch_is_quiet(self):
+        self.branch("build")
+        for n in range(5):
+            self.commit(self.checkout, f"another machine's commit {n}", key=self.other_key)
+        tip = git(self.checkout, "rev-parse", "HEAD")
+        self.run_cmd("--accept", tip, "--because", "take origin/build up to commit " + tip[:6])
+        status, out, _ = self.check(tip)
+        self.assertEqual(status, 0, out)
+        self.assertIn("5 accepted", out)
+        self.assertNotIn("foreign commit ", out)
+
+    def test_a_successors_enrolment_accepts_nothing(self):
+        # A new machine: an empty list. The predecessor's commits (signed with its own key) are foreign.
+        self.branch("predecessor")
+        self.commit(self.checkout, "predecessor's work", key=self.other_key)
+        self.assertIsNone(self.accepted_list())
+        status, _, _ = self.check("predecessor")
+        self.assertEqual(status, 1)
+
+    def test_an_abbreviated_id_is_refused_though_unique(self):
+        self.branch("build")
+        tip = self.commit(self.checkout, "foreign")
+        for short in (tip[:7], tip[:39]):
+            status, out, err = self.run_cmd("--accept", short, "--because", "take build")
+            self.assertNotEqual(status, 0)
+            self.assertIn("full", out + err)
+            self.assertIn("last line", out + err)
+            self.assertIn("same digits", out + err)
+        self.assertIsNone(self.accepted_list())
+
+    def test_an_id_in_upper_case_is_refused(self):
+        self.branch("build")
+        tip = self.commit(self.checkout, "foreign")
+        status, _, _ = self.run_cmd("--accept", tip.upper(), "--because", "take build")
+        self.assertNotEqual(status, 0)
+        self.assertIsNone(self.accepted_list())
+
+    def test_a_bad_accept_writes_nothing(self):
+        self.branch("build")
+        tip = self.commit(self.checkout, "foreign")
+        tree = git(self.checkout, "rev-parse", "HEAD^{tree}")
+        cases = [("--accept", "f" * 40, "--because", "take it"),        # not in the repository
+                 ("--accept", tree, "--because", "take it"),            # not a commit
+                 ("--accept", tip),                                     # no text
+                 ("--accept", tip, "--because", ""),                    # empty text
+                 ("--accept", tip, "--because", "   "),
+                 ("--accept", tip, "--because", "two\nlines")]
+        for argv in cases:
+            status, out, err = self.run_cmd(*argv)
+            self.assertNotEqual(status, 0, argv)
+            self.assertTrue((out + err).strip(), argv)
+        self.assertIsNone(self.accepted_list())
+
+    def test_a_second_accept_appends_a_line(self):
+        self.branch("build")
+        one = self.commit(self.checkout, "foreign one")
+        two = self.commit(self.checkout, "foreign two")
+        self.run_cmd("--accept", one, "--because", "first")
+        self.run_cmd("--accept", two, "--because", "second")
+        lines = self.accepted_list().splitlines()
+        self.assertEqual([line.split()[0] for line in lines], [one, two])
+
+    # Upstream is the bot's fork (answer 78 P)
+
+    def test_with_upstream_the_bots_fork_the_first_line_says_so(self):
+        self.write_record(self.upstream, "yes")
+        self.branch("topic")
+        self.commit(self.checkout, "foreign")
+        status, out, _ = self.check("topic")
+        first = out.splitlines()[0]
+        self.assertIn("upstream is the bot's fork", first)
+        self.assertIn("counts as from upstream", first)
+        self.assertIn("says nothing about who wrote", first)
+        self.assertEqual(status, 1)
+        self.commit(self.upstream, "on the fork")
+        git(self.checkout, "fetch", "-q", "upstream")
+        status, out, _ = self.check("upstream/main")
+        self.assertEqual(status, 0)
+        self.assertIn("upstream is the bot's fork", out.splitlines()[0])
+
+    def test_with_upstream_the_bots_fork_accept_says_so_too(self):
+        self.write_record(self.upstream, "yes")
+        self.branch("topic")
+        tip = self.commit(self.checkout, "foreign")
+        status, out, _ = self.run_cmd("--accept", tip, "--because", "take it")
+        self.assertEqual(status, 0)
+        self.assertIn("upstream is the bot's fork", out.splitlines()[0])
+
+    def test_without_upstream_the_bots_fork_no_such_line(self):
+        status, out, _ = self.check("main")
+        self.assertNotIn("bot's fork", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,274 @@
+#!/usr/bin/python3 -I
+"""Usage: werkstatt-incoming REF
+       werkstatt-incoming --accept FULL-ID --because TEXT
+       werkstatt-incoming --help
+
+The check of incoming commits that the enrolment placed in this machine. Run it in the machine
+before you merge, rebase onto, cherry-pick or pull a branch that is not this machine's own.
+
+werkstatt-incoming REF sorts every commit of HEAD..REF in the checkout the enrolment recorded
+(/etc/werkstatt/enrolment) into one of four kinds, in this order:
+
+  from upstream  a remote-tracking ref of the remote whose URL is the recorded upstream reaches it
+                 (the command does not fetch: run git fetch upstream first)
+  own            signed with this machine's key, /etc/werkstatt/own-key
+  accepted       a branch tip the principal accepted reaches it (the list below)
+  foreign        none of these
+
+It prints each foreign commit with its id, author, committer, signature state and subject, as
+printable ASCII, and ends with status 1 if there is one; its last line is then the command that
+would accept REF at its present commit, with the full commit id. With no foreign commit it says
+how many commits of each kind it saw and ends with status 0. It changes nothing in the repository.
+
+werkstatt-incoming --accept FULL-ID --because TEXT accepts a branch tip once: everything that tip
+reaches counts as accepted from then on; a commit that comes later is foreign again. Run it only
+after the principal said so in the chat ("take origin/build up to commit abc123"), with the full
+id of 40 hexadecimal digits from the check's last line and the principal's sentence as TEXT. A
+short id is refused even when it is unique here: another machine with the bot's token could push
+a commit whose id starts with the same digits. The command checks its arguments, not who spoke.
+The list is ~/.local/state/werkstatt/accepted-tips, one line per accepted tip: the full id, the
+time and the text.
+
+When the enrolment recorded that upstream is the bot's fork, the first line says so each time:
+every commit on a branch of that fork then counts as from upstream.
+
+What it is: a safeguard, not a barrier. Root in this machine can change it, the own-key file and
+the list; it knows a foreign commit only as "not mine, not upstream, not accepted", not whose it is.
+
+Exit status: 0 nothing foreign, or accepted; 1 a foreign commit; 2 wrong use, or nothing to
+compare with (no enrolment record, no checkout, no remote with the upstream URL).
+"""
+import datetime
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+
+RECORD = "/etc/werkstatt/enrolment"
+OWN_KEY = "/etc/werkstatt/own-key"
+ACCEPTED = os.path.join(os.path.expanduser("~"), ".local", "state", "werkstatt", "accepted-tips")
+GIT = "/usr/bin/git"
+SSH_KEYGEN = "/usr/bin/ssh-keygen"
+FULL_ID = re.compile(r"[0-9a-f]{40}")
+REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+GIT_SECONDS = 120
+MAX_COMMITS = 20000      # commits of HEAD..REF the check sorts; more is refused
+MAX_SHOWN = 50           # foreign commits printed in full
+MAX_FIELD = 120          # characters of a name, address or subject printed
+MAX_TEXT = 500           # characters of the principal's sentence
+BOT_FORK_LINE = ("Note: upstream is the bot's fork ({url}). Every commit on a branch of that fork "
+                 "counts as from upstream, so a status of 0 says nothing about who wrote them.")
+SIGNATURES = {"G": "signed with this machine's key", "N": "unsigned",
+              "U": "signed, not with this machine's key", "B": "bad signature",
+              "X": "signed, the signature has expired", "Y": "signed, the key has expired",
+              "R": "signed, the key was revoked", "E": "signed, the signature cannot be checked here"}
+
+
+class Stop(Exception):
+    """Wrong use or nothing to compare with: status 2, one sentence that says what to do."""
+
+
+def printable(text, limit=MAX_FIELD):
+    """Text from a repository's history as printable ASCII, anything else as \\xNN or ?, cut."""
+    out = "".join(c if " " <= c <= "~" else f"\\x{ord(c):02x}" if ord(c) < 256 else "?" for c in text)
+    return out if len(out) <= limit else out[:limit] + "..."
+
+
+def git_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
+               LC_ALL="C", PATH="/usr/bin:/bin")
+    return env
+
+
+def git(repo, *args, check=True):
+    """git in repo, with the signature check fixed to ssh-keygen and the own-key file."""
+    config = ["-c", "core.fsmonitor=false", "-c", "gpg.format=ssh", "-c", f"gpg.ssh.program={SSH_KEYGEN}",
+              "-c", f"gpg.ssh.allowedSignersFile={OWN_KEY}", "-c", "gpg.ssh.revocationFile=",
+              "-c", "gpg.openpgp.program=/bin/false", "-c", "gpg.x509.program=/bin/false",
+              "-c", "log.showSignature=false"]
+    try:
+        proc = subprocess.run([GIT, "-C", repo, *config, *args], env=git_env(), stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=GIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"git did not finish within {GIT_SECONDS} seconds")
+    if check and proc.returncode != 0:
+        raise Stop("git failed: " + printable(proc.stderr.decode("utf-8", "replace").strip(), 300))
+    return proc
+
+
+def read_record():
+    values = {}
+    try:
+        with open(RECORD, encoding="utf-8") as f:
+            for line in f:
+                name, sep, value = line.rstrip("\n").partition("=")
+                if sep:
+                    values[name] = value
+    except OSError:
+        raise Stop(f"there is no enrolment record {RECORD}: run the enrolment (devvm setup-dev on the "
+                   "workstation) first")
+    for name in ("upstream", "checkout"):
+        if not values.get(name):
+            raise Stop(f"the enrolment record {RECORD} names no {name}; run the enrolment again")
+    return values
+
+
+def upstream_remotes(repo, url):
+    """Names of the checkout's remotes whose URL is the recorded upstream."""
+    proc = git(repo, "config", "--get-regexp", r"^remote\..*\.url$", check=False)
+    names = []
+    for line in proc.stdout.decode("utf-8", "replace").splitlines():
+        key, _, value = line.partition(" ")
+        name = key[len("remote."):-len(".url")]
+        if value == url and REMOTE_NAME.fullmatch(name):
+            names.append(name)
+    return names
+
+
+def tracking_refs(repo, names):
+    refs = []
+    for name in names:
+        out = git(repo, "for-each-ref", "--format=%(refname)", f"refs/remotes/{name}/").stdout.decode()
+        refs += [r for r in out.splitlines() if r]
+    return refs
+
+
+def read_accepted():
+    """The accepted tips' ids, in the order of the list; lines that are not of the form are skipped."""
+    try:
+        with open(ACCEPTED, encoding="utf-8", errors="replace") as f:
+            return [line.split(" ", 1)[0] for line in f if FULL_ID.fullmatch(line.split(" ", 1)[0])]
+    except FileNotFoundError:
+        return []
+
+
+def rev_list(repo, *args):
+    out = git(repo, "rev-list", f"--max-count={MAX_COMMITS + 1}", *args).stdout.decode()
+    ids = out.split()
+    if len(ids) > MAX_COMMITS:
+        raise Stop(f"more than {MAX_COMMITS} commits to sort; check a nearer REF")
+    return ids
+
+
+def check(ref):
+    record = read_record()
+    repo, url = record["checkout"], record["upstream"]
+    lines = []
+    if not os.path.isdir(repo):
+        raise Stop(f"the checkout {printable(repo, 300)} of the enrolment record does not exist")
+    if not ref or ref.startswith("-") or any(not (" " < c <= "~") for c in ref):
+        raise Stop("REF must be a branch, tag or commit id in printable characters, not starting with -")
+    names = upstream_remotes(repo, url)
+    if not names:
+        raise Stop(f"the checkout has no remote with the upstream URL {printable(url, 300)}, so nothing can "
+                   "pass as from upstream; add it with git remote add upstream URL and git fetch upstream")
+    upstream_refs = tracking_refs(repo, names)
+    if not upstream_refs:
+        raise Stop(f"the remote {' '.join(names)} has no remote-tracking refs; run git fetch {names[0]} first")
+    proc = git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}", check=False)
+    if proc.returncode != 0:
+        raise Stop(f"{printable(ref)} is not a commit of the checkout")
+    tip = proc.stdout.decode().strip()
+    total = len(rev_list(repo, tip, "--not", "HEAD"))
+    not_upstream = rev_list(repo, tip, "--not", "HEAD", *upstream_refs)
+    details = {}
+    for start in range(0, len(not_upstream), 500):
+        chunk = not_upstream[start:start + 500]
+        out = git(repo, "log", "--no-walk=unsorted", "-z",
+                  "--format=%H%x1f%G?%x1f%an <%ae>%x1f%cn <%ce>%x1f%s", *chunk).stdout
+        for entry in out.decode("utf-8", "replace").split("\0"):
+            fields = entry.strip("\n").split("\x1f")
+            if len(fields) == 5:
+                details[fields[0]] = fields[1:]
+    own = [c for c in not_upstream if details.get(c, ["?"])[0] == "G"]
+    not_own = [c for c in not_upstream if c not in set(own)]
+    tips = [t for t in read_accepted()
+            if git(repo, "cat-file", "-e", t + "^{commit}", check=False).returncode == 0]
+    if tips and not_own:
+        outside = set(rev_list(repo, tip, "--not", "HEAD", *upstream_refs, *tips))
+        foreign = [c for c in not_own if c in outside]
+    else:
+        foreign = not_own
+    accepted = len(not_own) - len(foreign)
+    counts = (f"{total} commits in HEAD..{printable(ref)}: {total - len(not_upstream)} from upstream, "
+              f"{len(own)} own, {accepted} accepted, {len(foreign)} foreign.")
+    if not foreign:
+        lines.append(counts)
+        return 0, lines
+    for c in foreign[:MAX_SHOWN]:
+        sig, author, committer, subject = details.get(c, ["?", "?", "?", "?"])
+        lines += [f"foreign commit {c}",
+                  f"  author:    {printable(author)}",
+                  f"  committer: {printable(committer)}",
+                  f"  signature: {SIGNATURES.get(sig, 'unknown state ' + printable(sig, 3))}",
+                  f"  subject:   {printable(subject)}"]
+    if len(foreign) > MAX_SHOWN:
+        lines.append(f"... and {len(foreign) - MAX_SHOWN} more foreign commits.")
+    lines += [counts,
+              "Do not merge it before the principal accepts it. If the principal accepts this branch at its "
+              "present commit, run:",
+              f"werkstatt-incoming --accept {tip} --because \"<the principal's sentence>\""]
+    return 1, lines
+
+
+def accept(full_id, text):
+    record = read_record()
+    lines = []
+    if not FULL_ID.fullmatch(full_id or ""):
+        raise Stop("--accept needs the full commit id, 40 hexadecimal digits in lower case, as the last line "
+                   "of the check printed it (werkstatt-incoming REF). A short id is not taken even when it "
+                   "is unique here: another machine with the bot's token could push a commit whose id starts "
+                   "with the same digits. Nothing was written")
+    if text is None or not text.strip():
+        raise Stop("--because needs the principal's sentence that accepted this tip. Nothing was written")
+    if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in text) or len(text) > MAX_TEXT:
+        raise Stop(f"--because takes one line of at most {MAX_TEXT} characters, without control or "
+                   "invisible characters. Nothing was written")
+    repo = record["checkout"]
+    if not os.path.isdir(repo):
+        raise Stop(f"the checkout {printable(repo, 300)} of the enrolment record does not exist. "
+                   "Nothing was written")
+    proc = git(repo, "cat-file", "-t", full_id, check=False)
+    if proc.returncode != 0 or proc.stdout.decode().strip() != "commit":
+        raise Stop(f"{full_id} is not a commit of the checkout; fetch the branch first. Nothing was written")
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    line = f"{full_id} {now} {text.strip()}"
+    folder = os.path.dirname(ACCEPTED)
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    with open(ACCEPTED, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    lines += [f"Accepted, appended to {ACCEPTED}:", line]
+    return 0, lines
+
+
+def main(argv):
+    try:
+        if argv in (["--help"], ["-h"]):
+            print(__doc__.rstrip())
+            return 0
+        # The first line each time, before any other output, when upstream is the bot's fork
+        if read_record().get("upstream_is_bot_fork") == "yes":
+            print(BOT_FORK_LINE.format(url=printable(read_record()["upstream"], 300)), flush=True)
+        if argv and argv[0] == "--accept":
+            if len(argv) == 4 and argv[2] == "--because":
+                status, lines = accept(argv[1], argv[3])
+            elif len(argv) == 2:
+                status, lines = accept(argv[1], None)
+            else:
+                raise Stop("use: werkstatt-incoming --accept FULL-ID --because TEXT")
+        elif len(argv) == 1:
+            status, lines = check(argv[0])
+        else:
+            raise Stop("use: werkstatt-incoming REF, or werkstatt-incoming --accept FULL-ID --because TEXT "
+                       "(--help says more)")
+    except Stop as e:
+        print(f"werkstatt-incoming: {e}.", file=sys.stderr)
+        return 2
+    print("\n".join(lines))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
