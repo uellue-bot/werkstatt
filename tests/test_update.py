@@ -568,6 +568,17 @@ class Candidate(unittest.TestCase):
             self.assertIn("cannot see", r.out)
             self.assertEqual(p.head("werkstatt"), before)
 
+    def test_the_question_says_where_the_candidate_comes_from(self):
+        with Pair() as p:
+            fork = p.fork["werkstatt"]
+            git(fork, "checkout", "-q", "-b", "fé")
+            c = p.commit("werkstatt", "one more", {"more": "x\n"}, where=fork)
+            r = p.run("--candidate", "werkstatt", c, answer="no")
+            question = r.out[:r.out.index("Type yes")]
+            self.assertIn('"f\\xc3\\xa9" of candidate "%s"' % fork, question)
+            self.assertIn("2 commits beyond the release", question)
+            self.assertTrue(all(32 <= ord(ch) < 127 or ch == "\n" for ch in question), question)
+
     def test_no_yes(self):
         # Scenario: No yes
         with Pair() as p:

@@ -507,11 +507,17 @@ def ask_and_move(name, commit, clone):
 
     def where(branch):
         remote, _, short = branch.partition("/")
-        return "%s of %s" % (shown(short), remote)
+        return "%s of %s %s" % (shown(short), remote, shown(urls[remote]))
     print("Candidate for %s: %s" % (name, clone.describe(commit)))
     print("On the branch %s%s." % (", ".join(where(b) for b in branches[:3]),
                                    " and %d more" % (len(branches) - 3) if len(branches) > 3
                                    else ""))
+    release = clone.commit_of(BRANCHES + "origin/stable")
+    if release is None:
+        print("origin has no branch stable, so there is no release to count from.")
+    else:
+        beyond = clone.git("rev-list", "--count", "%s..%s" % (release, commit)).stdout
+        print("%d commits beyond the release %s." % (int(beyond.strip() or b"0"), release))
     print("The planned checks on this commit:")
     for check in CHECKS:
         print("  - %s" % check)
@@ -529,13 +535,11 @@ def ask_and_move(name, commit, clone):
     except Stop as stop:
         raise Refused("%s: not moved: %s." % (name, stop)) from None
     at = "stable of origin %s" % shown(urls.get("origin", ""))
-    first = branches[0].partition("/")[0]
     if clone.contains(commit, clone.commit_of(BRANCHES + "origin/stable")):
         print("%s: release %s, %s" % (name, clone.describe(commit), at))
     else:
-        print("%s: candidate %s, from %s %s; not on %s. The way back to the release: "
-              "werkstatt-update" % (name, clone.describe(commit), where(branches[0]),
-                                    shown(urls[first]), at))
+        print("%s: candidate %s, from %s; not on %s. The way back to the release: "
+              "werkstatt-update" % (name, clone.describe(commit), where(branches[0]), at))
     if name == "devvm":
         devvm_note(clone)
     return 0
