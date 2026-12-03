@@ -51,8 +51,8 @@ From the walk-through "Werkstatt builds what guards it" (`record/debriefs/synthe
 |---|---|---|---|---|
 | d6 | `reset` and `test` say what is unpushed and ask | devvm 6 | nothing | 1 |
 | d10 | the seven defects of a first use | devvm 10 | nothing | 1 |
-| d2 | no shared checkout as a site setting a project cannot override; mounts read-only unless stated | devvm 2 | nothing | 1 |
-| d3 | create a VM from a Git remote: the definition from a trusted remote, the work branch apart | devvm 3 | d2 | 1 |
+| d2 | withdrawn as a piece [D 117: 297]: an agent machine's mark (d7) means nothing shared; what is left, `create` says what it shares before it creates, is built with d7 | devvm 2 | with d7 | 1 |
+| d3 | create a VM from a Git remote: the definition from a remote the principal said yes to, the work branch apart | devvm 3 | nothing | 1 |
 | d4 | SSH options devvm sets itself: no agent forwarding, no X11, no local commands | devvm 4 | nothing | 1 |
 | d7 | what devvm puts into a machine (identity, Claude token, host key) and a hook for a site's enrolment | devvm 7 | its interface is agreed with piece 6 first | 1 |
 | d5 | a command to copy files into and out of a VM | devvm 5 | where copies land on the workstation is looked at first | 1 |

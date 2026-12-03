@@ -3218,3 +3218,36 @@ The build session had put, as its question 47 in the chat: "'Merging in uellue-b
 - On the branch `build` of `uellue-bot/werkstatt`.
 
 The next free item number is 296.
+
+## Round 117, 2026-12-03: the bot's fork may be the source of an agent machine, with a warning; piece d2 is withdrawn
+
+Written by the build session on the build machine (Claude Code, Fable 5.2), like round 115. Not reviewed by a person as a text. The principal's words are from one comment by the account `uellue` on `uellue-bot/werkstatt` issue 16, 2026-12-03, not edited; each stands under the choice it answers.
+
+### The principal's words
+
+The build session had asked, as its question 78, whether the bot's fork may be the source of an agent machine, now that a trust question stands in place of the list of trusted remotes. Under choice (b), "No refusal; the trust question says in plain words when the remote belongs to the bot's account":
+
+> 296 That is my preference. Warn, say what is what, but no refusal. Especially for testing this will be legitimate. And no matter who created the repository, I have to think and check that it is safe.
+>
+> Also, we have these monitoring scripts as an additional safeguard, and also general monitoring of bot activities.
+
+As its question 79, whether piece d2 (the site lock) is withdrawn, since the mark of an agent machine leaves one line of it. Under choice (a), "Withdraw d2; d7 takes the line; the plan's table says so":
+
+> 297 Yes sounds reasonable. KISS
+
+(The numbers 296 and 297 are added here.)
+
+### Read for its form
+
+- **296: a choice between three, with reasons.** It changes a decided line: "a VM is created from the principal's repository, never the bot's fork" [D 27, 31, 34] becomes a warning in place of a refusal. The reasons are the principal's: testing; the person has to check a remote whoever made it; the watcher and the monitoring of the bot's activity stand behind it.
+- **297: explicit yes to a lean.** d2 is no piece of the first try-out any more; its remaining requirement is built with d7.
+
+### Done
+
+- `design/design.md`, section 1, the item on where a VM is created from: marked [D 117: 296].
+- `design/plan.md`, the table of pieces: the rows d2 and d3.
+- `design/README.md`: the collection holds rounds 1 to 117.
+- `openspec/stage-3-answers.md`: the reply on issue 16.
+- Not recorded as rounds: the principal's answers of 2026-12-02 on issues 12, 14 and 15 about the specifications; they are in `openspec/stage-3-answers.md` with their words.
+
+The next free item number is 298.
