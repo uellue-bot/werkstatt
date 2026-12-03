@@ -60,12 +60,45 @@ Every command SHALL read the mark right after the VM's name is known and before 
 
 ### Requirement: The workstation's lines for agent machines come from site.env only
 
-devvm SHALL take `DEVVM_AGENT_DEFAULT`, every `DEVVM_ENROL_*` line and `DEVVM_SSH_FORWARD_AGENT` from `site.env` only: a value in the environment or in a project's `config.env` SHALL NOT replace the one of `site.env` (D 27, 31, 34; the same rule as in the change `d4-ssh-options`).
+devvm SHALL take `DEVVM_AGENT_DEFAULT`, `DEVVM_AGENT_ACCOUNT`, every `DEVVM_ENROL_*` line and `DEVVM_SSH_FORWARD_AGENT` from `site.env` only: a value in the environment or in a project's `config.env` SHALL NOT replace the one of `site.env` (D 27, 31, 34; the same rule as in the change `d4-ssh-options`).
 
 #### Scenario: The environment or a definition names the enrolment (D 27, 31, 34)
 
 - **WHEN** `DEVVM_ENROL_SCRIPT=egg.sh` is set in the environment, or as a line of the `config.env` stored for the VM, and `setup-dev` runs on that agent machine
 - **THEN** the script that `site.env` names is run, and devvm says that the other line was ignored
+
+### Requirement: The workstation names the bot's account in one line
+
+The line `DEVVM_AGENT_ACCOUNT=<login>` in `site.env` SHALL name the account that agent machines work as. devvm SHALL use it for one thing: the question of the change `d3-create-from-remote` compares the owner of the remote with it and says in plain words when the remote belongs to that account. No command SHALL refuse a remote because of it (answer 78 P: "Warn, say what is what, but no refusal."; D 117: 296).
+
+#### Scenario: The line is there (answer 78 P)
+
+- **WHEN** `site.env` holds `DEVVM_AGENT_ACCOUNT=egg-bot` and `devvm -n w1 create --agent --from https://github.com/egg-bot/project` runs
+- **THEN** d3's question says that the remote belongs to the bot's account `egg-bot`, and `create` goes on after a "yes"
+
+#### Scenario: The line is missing (decided by the directing session, 2026-12-03)
+
+- **WHEN** `site.env` holds no `DEVVM_AGENT_ACCOUNT`
+- **THEN** d3's question names the remote's owner and says no more about it; nothing is refused
+
+### Requirement: create says what it shares before it creates
+
+After the line with the VM's size and before anything is created, `create` SHALL print, for every VM, one line per shared folder with its host path, its path in the VM and "read-only" or "writable", or one line that nothing is shared (uellue-bot/devvm#2, third proposal; answer 79 P: this change takes the one requirement of the withdrawn piece d2). At `2649ab5` the folders are printed after the VM exists, and only read-only ones are marked.
+
+#### Scenario: A shared checkout and a read-only mount (assumed; uellue-bot/devvm#2, third proposal)
+
+- **WHEN** `create` runs for an ordinary VM with the default `DEVVM_SHARE_WORKSPACE=1` and one mount with the word `readonly`
+- **THEN** before the base image is fetched or a disk is made, it prints the checkout as "writable" and the mount as "read-only"
+
+#### Scenario: Nothing shared (assumed; uellue-bot/devvm#2)
+
+- **WHEN** `create` runs for a VM that shares no checkout and has no bind mount
+- **THEN** it prints that the VM shares no folder with the host
+
+#### Scenario: An agent machine, and why (uellue-bot/devvm#2, acceptance: "does not get one, and `create` says why")
+
+- **WHEN** `devvm -n w1 create --agent --from REMOTE` runs with `DEVVM_SHARE_WORKSPACE=1`
+- **THEN** before anything is created it prints that the VM shares no folder with the host because it is an agent machine
 
 ### Requirement: devvm setup settles the default kind of VM with the user
 
@@ -75,6 +108,11 @@ devvm SHALL take `DEVVM_AGENT_DEFAULT`, every `DEVVM_ENROL_*` line and `DEVVM_SS
 
 - **WHEN** no `site.env` exists and the user answers the three questions, the third with "yes"
 - **THEN** `site.env` holds `DEVVM_AGENT_DEFAULT=1` under a comment line that says what it does and names `--no-agent`; with "no" or an empty answer it holds `DEVVM_AGENT_DEFAULT=0`
+
+#### Scenario: The bot's account is asked when agent machines are the default (decided by the directing session, 2026-12-03, after answer 78 P)
+
+- **WHEN** the user answered "yes" to agent machines by default
+- **THEN** `setup` asks for the login of the account the agent machines work as; with `egg-bot` it writes `DEVVM_AGENT_ACCOUNT=egg-bot` under a comment line, and with an empty answer it writes no such line; after a "no" the question is not asked and a line that is there is kept
 
 #### Scenario: A second run keeps the lines it does not ask about (the directing session's proposal)
 
@@ -98,7 +136,7 @@ For an agent machine, `create` SHALL share no folder of the workstation, whateve
 #### Scenario: Created with the default for sharing (answer 74 P; E54)
 
 - **WHEN** `devvm -n w1 create --agent --from REMOTE` runs with `DEVVM_SHARE_WORKSPACE=1`, devvm's default, in a folder that holds a file `egg`
-- **THEN** the machine has no shared workspace, no file `egg` and no mount of the workstation (`findmnt -t virtiofs` in the machine prints nothing), and `create` says in one line that nothing is shared
+- **THEN** the machine has no shared workspace, no file `egg` and no mount of the workstation (`findmnt -t virtiofs` in the machine prints nothing)
 
 #### Scenario: A bind mount of a workstation folder (assumed; E54)
 
