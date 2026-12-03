@@ -380,6 +380,22 @@ class Doubtful(Reading):
                    events=[deleted(BOT, STRANGER, "2026-12-01T14:00:00Z")])
         self.assertIn("[principal] Still here.", self.ok(answer(t)))
 
+    def test_a_deletion_whose_comment_author_github_does_not_name(self):
+        # Review of piece 4, point 11, and the directing session's decision: only a comment of the
+        # principal's deleted by another account makes the thread doubtful; a deletion whose comment
+        # author is empty is named at the top with what is and is not known.
+        event = deleted(BOT, P, "2026-12-01T14:00:00Z")
+        event["deletedCommentAuthor"] = None
+        t = thread(BOT, "t", "q", comments=[text(P, "Still here.")], events=[event])
+        out = self.ok(answer(t))
+        notes = out.split("\n=== ")[0]
+        self.assertIn("A comment was deleted by egg-bot", notes)
+        self.assertIn("2026-12-01T14:00:00Z", notes)
+        self.assertIn("GitHub does not name its author", notes)
+        self.assertIn("what it said is not known", notes)
+        self.assertIn("[principal] Still here.", out)
+        self.assertNotIn("DOUBTFUL", "\n".join(line for line in out.splitlines() if line.startswith("===")))
+
     def test_a_deletion_whose_actor_cannot_be_read(self):
         event = deleted(BOT, P, "2026-12-01T14:00:00Z")
         event["actor"] = None

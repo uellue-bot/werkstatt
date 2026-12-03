@@ -24,7 +24,8 @@ a header that says whose the next text is, or a note.
 A whole text of the principal's is data when it carries the mark of an agent's draft (a first
 line "Drafted by an agent", or the line "Generated with [Claude Code](...)"). A comment of the
 principal's deleted by another account makes all of the principal's texts of the thread
-doubtful; a deletion by the principal is named at the top and changes nothing.
+doubtful; a deletion by the principal, and one whose author GitHub does not name, is named at
+the top and changes nothing.
 
 A header ("=== STANDING | kind | id | version") holds the standing first and then only the
 helper's own words, GitHub's id and times; the author, a file name and other notes follow on
@@ -432,18 +433,22 @@ def judge(viewer, thread, accounts):
         kind = event.get("__typename")
         when = escaped(str(event.get("createdAt") or "an unknown time"))
         if kind == "CommentDeletedEvent":
+            # The thread is doubtful only when another account deleted a comment of the principal's.
+            # This rests on GitHub naming the deleted comment's author (seen on uellue-bot/werkstatt
+            # issue 5); a deletion whose author it leaves empty is named, and changes nothing.
             author = event.get("deletedCommentAuthor")
-            if actor_id(author) is not None and not is_principal(author, accounts):
+            if not isinstance(author, dict) or (actor_id(author) is None and author.get("__typename") == "User"):
+                top.append(f"A comment was deleted by {who(event.get('actor'), viewer)} at {when}; GitHub does "
+                           "not name its author. Whose it was and what it said is not known; it changes no "
+                           "text's standing.")
+            elif not is_principal(author, accounts):
                 continue  # a comment of someone else's: no bearing on the principal's texts
-            whose = "of the principal's" if is_principal(author, accounts) else \
-                "whose author cannot be read (it may be the principal's)"
-            if is_principal(event.get("actor"), accounts):
-                top.append(f"A comment {whose} was deleted by the principal's account "
+            elif is_principal(event.get("actor"), accounts):
+                top.append(f"A comment of the principal's was deleted by the principal's account "
                            f"{who(event.get('actor'), viewer)} at {when}. That changes no text's standing.")
             else:
-                line = (f"A comment {whose} was deleted by {who(event.get('actor'), viewer)} at {when}. "
-                        "Every text of the principal's in this thread is therefore doubtful.")
-                top.append(line)
+                top.append(f"A comment of the principal's was deleted by {who(event.get('actor'), viewer)} at "
+                           f"{when}. Every text of the principal's in this thread is therefore doubtful.")
                 thread_doubtful.append(f"a comment of the principal's was deleted by "
                                        f"{who(event.get('actor'), viewer)} at {when}")
         elif kind == "RenamedTitleEvent":
