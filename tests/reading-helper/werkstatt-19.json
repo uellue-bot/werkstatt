@@ -1,0 +1,206 @@
+{
+ "recorded": "uellue-bot/werkstatt 19",
+ "calls": [
+  {
+   "operation": "Thread",
+   "variables": {
+    "owner": "uellue-bot",
+    "name": "werkstatt",
+    "number": 19
+   },
+   "answer": {
+    "data": {
+     "viewer": {
+      "login": "uellue-bot"
+     },
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "id": "I_kwDOV8hlOM8AAAABkx5YxA",
+       "createdAt": "2026-12-03T07:29:02Z",
+       "lastEditedAt": null,
+       "includesCreatedEdit": false,
+       "body": "@uellue: two decisions on Claude's home (piece 3), found while building it. Nothing is merged; the piece is being reviewed.\n\n## For people\n\nPiece 3 places Claude Code's settings and the instruction text in a root-owned place in an agent's VM, so that a branch written by an agent cannot steer the next session. The builder tried the five things the specification rested on in a real VM, and all came out as expected: settings in `/etc/claude-code` are read, drop-in files are merged, hooks from two files both run, and a session started with `werkstatt-claude` did not follow a planted `CLAUDE.md` or list a planted skill on the work branch.\n\nTwo things came out that the specification does not cover.\n\n### 83: Claude Code's own memory is a way from one session to the next that nobody sees\n\nClaude Code keeps an \"auto memory\": a file `MEMORY.md` under `~/.claude/projects/…/memory/` that is loaded into every session started from the same folder. All sessions of a VM start from Claude's home, so they share one. The VM's user can write it, so a session can leave instructions for the next one there. `werkstatt-loaded`, the command that lists which instruction files a session loaded, cannot show it: Claude Code does not report that file as a loaded instruction.\n\n- **a** (lean) Switch auto memory off in the placed settings (`autoMemoryEnabled: false`). It fits the design, in which what an agent is to remember goes to version-controlled places (piece s4, later). Against: until s4 exists, an agent in a VM remembers nothing between sessions except what is in the repository and the tracker.\n- **b** Leave it on, and `werkstatt-loaded` lists the memory file with its content's size and date, so that you can look. Against: it relies on someone looking.\n- **c** Leave it as it is and write it down as a known gap for the first try-out.\n\n> Reply:\n\n### 84: settings served by claude.ai rank above the file in `/etc/claude-code`\n\nClaude Code's documentation ranks settings that an organisation serves from claude.ai above the managed settings file on the machine. The bot's account serves none today, so the file was used. If such settings were ever configured for the account the VM's token belongs to, they would win over what the enrolment placed, without anything in the VM changing.\n\n- **a** (lean) A known limit, written into the README and the \"try this\" page: the account whose token goes into agent machines has no server-managed settings, and the enrolment's last check says in words that it cannot see them. Nothing is built.\n- **b** The same, and I look for a way to make `werkstatt-done` detect that server-managed settings are in effect, as a later piece.\n\n> Reply:\n\n## For agents\n\nNot reviewed by a person. Written by the session that builds Werkstatt's first try-out on the build machine.\n\n- Branch `3-claudes-home-draft` of `uellue-bot/werkstatt`, head `2a145ad`; the probes with commands and output: `openspec/changes/3-claudes-home/probes.md` on that branch. `./check.sh`: 144 tests, OK, 0 skipped.\n- 83: the event `InstructionsLoaded` does not fire for the memory file (the builder's probe in the VM, Claude Code 2.1.x). The template holds only decided keys, so neither option is built.\n- 84: from Claude Code's documented order of settings; not tried, since the account serves none.\n- Five sessions on Haiku were started in the VM for the probes, about $0.02.\n\nRefs #17\n",
+       "author": {
+        "__typename": "User",
+        "login": "uellue-bot",
+        "databaseId": 358674508
+       },
+       "editor": null,
+       "userContentEdits": {
+        "totalCount": 0,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       },
+       "title": "Piece 3: two decisions on Claude's home, auto memory and server-managed settings (83, 84)",
+       "number": 19,
+       "timelineItems": {
+        "totalCount": 0,
+        "filteredCount": 0,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       },
+       "comments": {
+        "totalCount": 4,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpHPAAAAAbeShe8="
+        },
+        "nodes": [
+         {
+          "id": "IC_kwDOV8hlOM8AAAABt1x02g",
+          "createdAt": "2026-12-03T07:39:10Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "body": "@uellue: one more decision on Claude's home, from its review. It is of the same kind as 83.\n\n## For people\n\n### 85: the VM user's own Claude folder still steers a session\n\n`werkstatt-claude` starts Claude Code so that the checkout's `CLAUDE.md`, skills, agents, commands and settings do not count. It still loads the VM user's own folder, `~/.claude/`: settings with hooks and environment variables, skills, agents, commands, and the cache of the pinned plugins. That is needed for the login and the plugins. All of it can be written by the VM's ordinary user, which is the agent. So a session can change what the next session loads, and `werkstatt-loaded` shows only instruction files (`CLAUDE.md` and rules), not these.\n\nThe reviewer also showed that the list `werkstatt-loaded` prints can be forged by that user (the list is a file in a folder the user owns). That part is being fixed as far as it can be: the command shows the list of the session that asks, and its help says plainly that the VM's user can write it.\n\nThe design says the agent is root in its VM and that these checks are a safeguard, not a barrier. The question is how far the safeguard should reach.\n\n- **a** (lean) Tighten what can be tightened with Claude Code's own managed settings, after trying them in a VM: two settings exist in the installed version by name, `allowManagedHooksOnly` and `strictPluginOnlyCustomization`; nobody has tried them yet. And `werkstatt-loaded` also lists what lies in `~/.claude/` (settings, skills, agents, commands) with dates, so that a look shows a change. Against: two untried settings may break the plugins the enrolment installs; then only the listing remains.\n- **b** Only the listing.\n- **c** A known limit for the first try-out, written down: the VM's user can steer its own next session; what counts is what leaves the VM (signed commits, the watcher, your read).\n\n> Reply:\n\n## For agents\n\nNot reviewed by a person. From the review of `3-claudes-home-draft` at `2a145ad` by an agent on another model than the builder. Root's side held in every attempt: nothing of an opponent's ran when the placing step ran, and nothing placed is writable by the user. The other findings (the forged list, upstream's `CLAUDE.md` posing as Werkstatt's own lines, the bot's fork missed for some URL forms, a bare command name in the managed settings) are being fixed by the builder, who also tries the two settings in a VM and reports what they do, without adopting them.\n\nRefs #17\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABt2N0Zw",
+          "createdAt": "2026-12-03T08:01:06Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "body": "For question 85: the two settings were tried in a VM, and one thing came out that I close without waiting.\n\n## For people\n\n**What the two settings do** (Claude Code 2.1.x, four short sessions in a nested VM):\n\n| Setting in `/etc/claude-code` | The VM user's own hooks | The user's own skills, agents, commands | Installed plugins and Werkstatt's hooks |\n|---|---|---|---|\n| `allowManagedHooksOnly` | stopped | stay | keep working |\n| `strictPluginOnlyCustomization` | stopped | stopped | keep working |\n\nSo choice (a) of 85 can be had with `strictPluginOnlyCustomization`: the VM user's own hooks, skills, agents and commands no longer load, and the plugins the enrolment installs still do. One thing was not observed: whether the kaizen plugin's own hook still runs under `allowManagedHooksOnly`; the documentation says it would be blocked unless enabled on purpose. I would take `strictPluginOnlyCustomization` alone.\n\n**What neither setting stops, and what I close now:** the VM user's own settings can set an environment variable that makes Claude Code load the checkout's `CLAUDE.md` after all. That undoes the one thing piece 3 is for. In the probe a session then followed the planted line before it had run its own check. A value for that variable in the managed settings wins over the user's (tried). I put that value into the placed settings without waiting for 85: it serves what you already decided, that a branch's `CLAUDE.md` does not steer a session. Say so if you see it differently.\n\n> Reply (to 85, with this in mind):\n\n## For agents\n\nNot reviewed by a person. From the builder's second probe, recorded with commands and output in `openspec/changes/3-claudes-home/probes.md` on the branch `3-claudes-home-draft` (`584310b`); script `tests/vm/claudes-home-user-scope.sh`.\n\n- The variable is `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`; `\"1\"` in the `env` of `~/.claude/settings.json` undid the starter's removal; a managed `env` of `\"0\"` beat the user's `\"1\"`.\n- `werkstatt-loaded` did flag the extra file in that session; the model had acted on it before running the check.\n- A nested `CLAUDE.md` and a `CLAUDE.local.md` of the checkout stayed out in all runs.\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABt5BCHg",
+          "createdAt": "2026-12-03T10:02:41Z",
+          "lastEditedAt": "2026-12-03T10:05:48Z",
+          "includesCreatedEdit": true,
+          "body": "> @uellue: two decisions on Claude's home (piece 3), found while building it. Nothing is merged; the piece is being reviewed.\n> \n> ## For people\n> \n> Piece 3 places Claude Code's settings and the instruction text in a root-owned place in an agent's VM, so that a branch written by an agent cannot steer the next session. The builder tried the five things the specification rested on in a real VM, and all came out as expected: settings in `/etc/claude-code` are read, drop-in files are merged, hooks from two files both run, and a session started with `werkstatt-claude` did not follow a planted `CLAUDE.md` or list a planted skill on the work branch.\n> \n> Two things came out that the specification does not cover.\n> \n> ### 83: Claude Code's own memory is a way from one session to the next that nobody sees\n> \n> Claude Code keeps an \"auto memory\": a file `MEMORY.md` under `~/.claude/projects/…/memory/` that is loaded into every session started from the same folder. All sessions of a VM start from Claude's home, so they share one. The VM's user can write it, so a session can leave instructions for the next one there. `werkstatt-loaded`, the command that lists which instruction files a session loaded, cannot show it: Claude Code does not report that file as a loaded instruction.\n> \n> - **a** (lean) Switch auto memory off in the placed settings (`autoMemoryEnabled: false`). It fits the design, in which what an agent is to remember goes to version-controlled places (piece s4, later). Against: until s4 exists, an agent in a VM remembers nothing between sessions except what is in the repository and the tracker.\n> - **b** Leave it on, and `werkstatt-loaded` lists the memory file with its content's size and date, so that you can look. Against: it relies on someone looking.\n\nWe may want to hold info across sessions in a VM. We also need a place for VM specific as hoc adjustments. Example: This work, across three repos. I'd leave it on, track/monitor it, and route instructions and info in it to proper places like the VMs CLAUDE.md, Werkstatt project documentation etc. Sync and debrief will be good places to review MEMORY.md\n\n> - **c** Leave it as it is and write it down as a known gap for the first try-out.\n> \n> > Reply:\n> \n> ### 84: settings served by claude.ai rank above the file in `/etc/claude-code`\n> \n> Claude Code's documentation ranks settings that an organisation serves from claude.ai above the managed settings file on the machine. The bot's account serves none today, so the file was used. If such settings were ever configured for the account the VM's token belongs to, they would win over what the enrolment placed, without anything in the VM changing.\n> \n> - **a** (lean) A known limit, written into the README and the \"try this\" page: the account whose token goes into agent machines has no server-managed settings, and the enrolment's last check says in words that it cannot see them. Nothing is built.\n\nI'd say \"works as designed\"! Documenting it properly and making it visible, understandable and adjustable for the user would be my goal.\n\n> - **b** The same, and I look for a way to make `werkstatt-done` detect that server-managed settings are in effect, as a later piece.\n> \n> > Reply:\n> \n> ## For agents\n> \n> Not reviewed by a person. Written by the session that builds Werkstatt's first try-out on the build machine.\n> \n> - Branch `3-claudes-home-draft` of `uellue-bot/werkstatt`, head `2a145ad`; the probes with commands and output: `openspec/changes/3-claudes-home/probes.md` on that branch. `./check.sh`: 144 tests, OK, 0 skipped.\n> - 83: the event `InstructionsLoaded` does not fire for the memory file (the builder's probe in the VM, Claude Code 2.1.x). The template holds only decided keys, so neither option is built.\n> - 84: from Claude Code's documented order of settings; not tried, since the account serves none.\n> - Five sessions on Haiku were started in the VM for the probes, about $0.02.\n> \n> Refs #17\n> \n\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "editor": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "userContentEdits": {
+           "totalCount": 2,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpHPAAAAAYAAKnI="
+           },
+           "nodes": [
+            {
+             "editedAt": "2026-12-03T10:05:48Z",
+             "deletedAt": null,
+             "editor": {
+              "__typename": "User",
+              "login": "uellue",
+              "databaseId": 25689052
+             },
+             "deletedBy": null
+            },
+            {
+             "editedAt": "2026-12-03T10:02:41Z",
+             "deletedAt": null,
+             "editor": {
+              "__typename": "User",
+              "login": "uellue",
+              "databaseId": 25689052
+             },
+             "deletedBy": null
+            }
+           ]
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABt5KF7w",
+          "createdAt": "2026-12-03T10:08:42Z",
+          "lastEditedAt": "2026-12-03T10:10:25Z",
+          "includesCreatedEdit": true,
+          "body": "> @uellue: one more decision on Claude's home, from its review. It is of the same kind as 83.\n> \n> ## For people\n> \n> ### 85: the VM user's own Claude folder still steers a session\n> \n> `werkstatt-claude` starts Claude Code so that the checkout's `CLAUDE.md`, skills, agents, commands and settings do not count. It still loads the VM user's own folder, `~/.claude/`: settings with hooks and environment variables, skills, agents, commands, and the cache of the pinned plugins. That is needed for the login and the plugins. All of it can be written by the VM's ordinary user, which is the agent. So a session can change what the next session loads, and `werkstatt-loaded` shows only instruction files (`CLAUDE.md` and rules), not these.\n> \n> The reviewer also showed that the list `werkstatt-loaded` prints can be forged by that user (the list is a file in a folder the user owns). That part is being fixed as far as it can be: the command shows the list of the session that asks, and its help says plainly that the VM's user can write it.\n> \n> The design says the agent is root in its VM and that these checks are a safeguard, not a barrier. The question is how far the safeguard should reach.\n> \n> - **a** (lean) Tighten what can be tightened with Claude Code's own managed settings, after trying them in a VM: two settings exist in the installed version by name, `allowManagedHooksOnly` and `strictPluginOnlyCustomization`; nobody has tried them yet. And `werkstatt-loaded` also lists what lies in `~/.claude/` (settings, skills, agents, commands) with dates, so that a look shows a change. Against: two untried settings may break the plugins the enrolment installs; then only the listing remains.\n\nI'd say we tighten what we reasonably can there while meeting requirements for the beginning, and lift restrictions that turn out problematic in tests. Btw, a positive side effect of these restrictions can be to reduce the complexity. I find it hard to understand what is loaded from where, what runs what etc. Trimming this down without blocking or complicating work will be positive.\n\n> - **b** Only the listing.\n> - **c** A known limit for the first try-out, written down: the VM's user can steer its own next session; what counts is what leaves the VM (signed commits, the watcher, your read).\n> \n> > Reply:\n> \n> ## For agents\n> \n> Not reviewed by a person. From the review of `3-claudes-home-draft` at `2a145ad` by an agent on another model than the builder. Root's side held in every attempt: nothing of an opponent's ran when the placing step ran, and nothing placed is writable by the user. The other findings (the forged list, upstream's `CLAUDE.md` posing as Werkstatt's own lines, the bot's fork missed for some URL forms, a bare command name in the managed settings) are being fixed by the builder, who also tries the two settings in a VM and reports what they do, without adopting them.\n> \n> Refs #17\n> \n\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "editor": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "userContentEdits": {
+           "totalCount": 2,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpHPAAAAAYACD3c="
+           },
+           "nodes": [
+            {
+             "editedAt": "2026-12-03T10:10:25Z",
+             "deletedAt": null,
+             "editor": {
+              "__typename": "User",
+              "login": "uellue",
+              "databaseId": 25689052
+             },
+             "deletedBy": null
+            },
+            {
+             "editedAt": "2026-12-03T10:08:42Z",
+             "deletedAt": null,
+             "editor": {
+              "__typename": "User",
+              "login": "uellue",
+              "databaseId": 25689052
+             },
+             "deletedBy": null
+            }
+           ]
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

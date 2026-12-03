@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/werkstatt/bin/werkstatt-reading-guard",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(gh issue view *)",
+      "Bash(gh pr view *)",
+      "Bash(gh status *)",
+      "WebFetch(domain:api.github.com)"
+    ]
+  }
+}
