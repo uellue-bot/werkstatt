@@ -1,0 +1,686 @@
+"""Tests of bin/werkstatt-update on scratch repositories.
+
+Scenarios cited are those of openspec/changes/2-update-command/specs/workstation-update/spec.md.
+Each test builds, under its own temporary folder, two upstream repositories (`werkstatt`, `devvm`)
+with the branches `main` and `stable`, a fork of each with one commit more on a branch `feature`,
+and a scratch HOME whose data home holds the clones `werkstatt` and `devvm`, each detached at
+`origin/stable` with a remote `candidate` that points at its fork (the first install of the README).
+The plain way runs without a terminal; the candidate way gets its answer through a pseudo-terminal.
+"""
+import os
+import pty
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(REPO, "bin", "werkstatt-update")
+NAMES = ("werkstatt", "devvm")
+
+# Git for building the scratch repositories: no user or system configuration, fixed identity.
+GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
+
+CHECKS = ("the repository's check", "a review by an agent that did not write it",
+          "the hallway test", "the tests of the whole")
+
+
+def git(cwd, *args, data=None):
+    out = subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, input=data,
+                         capture_output=True, check=True)
+    return out.stdout.decode().strip()
+
+
+def write(path, text, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(text if isinstance(text, bytes) else text.encode())
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def marker_script(path, marker):
+    """A shell script at path that creates the file marker when it runs."""
+    write(path, "#!/bin/sh\ntouch '%s'\ncat\n" % marker, 0o755)
+
+
+class Result:
+    def __init__(self, proc):
+        self.status = proc.returncode
+        self.out = proc.stdout.decode("utf-8", "replace")
+        self.err = proc.stderr.decode("utf-8", "replace")
+        self.all = self.out + self.err
+
+    def line(self, name):
+        """The one line of the standard output that starts with the clone's name."""
+        lines = [l for l in self.out.splitlines() if l.startswith(name + ": ")]
+        assert len(lines) == 1, self.all
+        return lines[0]
+
+
+class Pair:
+    def __enter__(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="werkstatt-update-test-")
+        self.top = self._tmp.name
+        self.home = os.path.join(self.top, "home")
+        self.data = os.path.join(self.home, ".local", "share")
+        os.makedirs(self.data)
+        self.up, self.fork, self.clone, self.feature = {}, {}, {}, {}
+        for name in NAMES:
+            up = self.up[name] = os.path.join(self.top, "up", name)
+            os.makedirs(up)
+            git(up, "init", "-q", "-b", "main")
+            write(os.path.join(up, "README"), "%s 1\n" % name)
+            git(up, "add", "-A")
+            git(up, "commit", "-q", "-m", "%s first release" % name)
+            git(up, "branch", "stable")
+            fork = self.fork[name] = os.path.join(self.top, "fork", name)
+            git(self.top, "clone", "-q", up, fork)
+            git(fork, "checkout", "-q", "-b", "feature")
+            write(os.path.join(fork, "feature"), "x\n")
+            git(fork, "add", "-A")
+            git(fork, "commit", "-q", "-m", "a feature on the fork")
+            self.feature[name] = git(fork, "rev-parse", "HEAD")
+            clone = self.clone[name] = os.path.join(self.data, name)
+            git(self.top, "clone", "-q", up, clone)
+            git(clone, "checkout", "-q", "--detach", "origin/stable")
+            git(clone, "remote", "add", "candidate", fork)
+        self.path_dir = os.path.join(self.top, "path")
+        os.makedirs(self.path_dir)
+        return self
+
+    def __exit__(self, *exc):
+        self._tmp.cleanup()
+
+    def commit(self, name, subject="a change", files=None, where=None):
+        """A commit on main of the upstream (or on the current branch of `where`)."""
+        repo = where or self.up[name]
+        files = files or {"README": "%s %s\n" % (name, subject)}
+        for rel, text in files.items():
+            write(os.path.join(repo, rel), text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", subject)
+        return git(repo, "rev-parse", "HEAD")
+
+    def release(self, name, commit):
+        """The principal moves stable of the upstream."""
+        git(self.up[name], "branch", "-f", "stable", commit)
+
+    def stable(self, name):
+        return git(self.up[name], "rev-parse", "refs/heads/stable")
+
+    def head(self, name):
+        return git(self.clone[name], "rev-parse", "HEAD")
+
+    def detached(self, name):
+        proc = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=self.clone[name],
+                              env=GIT_ENV, capture_output=True, check=False)
+        return proc.returncode == 1
+
+    def env(self, extra=None):
+        env = {"HOME": self.home, "PATH": self.path_dir + os.pathsep + os.environ["PATH"]}
+        env.update(extra or {})
+        return env
+
+    def run(self, *args, answer=None, script=SCRIPT, env=None):
+        """Run the command; with answer, its input is a pseudo-terminal that holds the answer;
+        without, its input is /dev/null (no terminal)."""
+        master = slave = None
+        stdin = subprocess.DEVNULL
+        if answer is not None:
+            master, slave = pty.openpty()
+            os.write(master, answer.encode() + b"\n")
+            stdin = slave
+        try:
+            proc = subprocess.run([sys.executable, "-I", script, *args], stdin=stdin,
+                                  capture_output=True, env=env or self.env(), timeout=120,
+                                  check=False)
+        finally:
+            for fd in (master, slave):
+                if fd is not None:
+                    os.close(fd)
+        return Result(proc)
+
+
+class PlainUpdate(unittest.TestCase):
+    def test_new_release_of_both(self):
+        # Scenario: A new release of both
+        with Pair() as p:
+            old = {n: p.head(n) for n in NAMES}
+            new = {n: p.commit(n, "second release") for n in NAMES}
+            for n in NAMES:
+                p.release(n, new[n])
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            for n in NAMES:
+                self.assertEqual(p.head(n), new[n])
+                self.assertTrue(p.detached(n))
+                line = r.line(n)
+                self.assertIn(old[n], line)
+                self.assertIn(new[n], line)
+                self.assertIn("release", line)
+            self.assertNotIn("yes", r.all)
+            # devvm is moved before werkstatt, so that the command changes its own files last
+            self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
+
+    def test_nothing_new(self):
+        # Scenario: Nothing new
+        with Pair() as p:
+            old = {n: p.head(n) for n in NAMES}
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            for n in NAMES:
+                self.assertEqual(p.head(n), old[n])
+                self.assertIn("already at the release", r.line(n))
+
+    def test_stable_moved_backwards(self):
+        # Scenario: A stable that moved backwards
+        with Pair() as p:
+            a = p.head("devvm")
+            b = p.commit("devvm", "release B")
+            p.release("devvm", b)
+            self.assertEqual(p.run().status, 0)
+            self.assertEqual(p.head("devvm"), b)
+            p.release("devvm", a)
+            for _ in range(2):  # and a second run does not take it either
+                r = p.run()
+                self.assertNotEqual(r.status, 0, r.all)
+                self.assertEqual(p.head("devvm"), b)
+                line = r.line("devvm")
+                self.assertIn("no longer contains " + b, line)
+                self.assertIn(a, line)
+                self.assertIn("already at the release", r.line("werkstatt"))
+
+    def test_stable_moved_sideways(self):
+        with Pair() as p:
+            a = p.head("devvm")
+            b = p.commit("devvm", "release B")
+            p.release("devvm", b)
+            self.assertEqual(p.run().status, 0)
+            git(p.up["devvm"], "checkout", "-q", "-b", "side", a)
+            c = p.commit("devvm", "sideways")
+            p.release("devvm", c)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), b)
+            self.assertIn("no longer contains " + b, r.line("devvm"))
+            self.assertIn(c, r.line("devvm"))
+
+    def test_no_stable_branch(self):
+        # Scenario: No stable branch
+        with Pair() as p:
+            before = p.head("devvm")
+            git(p.up["devvm"], "branch", "-D", "stable")
+            new = p.commit("werkstatt", "second release")
+            p.release("werkstatt", new)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            self.assertIn("no branch stable", r.line("devvm"))
+            self.assertEqual(p.head("werkstatt"), new)
+            self.assertIn(new, r.line("werkstatt"))
+
+    def test_fetch_fails_for_one(self):
+        with Pair() as p:
+            before = p.head("devvm")
+            git(p.clone["devvm"], "remote", "set-url", "origin",
+                os.path.join(p.top, "does-not-exist"))
+            new = p.commit("werkstatt", "second release")
+            p.release("werkstatt", new)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            line = r.line("devvm")
+            self.assertIn("fetch", line)
+            self.assertIn("stays at " + before, line)
+            self.assertIn("release", line)
+            self.assertEqual(p.head("werkstatt"), new)
+
+    def test_a_merge_alone_moves_nothing(self):
+        # Scenario: A merge upstream
+        with Pair() as p:
+            a = p.head("werkstatt")
+            p.commit("werkstatt", "merged, not released")
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), a)
+
+    def test_a_file_edited_in_the_clone(self):
+        # Scenario: A file edited in the clone
+        with Pair() as p:
+            before = p.head("devvm")
+            for n in NAMES:
+                p.release(n, p.commit(n, "second release"))
+            write(os.path.join(p.clone["devvm"], "README"), "edited\n")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            self.assertIn('"README"', r.line("devvm"))
+            self.assertEqual(p.head("werkstatt"), p.stable("werkstatt"))
+
+    def test_a_change_hidden_by_assume_unchanged(self):
+        with Pair() as p:
+            before = p.head("devvm")
+            p.release("devvm", p.commit("devvm", "second release"))
+            write(os.path.join(p.clone["devvm"], "README"), "edited\n")
+            git(p.clone["devvm"], "update-index", "--assume-unchanged", "README")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            self.assertIn('"README"', r.line("devvm"))
+
+    def test_an_untracked_file_the_release_would_overwrite(self):
+        with Pair() as p:
+            before = p.head("devvm")
+            p.release("devvm", p.commit("devvm", "adds a file", {"new": "from the release\n"}))
+            write(os.path.join(p.clone["devvm"], "new"), "mine\n")
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), before)
+            with open(os.path.join(p.clone["devvm"], "new")) as f:
+                self.assertEqual(f.read(), "mine\n")
+            self.assertIn("stays at " + before, r.line("devvm"))
+
+    def test_untracked_files_do_not_stop_a_move(self):
+        with Pair() as p:
+            new = p.commit("devvm", "second release")
+            p.release("devvm", new)
+            write(os.path.join(p.clone["devvm"], "notes.txt"), "mine\n")
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            self.assertNotIn("notes.txt", r.all)
+
+    def test_tag_and_other_refs_named_stable(self):
+        # The remote has a tag `stable`, a ref refs/stable and a refs/remotes/origin/stable, all
+        # at a commit of the fork; the clone has a tag `origin/stable`. Only the branch counts.
+        with Pair() as p:
+            up = p.up["devvm"]
+            git(up, "fetch", "-q", p.fork["devvm"], "feature")
+            evil = p.feature["devvm"]
+            for ref in ("refs/tags/stable", "refs/stable", "refs/remotes/origin/stable"):
+                git(up, "update-ref", ref, evil)
+            new = p.commit("devvm", "second release")
+            p.release("devvm", new)
+            git(p.clone["devvm"], "fetch", "-q", p.fork["devvm"], "feature")
+            git(p.clone["devvm"], "tag", "origin/stable", evil)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            r = p.run("--status")
+            self.assertIn("release", r.line("devvm"))
+
+    def test_a_remote_whose_url_was_changed(self):
+        # The command prints the address it fetched from; it does not compare it with a list.
+        with Pair() as p:
+            other = os.path.join(p.top, "other")
+            git(p.top, "clone", "-q", "--bare", p.up["devvm"], other)
+            git(p.clone["devvm"], "remote", "set-url", "origin", other)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertIn(other, r.line("devvm"))
+            r = p.run("--status")
+            self.assertIn(other, r.line("devvm"))
+
+    def test_hooks_and_configuration_in_the_clone_do_not_run(self):
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            marks = os.path.join(p.top, "marks")
+            os.makedirs(marks)
+            hooks = os.path.join(p.top, "hooks")
+            for hook in ("post-checkout", "post-merge", "reference-transaction", "pre-auto-gc"):
+                marker_script(os.path.join(hooks, hook), os.path.join(marks, "path-" + hook))
+                marker_script(os.path.join(clone, ".git", "hooks", hook),
+                              os.path.join(marks, "dir-" + hook))
+            marker_script(os.path.join(p.top, "fsmonitor"), os.path.join(marks, "fsmonitor"))
+            marker_script(os.path.join(p.top, "filter"), os.path.join(marks, "filter"))
+            for key, value in (("core.hooksPath", hooks),
+                               ("core.fsmonitor", os.path.join(p.top, "fsmonitor")),
+                               ("filter.evil.smudge", os.path.join(p.top, "filter")),
+                               ("filter.evil.clean", os.path.join(p.top, "filter")),
+                               ("filter.evil.required", "true")):
+                git(clone, "config", key, value)
+            new = p.commit("devvm", "release with a filter",
+                           {".gitattributes": "* filter=evil\n", "README": "plain\n"})
+            p.release("devvm", new)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            with open(os.path.join(clone, "README")) as f:
+                self.assertEqual(f.read(), "plain\n")
+            self.assertEqual(os.listdir(marks), [])
+            r = p.run("--status")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(os.listdir(marks), [])
+
+    def test_a_hook_and_a_filter_of_the_users_configuration_do_not_run(self):
+        # Task 1.3: a post-checkout hook in a hooks path of the user's git configuration
+        with Pair() as p:
+            marks = os.path.join(p.top, "marks")
+            os.makedirs(marks)
+            hooks = os.path.join(p.top, "user-hooks")
+            marker_script(os.path.join(hooks, "post-checkout"), os.path.join(marks, "hook"))
+            marker_script(os.path.join(p.top, "lfs"), os.path.join(marks, "filter"))
+            write(os.path.join(p.home, ".gitconfig"),
+                  "[core]\n\thooksPath = %s\n[filter \"lfs\"]\n\tsmudge = %s\n\tprocess = %s\n"
+                  "\trequired = true\n" % (hooks, os.path.join(p.top, "lfs"),
+                                           os.path.join(p.top, "lfs")))
+            new = p.commit("werkstatt", "release with lfs",
+                           {".gitattributes": "* filter=lfs\n", "README": "plain\n"})
+            p.release("werkstatt", new)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), new)
+            self.assertEqual(os.listdir(marks), [])
+
+    def test_a_submodule_is_not_fetched(self):
+        with Pair() as p:
+            sub = os.path.join(p.top, "sub")
+            os.makedirs(sub)
+            git(sub, "init", "-q", "-b", "main")
+            git(sub, "commit", "-q", "--allow-empty", "-m", "sub")
+            sub_id = git(sub, "rev-parse", "HEAD")
+            up = p.up["devvm"]
+            write(os.path.join(up, ".gitmodules"),
+                  '[submodule "s"]\n\tpath = s\n\turl = %s\n' % sub)
+            git(up, "add", ".gitmodules")
+            git(up, "update-index", "--add", "--cacheinfo", "160000,%s,s" % sub_id)
+            git(up, "commit", "-q", "-m", "adds a submodule")
+            new = git(up, "rev-parse", "HEAD")
+            p.release("devvm", new)
+            git(p.clone["devvm"], "config", "submodule.recurse", "true")
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), new)
+            self.assertEqual(os.listdir(os.path.join(p.clone["devvm"], "s")), [])
+
+    def test_a_clone_on_a_branch(self):
+        # devvm installed by its install.sh: on main, ahead of stable. It reads as a candidate,
+        # and the plain update takes it to the release, detached.
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            ahead = p.commit("devvm", "merged, not released")
+            git(clone, "checkout", "-q", "main")
+            git(clone, "pull", "-q", "--ff-only")
+            self.assertEqual(p.head("devvm"), ahead)
+            self.assertIn("candidate", p.run("--status").line("devvm"))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), p.stable("devvm"))
+            self.assertTrue(p.detached("devvm"))
+            self.assertIn(ahead, r.line("devvm"))
+
+    def test_after_a_move_git_pull_moves_nothing(self):
+        # Task 1.7: what this piece needs of `devvm update`, whatever its exit status
+        with Pair() as p:
+            new = p.commit("devvm", "second release")
+            p.release("devvm", new)
+            self.assertEqual(p.run().status, 0)
+            p.commit("devvm", "merged later")
+            subprocess.run(["git", "pull", "--ff-only"], cwd=p.clone["devvm"], env=GIT_ENV,
+                           capture_output=True, check=False)
+            self.assertEqual(p.head("devvm"), new)
+            self.assertTrue(p.detached("devvm"))
+
+    def test_a_subject_with_an_escape_sequence(self):
+        # Scenario: A commit subject with an escape sequence
+        with Pair() as p:
+            p.release("devvm", p.commit("devvm", "up\x1b[1Aover"))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertNotIn("\x1b", r.all)
+            self.assertIn("up\\x1b[1Aover", r.line("devvm"))
+
+    def test_a_clone_that_is_missing(self):
+        with Pair() as p:
+            shutil.rmtree(p.clone["devvm"])
+            new = p.commit("werkstatt", "second release")
+            p.release("werkstatt", new)
+            r = p.run()
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn(p.clone["devvm"], r.line("devvm"))
+            self.assertEqual(p.head("werkstatt"), new)
+
+    def test_xdg_data_home(self):
+        with Pair() as p:
+            moved = os.path.join(p.top, "xdg")
+            os.rename(p.data, moved)
+            new = p.commit("devvm", "second release")
+            p.release("devvm", new)
+            r = p.run(env=p.env({"XDG_DATA_HOME": moved}))
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(git(os.path.join(moved, "devvm"), "rev-parse", "HEAD"), new)
+
+
+class ACommitIsTakenOnlyAsACandidate(unittest.TestCase):
+    def test_a_fork_commit_given_to_the_plain_command(self):
+        # Scenario: A commit that exists only on the bot's fork, given to the plain command
+        with Pair() as p:
+            before = {n: p.head(n) for n in NAMES}
+            for args in ([p.feature["werkstatt"]], ["werkstatt", p.feature["werkstatt"]],
+                         ["stable"]):
+                r = p.run(*args)
+                self.assertEqual(r.status, 2, r.all)
+                self.assertIn("--candidate", r.err)
+                self.assertEqual({n: p.head(n) for n in NAMES}, before)
+
+
+class Candidate(unittest.TestCase):
+    def test_a_candidate_with_its_full_id_and_a_yes(self):
+        # Scenario: A candidate with its full id and a yes
+        with Pair() as p:
+            c = p.feature["werkstatt"]
+            r = p.run("--candidate", "werkstatt", c, answer="yes")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), c)
+            self.assertTrue(p.detached("werkstatt"))
+            line = r.line("werkstatt")
+            self.assertIn("candidate", line)
+            self.assertIn(c, line)
+            self.assertIn(p.fork["werkstatt"], line)
+            self.assertIn("werkstatt-update", line)  # the way back
+            self.assertIn("release", line)
+            self.assertIn("candidate", p.run("--status").line("werkstatt"))
+
+    def test_a_candidate_merged_on_main_and_not_released(self):
+        with Pair() as p:
+            c = p.commit("devvm", "merged, not released")
+            r = p.run("--candidate", "devvm", c, answer="yes")
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("devvm"), c)
+
+    def test_the_question(self):
+        # Scenario: The question
+        with Pair() as p:
+            before = p.head("werkstatt")
+            c = p.feature["werkstatt"]
+            r = p.run("--candidate", "werkstatt", c, answer="no")
+            for check in CHECKS:
+                self.assertIn(check, r.out)
+            self.assertIn(c, r.out)
+            self.assertIn("cannot see", r.out)
+            self.assertEqual(p.head("werkstatt"), before)
+
+    def test_no_yes(self):
+        # Scenario: No yes
+        with Pair() as p:
+            before = p.head("werkstatt")
+            c = p.feature["werkstatt"]
+            for answer in ("no", "y", "YES please", ""):
+                r = p.run("--candidate", "werkstatt", c, answer=answer)
+                self.assertNotEqual(r.status, 0, r.all)
+                self.assertEqual(p.head("werkstatt"), before)
+            r = p.run("--candidate", "werkstatt", c)  # no terminal
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn("terminal", r.err)
+            self.assertEqual(p.head("werkstatt"), before)
+
+    def test_a_shortened_id(self):
+        # Scenario: A shortened id
+        with Pair() as p:
+            before = p.head("werkstatt")
+            for commit in (p.feature["werkstatt"][:12], "feature", "candidate/feature",
+                           p.feature["werkstatt"].upper(), "-" + "0" * 39):
+                r = p.run("--candidate", "werkstatt", commit, answer="yes")
+                self.assertNotEqual(r.status, 0, r.all)
+                self.assertIn("full", r.err)
+                self.assertEqual(p.head("werkstatt"), before)
+
+    def test_a_commit_that_is_on_neither_remote(self):
+        # Scenario: A commit that is on neither remote. The harmless input of the guard: the
+        # full id of a commit of another repository; also when its object is in the clone.
+        with Pair() as p:
+            other = os.path.join(p.top, "other")
+            os.makedirs(other)
+            git(other, "init", "-q", "-b", "main")
+            git(other, "commit", "-q", "--allow-empty", "-m", "another repository")
+            foreign = git(other, "rev-parse", "HEAD")
+            before = p.head("werkstatt")
+            for step in range(2):
+                if step:
+                    git(p.clone["werkstatt"], "fetch", "-q", other, "main:refs/foreign/x")
+                r = p.run("--candidate", "werkstatt", foreign, answer="yes")
+                self.assertNotEqual(r.status, 0, r.all)
+                self.assertIn(p.up["werkstatt"], r.err)
+                self.assertIn(p.fork["werkstatt"], r.err)
+                self.assertNotIn("Type yes", r.out)
+                self.assertEqual(p.head("werkstatt"), before)
+
+    def test_a_commit_on_a_fork_branch_without_a_candidate_remote(self):
+        with Pair() as p:
+            git(p.clone["werkstatt"], "remote", "remove", "candidate")
+            r = p.run("--candidate", "werkstatt", p.feature["werkstatt"], answer="yes")
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn("no remote candidate", r.err)
+
+    def test_an_unknown_name(self):
+        with Pair() as p:
+            r = p.run("--candidate", "skills", p.feature["werkstatt"], answer="yes")
+            self.assertEqual(r.status, 2, r.all)
+            self.assertIn("werkstatt or devvm", r.err)
+
+    def test_a_changed_clone_is_not_moved_to_a_candidate(self):
+        with Pair() as p:
+            before = p.head("werkstatt")
+            write(os.path.join(p.clone["werkstatt"], "README"), "edited\n")
+            r = p.run("--candidate", "werkstatt", p.feature["werkstatt"], answer="yes")
+            self.assertNotEqual(r.status, 0, r.all)
+            self.assertIn('"README"', r.all)
+            self.assertEqual(p.head("werkstatt"), before)
+
+
+class BackToTheRelease(unittest.TestCase):
+    def test_back_to_the_release(self):
+        # Scenario: Back to the release
+        with Pair() as p:
+            c = p.feature["werkstatt"]
+            self.assertEqual(p.run("--candidate", "werkstatt", c, answer="yes").status, 0)
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), p.stable("werkstatt"))
+            line = r.line("werkstatt")
+            self.assertIn("left the candidate " + c, line)
+            self.assertIn("--candidate werkstatt " + c, line)
+            self.assertIn("already at the release", r.line("devvm"))
+
+    def test_a_candidate_that_became_the_release(self):
+        # Scenario: A candidate that became the release
+        with Pair() as p:
+            c = p.commit("werkstatt", "merged, then released")
+            self.assertEqual(p.run("--candidate", "werkstatt", c, answer="yes").status, 0)
+            p.release("werkstatt", c)
+            r = p.run("--status")
+            self.assertIn("release", r.line("werkstatt"))
+            self.assertNotIn("candidate", r.line("werkstatt"))
+
+
+class Status(unittest.TestCase):
+    def test_a_release(self):
+        # Scenario: A release
+        with Pair() as p:
+            head = p.head("devvm")
+            r = p.run("--status")
+            self.assertEqual(r.status, 0, r.all)
+            line = r.line("devvm")
+            self.assertIn(head, line)
+            self.assertIn(p.up["devvm"], line)
+            self.assertIn("release", line)
+            self.assertNotIn("newer", line)
+            self.assertEqual(p.head("devvm"), head)
+
+    def test_an_older_release(self):
+        # Scenario: An older release
+        with Pair() as p:
+            head = p.head("devvm")
+            p.release("devvm", p.commit("devvm", "second release"))
+            r = p.run("--status")
+            self.assertIn("release", r.line("devvm"))
+            self.assertIn("newer", r.line("devvm"))
+            self.assertEqual(p.head("devvm"), head)
+
+    def test_a_candidate(self):
+        # Scenario: A candidate, put there by hand
+        with Pair() as p:
+            git(p.clone["devvm"], "fetch", "-q", "candidate")
+            git(p.clone["devvm"], "checkout", "-q", "--detach", p.feature["devvm"])
+            r = p.run("--status")
+            line = r.line("devvm")
+            self.assertIn(p.feature["devvm"], line)
+            self.assertIn("candidate: not on stable of", line)
+            self.assertIn("werkstatt-update", line)
+            self.assertEqual(p.head("devvm"), p.feature["devvm"])
+
+
+class OwnClone(unittest.TestCase):
+    def test_a_release_of_werkstatt_that_changes_the_command(self):
+        # Scenario: A release of Werkstatt that changes the command (task 1.4)
+        with Pair() as p:
+            with open(SCRIPT) as f:
+                code = f.read()
+            first = p.commit("werkstatt", "the command", {"bin/werkstatt-update": code})
+            p.release("werkstatt", first)
+            self.assertEqual(p.run().status, 0)
+            os.chmod(os.path.join(p.up["werkstatt"], "bin", "werkstatt-update"), 0o755)
+            changed = code.replace('"""werkstatt-update', '"""werkstatt-update (changed)', 1)
+            changed = changed.replace("\nimport ", "\nraise SystemExit(9)\nimport ", 1)
+            new = p.commit("werkstatt", "a changed command", {"bin/werkstatt-update": changed})
+            p.release("werkstatt", new)
+            p.release("devvm", p.commit("devvm", "second release"))
+            own = os.path.join(p.clone["werkstatt"], "bin", "werkstatt-update")
+            r = p.run(script=own)
+            self.assertEqual(r.status, 0, r.all)
+            self.assertEqual(p.head("werkstatt"), new)
+            self.assertIn(new, r.line("werkstatt"))
+            self.assertLess(r.out.index("devvm: "), r.out.index("werkstatt: "))
+
+
+class DevvmOnThePath(unittest.TestCase):
+    def test_devvm_linked_from_a_working_checkout(self):
+        # Scenario: devvm linked from a working checkout
+        with Pair() as p:
+            elsewhere = os.path.join(p.top, "src", "devvm")
+            write(os.path.join(elsewhere, "devvm"), "#!/bin/sh\n", 0o755)
+            os.symlink(os.path.join(elsewhere, "devvm"), os.path.join(p.path_dir, "devvm"))
+            p.release("devvm", p.commit("devvm", "second release"))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertIn(elsewhere, r.out)
+            self.assertIn("not moved", r.out)
+
+    def test_devvm_linked_from_the_clone(self):
+        with Pair() as p:
+            write(os.path.join(p.up["devvm"], "devvm"), "#!/bin/sh\n", 0o755)
+            p.release("devvm", p.commit("devvm", "the command", {"devvm": "#!/bin/sh\n"}))
+            os.symlink(os.path.join(p.clone["devvm"], "devvm"), os.path.join(p.path_dir, "devvm"))
+            r = p.run()
+            self.assertEqual(r.status, 0, r.all)
+            self.assertNotIn("not moved", r.out)
+
+
+if __name__ == "__main__":
+    unittest.main()
