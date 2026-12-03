@@ -433,8 +433,8 @@ def main(argv):
     if argv[0].startswith("-"):
         raise Refused("usage: werkstatt-update [--status | --candidate NAME COMMIT] (--help says "
                       "more)", 2)
-    raise Refused("werkstatt-update takes no commit, branch or other name: a plain update goes "
-                  "to the release, the tip of stable. A commit that is not a release goes by "
+    raise Refused("a plain update takes no commit, branch or other name; it goes to the "
+                  "release, the tip of stable. A commit that is not a release goes by "
                   "werkstatt-update --candidate NAME COMMIT.", 2)
 
 
