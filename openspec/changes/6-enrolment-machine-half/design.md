@@ -20,6 +20,7 @@ The first try-out has no key list and no host half (pieces 5 and 7 are of the se
 | 5c | Without a checkout (a private work repository, which `create` cannot clone before the GitHub token is typed) the machine half does what needs none, names what it skipped, and ends non-zero; `setup-dev` is run again after the clone. The first try-out is not hit: its repositories are public. | proposal, after the review's V12; row I7 allows the second call | yes |
 | 6 | The installs list is a file of the tree: what `guest/setup-dev.sh` installs at `2649ab5`, each plugin with a commit, plus `gh` from Debian, which the runbook's steps and `werkstatt-done` need. Nothing else: "no unknown new third party software that we didn't look at yet" (round 74). The principal's answer of 2026-11-20 has devvm install a current `gh` in every VM by default (`design/requirements.md`, section 4); devvm at `2649ab5` installs none (W10-11). Until it does, the list carries it. | 1 P; D 50: 127; D 51: 132; round 74 | yes |
 | 7 | The remotes are the runbook's: `origin` the fork, `upstream` the principal's repository; the fork is gh's default repository. | `design/runbooks/agent-account.md`, step 5 | yes |
+| 7a | The bot's fork may be upstream. The machine half tells it by the owner of the `--upstream` URL being `bot_login`, records it, and says it; nothing stops. Then `werkstatt-incoming` passes every commit on the fork as from upstream and says so in its first line each time, and `werkstatt-done` cannot show a refused push to upstream: it reports that item as not checked, in words, and does not fail on it. Both commands are weaker in this case, and each says so itself. Outside the machine, the principal named the monitoring scripts and the watching of the bot's activity as further safeguards. | the principal, answer 78 P [D 117: 296]: "Warn, say what is what, but no refusal. Especially for testing this will be legitimate. And no matter who created the repository, I have to think and check that it is safe."; what the two commands print: proposal | yes |
 | 8 | Without a Claude token the enrolment completes and says how to hand one over; it never starts a login. | D 106: 265 (a trial); 31 E | yes |
 
 ## Checked, and not
@@ -37,7 +38,7 @@ The first try-out has no key list and no host half (pieces 5 and 7 are of the se
 
 ## Questions for the principal
 
-One is open, and it is not this change's: question d7-e of `d7-6-enrolment-interface`, whether a fork may be the remote a machine is created from. Until it is answered, the scenario "Upstream is the fork" is pending and no test is written for it. Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 56 and 57): the signing key is made now (decision 3); a foreign branch is accepted by its tip, once (decision 5a).
+None is open. Answered on 2026-12-03 (answer 78): the bot's fork may be upstream, with a warning and no refusal (decision 7a). Answered on 2026-12-02 (`openspec/stage-3-answers.md`, 56 and 57): the signing key is made now (decision 3); a foreign branch is accepted by its tip, once (decision 5a).
 
 ## Who builds, who reviews
 
