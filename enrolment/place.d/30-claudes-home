@@ -29,6 +29,8 @@ import fnmatch
 import json
 import os
 import re
+import resource
+import signal
 import subprocess
 import sys
 import tempfile
@@ -50,6 +52,7 @@ RECORD = "etc/werkstatt/claude-home"
 OUR_DROP_INS = "*-werkstatt-*.json"
 
 MAX_TEXT = 256 * 1024     # bytes of a CLAUDE.md or of the standing instructions taken from a remote
+MAX_FETCH = 64 * 1024 * 1024   # bytes of any one file git writes while it fetches
 FETCH_SECONDS = 180
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 PLUGIN_DIR = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
@@ -69,15 +72,27 @@ def git_env():
     return env
 
 
-def git(repo, *args, what):
+def bound_writes():
+    """In git's process before it starts: no file it writes grows beyond MAX_FETCH bytes."""
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FETCH, MAX_FETCH))
+
+
+def run_git(args, what):
     try:
-        proc = subprocess.run([GIT, "-C", repo, *args], env=git_env(), stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=FETCH_SECONDS)
+        proc = subprocess.run([GIT, *args], env=git_env(), stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=FETCH_SECONDS, preexec_fn=bound_writes)
     except subprocess.TimeoutExpired:
         raise Refused(f"{what}: git did not finish within {FETCH_SECONDS} seconds")
+    err = printable(proc.stderr.decode("utf-8", "replace"))[:400]
+    if proc.returncode != 0 and (f"signal {int(signal.SIGXFSZ)}" in err or proc.returncode == -signal.SIGXFSZ):
+        raise Refused(f"{what}: the download is larger than the {MAX_FETCH} bytes this step takes")
     if proc.returncode != 0:
-        raise Refused(f"{what}: git {args[0]} failed: {printable(proc.stderr.decode('utf-8', 'replace'))[:400]}")
+        raise Refused(f"{what}: git failed: {err}")
     return proc.stdout
+
+
+def git(repo, *args, what):
+    return run_git(["-C", repo, *args], what)
 
 
 def printable(text):
@@ -103,14 +118,9 @@ def upstream_rules(url, scratch):
     """(commit, blob id or None, text or None) of CLAUDE.md at the head of upstream's default branch."""
     repo = os.path.join(scratch, "upstream.git")
     what = f"upstream's CLAUDE.md ({printable(url)})"
-    try:
-        proc = subprocess.run([GIT, "clone", "--quiet", "--bare", "--depth", "1", "--filter=blob:none",
-                               "--no-tags", "--", url, repo], env=git_env(), stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=FETCH_SECONDS)
-    except subprocess.TimeoutExpired:
-        raise Refused(f"{what}: git clone did not finish within {FETCH_SECONDS} seconds")
-    if proc.returncode != 0:
-        raise Refused(f"{what}: git clone failed: {printable(proc.stderr.decode('utf-8', 'replace'))[:400]}")
+    # --no-local: a folder is read as a remote too, so that --depth, --filter and the bound hold
+    run_git(["clone", "--quiet", "--bare", "--no-local", "--depth", "1", "--filter=blob:none", "--no-tags",
+             "--", url, repo], what)
     commit = git(repo, "rev-parse", "--verify", "HEAD^{commit}", what=what).decode().strip()
     listing = git(repo, "ls-tree", "HEAD", "--", "CLAUDE.md", what=what).decode()
     if not listing:
@@ -127,6 +137,8 @@ def read_pin(tree):
     for name in ("repository", "commit", "path"):
         if not pin.get(name):
             raise Refused(f"enrolment/kaizen.pin names no {name}")
+    if not remote_form_ok(pin["repository"]):
+        raise Refused("enrolment/kaizen.pin: repository is not an address in a form devvm takes")
     if not FULL_ID.fullmatch(pin["commit"]):
         raise Refused("enrolment/kaizen.pin: commit is not a full id of 40 hexadecimal digits")
     return pin
@@ -210,7 +222,13 @@ def fork_status(url, bot_login):
 
 def fragments(tree):
     folder = os.path.join(tree, "enrolment", "instructions.d")
-    names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".md") and not n.startswith("."))
+    except OSError:
+        raise Refused("the tree has no folder enrolment/instructions.d; Werkstatt's own lines would be missing")
+    if not names:
+        raise Refused("enrolment/instructions.d of the tree holds no fragment; Werkstatt's own lines "
+                      "would be missing")
     parts = []
     for name in names:
         with open(os.path.join(folder, name), encoding="utf-8") as f:
@@ -296,6 +314,7 @@ def write_file(path, data, mode):
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
+        own(tmp)
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
@@ -304,13 +323,37 @@ def write_file(path, data, mode):
         raise
 
 
-def make_dir(path):
-    os.makedirs(path, exist_ok=True)
-    os.chmod(path, 0o755)
+def own(path):
+    """Owner root: as root, on what the step relies on, also when it existed before."""
+    if os.geteuid() == 0:
+        os.chown(path, 0, 0, follow_symlinks=False)
+
+
+def make_dir(root, rel, relied_on=True):
+    """Makes root/rel; every folder it makes gets owner root and mode 755 whatever the umask. A folder
+    the step relies on gets them also when it existed; a system folder such as /usr/local/bin that
+    existed is left as it is."""
+    path = root
+    for part in rel.split("/"):
+        path = os.path.join(path, part)
+        if not os.path.isdir(path):
+            os.mkdir(path)
+            own(path)
+            os.chmod(path, 0o755)
+    if relied_on:
+        own(path)
+        os.chmod(path, 0o755)
 
 
 def place(*, root, tree, vm, commit, checkout, upstream, params, date):
     """Places Claude's home under root ("/" in a machine). Returns the lines to print."""
+    for name, value in (("--vm", vm), ("--commit", commit), ("--checkout", checkout), ("--upstream", upstream),
+                        ("--params", params or "")):
+        if any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise Refused(f"{name} holds a control character, such as a line break")
+    if not remote_form_ok(upstream):
+        raise Refused("--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
+                      "absolute path, in letters, digits and . _ ~ + / - only, as devvm's create --from does")
     values = read_name_values(params) if params else {}
     plugin_dir = values.get("plugin_dir", "")
     if plugin_dir and (not PLUGIN_DIR.fullmatch(plugin_dir) or ".." in plugin_dir.split("/")):
@@ -333,9 +376,10 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date):
     def at(rel):
         return os.path.join(root, rel)
 
-    for rel in ("etc/claude-code", DROP_INS, START_DIR, os.path.dirname(HOOK), "usr/local/bin",
+    for rel in ("etc/claude-code", DROP_INS, "opt/werkstatt", START_DIR, os.path.dirname(HOOK),
                 os.path.dirname(RECORD)):
-        make_dir(at(rel))
+        make_dir(root, rel)
+    make_dir(root, "usr/local/bin", relied_on=False)
     removed = []
     for name in sorted(os.listdir(at(DROP_INS))):
         path = os.path.join(at(DROP_INS), name)
@@ -393,6 +437,7 @@ def main(argv):
     if not os.path.isabs(args.checkout):
         print(f"{STEP}: --checkout must be an absolute path; nothing placed.", file=sys.stderr)
         return 2
+    os.umask(0o022)
     if not os.access(GIT, os.X_OK):
         print(f"{STEP}: {GIT} is not installed; nothing placed.", file=sys.stderr)
         return 1

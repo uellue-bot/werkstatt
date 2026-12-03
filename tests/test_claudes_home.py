@@ -3,7 +3,7 @@ werkstatt-loaded.
 
 Scenarios cited are those of openspec/changes/3-claudes-home/specs/claudes-home/spec.md. The step
 is loaded as a module and places into a scratch folder that stands in for the machine's root;
-upstream and the kaizen plugin are scratch repositories reached over file://. What needs root or a
+upstream and the kaizen plugin are scratch repositories given as absolute paths. What needs root or a
 session (ownership by root, the hooks running in Claude Code) is tried in a VM; see the change's
 probes.
 """
@@ -93,11 +93,11 @@ class Scratch(unittest.TestCase):
                 "# Standing instructions\n\nIntro.\n\n```text\n" + STANDING + "\n```\n\nAfter.\n"})
         self.kaizen_commit = git(skills, "rev-parse", "HEAD")
         self.upstream = make_repo(os.path.join(self.tmp, "upstream"), {"CLAUDE.md": "MAIN RULES\n"})
-        self.upstream_url = "file://" + self.upstream
+        self.upstream_url = self.upstream
         self.tree = os.path.join(self.tmp, "tree")
         shutil.copytree(ENROLMENT, os.path.join(self.tree, "enrolment"))
         with open(os.path.join(self.tree, "enrolment", "kaizen.pin"), "w") as f:
-            f.write(f"repository=file://{skills}\ncommit={self.kaizen_commit}\n"
+            f.write(f"repository={skills}\ncommit={self.kaizen_commit}\n"
                     "path=plugins/kaizen/references/standing-instructions.md\n")
         self.step = load(os.path.join(self.tree, "enrolment", "place.d", "30-claudes-home"), "step30")
         self.checkout = "/home/egg/project"
@@ -214,7 +214,7 @@ class PlacingStep(Scratch):
         text = self.read("etc/claude-code/CLAUDE.md")
         head = git(self.upstream, "rev-parse", "HEAD")
         self.assertIn(f"## Werkstatt's own lines (enrolment/instructions.d/ of Werkstatt at {COMMIT})", text)
-        self.assertIn(f"## The kaizen plugin's standing instructions (file://{self.tmp}/skills at "
+        self.assertIn(f"## The kaizen plugin's standing instructions ({self.tmp}/skills at "
                       f"{self.kaizen_commit}, plugins/kaizen/references/standing-instructions.md)", text)
         self.assertIn(STANDING, text)
         self.assertNotIn("Intro.", text)
@@ -342,10 +342,80 @@ class PlacingStep(Scratch):
         self.place()
         before = self.read("etc/claude-code/CLAUDE.md")
         with self.assertRaises(self.step.Refused) as caught:
-            self.place(upstream="file://" + os.path.join(self.tmp, "missing"), commit="2" * 40)
+            self.place(upstream=os.path.join(self.tmp, "missing"), commit="2" * 40)
         self.assertIn("upstream's CLAUDE.md", str(caught.exception))
         self.assertEqual(self.read("etc/claude-code/CLAUDE.md"), before)
         self.assertEqual(self.record()["commit"], COMMIT)
+
+    def test_without_a_fragment_nothing_is_placed(self):
+        # Review of piece 3, point 5: the text would go out without Werkstatt's lines.
+        os.unlink(os.path.join(self.tree, "enrolment", "instructions.d", "10-werkstatt.md"))
+        with self.assertRaises(self.step.Refused):
+            self.place()
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_without_instructions_d_a_message(self):
+        shutil.rmtree(os.path.join(self.tree, "enrolment", "instructions.d"))
+        with self.assertRaises(self.step.Refused) as caught:
+            self.place()
+        self.assertIn("instructions.d", str(caught.exception))
+
+    def test_control_characters_in_an_argument_are_refused(self):
+        self.place()
+        before = self.read("etc/werkstatt/claude-home")
+        for name, value in (("vm", "w1\nupstream=x"), ("commit", COMMIT + "\n"),
+                            ("checkout", "/home/egg/project\nplugin_dir=../../tmp"),
+                            ("upstream", self.upstream_url + "\t"), ("params", self.params + "\r")):
+            with self.assertRaises(self.step.Refused, msg=name):
+                self.place(**{name: value})
+        self.assertEqual(self.read("etc/werkstatt/claude-home"), before)
+
+    def test_modes_are_set_whatever_the_umask(self):
+        old = os.umask(0o077)
+        try:
+            self.place()
+        finally:
+            os.umask(old)
+        for rel in ("etc", "etc/claude-code", "etc/claude-code/managed-settings.d", "etc/werkstatt", "opt",
+                    "opt/werkstatt", "opt/werkstatt/claude-home", "opt/werkstatt/bin", "usr", "usr/local",
+                    "usr/local/bin"):
+            self.assertEqual(stat.S_IMODE(os.stat(self.at(rel)).st_mode), 0o755, rel)
+
+    def test_owner_root_is_set_on_what_the_step_relies_on(self):
+        calls = []
+        orig_chown, orig_euid = os.chown, os.geteuid
+        os.chown = lambda path, uid, gid, **kw: calls.append((os.path.relpath(path, self.root), uid, gid))
+        os.geteuid = lambda: 0
+        try:
+            self.place()
+        finally:
+            os.chown, os.geteuid = orig_chown, orig_euid
+        owned = {rel for rel, uid, gid in calls if (uid, gid) == (0, 0)}
+        for rel in ("etc/claude-code", "etc/claude-code/managed-settings.d", "etc/werkstatt", "opt/werkstatt",
+                    "opt/werkstatt/claude-home", "opt/werkstatt/bin"):
+            self.assertIn(rel, owned)
+        # each file is owned while it is still a temporary name, before it replaces the placed one
+        files = sorted(os.path.dirname(rel) for rel in owned if os.path.basename(rel).startswith(".place-"))
+        self.assertEqual(files, sorted(["etc/claude-code", "etc/claude-code", "etc/werkstatt", "usr/local/bin",
+                                        "usr/local/bin", "opt/werkstatt/bin", "opt/werkstatt/bin"]))
+
+    def test_only_the_address_forms_devvm_takes(self):
+        # fd::0 waited 180 s on standard input; ext:: and option-like values run commands.
+        for url in ("fd::0", "ext::sh -c true", "--upload-pack=true", "file://" + self.upstream,
+                    "https://x@github.com/a/b", "http://github.com/a/b"):
+            started = time.monotonic()
+            with self.assertRaises(self.step.Refused, msg=url):
+                self.place(upstream=url)
+            self.assertLess(time.monotonic() - started, 5, url)
+
+    def test_the_download_is_bounded(self):
+        # The size limit applied to the text taken, not to what git wrote on the disk.
+        commit_files(self.upstream, {"CLAUDE.md": os.urandom(3 * 1024 * 1024).hex()}, "large")
+        self.step.MAX_TEXT = 100 * 1024 * 1024
+        self.step.MAX_FETCH = 1024 * 1024
+        with self.assertRaises(self.step.Refused) as caught:
+            self.place()
+        self.assertIn("larger than the 1048576 bytes", str(caught.exception))
 
     def test_too_large_rules_are_refused(self):
         commit_files(self.upstream, {"CLAUDE.md": "x" * (256 * 1024 + 1)}, "large")
