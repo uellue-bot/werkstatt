@@ -82,7 +82,7 @@ def shown(data):
 def clean_env():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1",
-               GIT_ATTR_NOSYSTEM="1", GIT_PAGER="cat", PAGER="cat")
+               GIT_ATTR_NOSYSTEM="1", GIT_PAGER="cat", PAGER="cat", LC_ALL="C", LANGUAGE="C")
     return env
 
 
@@ -105,12 +105,24 @@ class Git:
 
 
 def resolve(target, name, what):
-    proc = target.run("rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}",
-                      ok=(0, 1, 128))
+    """(full ref name or None, commit id) of a name; a name that fits more than one ref, or a
+    ref and an object id, is refused: a fetched tag `origin/main` would otherwise win over the
+    remote branch of that name."""
+    proc = target.run("-c", "core.warnAmbiguousRefs=true", "rev-parse", "--verify",
+                      "--end-of-options", name + "^{commit}", ok=(0, 1, 128))
+    if b"ambiguous" in proc.stderr:
+        raise Failure("%s %s is ambiguous in the repository: give the full ref name, such as "
+                      "refs/remotes/origin/main, or the commit id." % (what, shown(name)), 2)
     out = proc.stdout.decode("ascii", "replace").strip()
     if proc.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", out):
         raise Failure("%s %s is not a commit of the repository." % (what, shown(name)), 2)
-    return out
+    full = None
+    if not name.startswith("-"):
+        proc = target.run("rev-parse", "--symbolic-full-name", name, ok=(0, 1, 128))
+        lines = proc.stdout.decode("utf-8", "surrogateescape").splitlines()
+        if proc.returncode == 0 and len(lines) == 1 and lines[0].startswith("refs/"):
+            full = lines[0]
+    return full, out
 
 
 def open_repository(path):
@@ -331,8 +343,8 @@ def main(argv):
         return 2
     path, base_name, head_name = argv
     target, objects, object_format = open_repository(path)
-    base = resolve(target, base_name, "BASE")
-    head = resolve(target, head_name, "HEAD")
+    base_ref, base = resolve(target, base_name, "BASE")
+    head_ref, head = resolve(target, head_name, "HEAD")
     proc = target.run("merge-base", "--all", base, head, ok=(0, 1))
     merge_bases = proc.stdout.decode("ascii").split()
 
@@ -363,8 +375,11 @@ def main(argv):
                 code[p] = [r for r in REASONS if r in reasons]
 
     print("Repository: %s" % shown(path))
-    print("Base: %s = %s (the quiet declaration is read from here)" % (shown(base_name), base))
-    print("Head: %s = %s" % (shown(head_name), head))
+    for label, name, ref, oid in (("Base", base_name, base_ref, base),
+                                  ("Head", head_name, head_ref, head)):
+        print("%s: %s = %s%s" % (label, shown(name), "" if ref is None else shown(ref)[1:-1] + " = ",
+                                 oid))
+    print("The quiet declaration is read from the base.")
     if merge_bases:
         print("Merge base: %s" % ", ".join(merge_bases))
     else:

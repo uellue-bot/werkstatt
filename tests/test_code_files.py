@@ -671,6 +671,43 @@ class InDoubt(unittest.TestCase):
             self.assertIn(r"no-such\x1b[2Jname", r.err)
             self.assertNotIn("\x1b", r.err)
 
+    def test_tag_named_like_base_is_refused(self):
+        # Review finding 1: refs/tags/origin/main would win over refs/remotes/origin/main.
+        with Scratch() as s:
+            declare(s, "docs/** werkstatt-quiet\n")
+            b = s.commit()
+            s.write("x.py", "a\n")
+            h = s.commit()
+            git(s.root, "update-ref", "refs/remotes/origin/main", b)
+            git(s.root, "tag", "origin/main", h)
+            r = s.run("origin/main", h, repo=s.root)
+            self.assertEqual(r.status, 2, r.out)
+            self.assertIn("ambiguous", r.err)
+            self.assertNotIn(LIST_HEADER, r.out)
+            r = s.run("refs/remotes/origin/main", h, repo=s.root)
+            self.assertEqual(r.listed(), {'"x.py"': "not declared quiet"})
+
+    def test_short_id_shadowed_by_branch_is_refused(self):
+        with Scratch() as s:
+            b = s.commit()
+            s.write("x.py", "a\n")
+            h = s.commit()
+            git(s.root, "branch", b[:7], h)
+            r = s.run(b[:7], h, repo=s.root)
+            self.assertEqual(r.status, 2, r.out)
+            self.assertIn("ambiguous", r.err)
+
+    def test_full_ref_names_and_ids_are_printed(self):
+        with Scratch() as s:
+            b = s.commit()
+            git(s.root, "branch", "topic")
+            git(s.root, "checkout", "-q", "topic")
+            s.write("x.py", "a\n")
+            h = s.commit()
+            r = s.run("main", "topic~0")
+            self.assertIn(f'Base: "main" = refs/heads/main = {b}', r.out)
+            self.assertIn(f'Head: "topic~0" = {h}', r.out)
+
     def test_name_with_leading_dash(self):
         with Scratch() as s:
             b = s.commit()
