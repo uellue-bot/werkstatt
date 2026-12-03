@@ -992,7 +992,7 @@ def run_in_process(p, plain=False, fsck=True, call=None):
     return InProcess(status, out.getvalue())
 
 
-KEPT = r"\.(old|candidate)-([0-9a-f]{7})-\d{4}-\d{2}-\d{2}(-\d+)?"
+KEPT = r"\.(old|candidate)-([0-9a-f]{7}-)?\d{4}-\d{2}-\d{2}(-\d+)?"
 
 
 def kept_folders(p, name):
@@ -1040,6 +1040,45 @@ class ReplaceClone(unittest.TestCase):
             r = p.run()
             self.assertEqual(r.status, 0, r.all)
             self.assertIn("already at the release", r.line("devvm"))
+
+    def test_no_git_runs_in_the_clone_it_replaces(self):
+        # A planted promisor remote whose uploadpack is a program, and a HEAD whose object is
+        # missing: git would run the program to fetch it. HEAD is read as a file instead.
+        for head_is_a_ref in (False, True):
+            with self.subTest(head_is_a_ref=head_is_a_ref), Pair() as p:
+                clone = p.clone["devvm"]
+                marks = os.path.join(p.top, "marks")
+                os.makedirs(marks)
+                marker_script(os.path.join(p.top, "upload"), os.path.join(marks, "upload"))
+                for key, value in (("core.repositoryformatversion", "1"),
+                                   ("extensions.partialClone", "p"),
+                                   ("remote.p.url", p.up["devvm"]), ("remote.p.promisor", "true"),
+                                   ("remote.p.uploadpack", os.path.join(p.top, "upload"))):
+                    git(clone, "config", key, value)
+                missing = "d" * 40
+                if head_is_a_ref:
+                    write(os.path.join(clone, ".git", "refs", "heads", "gone"), missing + "\n")
+                    write(os.path.join(clone, ".git", "HEAD"), "ref: refs/heads/gone\n")
+                else:
+                    write(os.path.join(clone, ".git", "HEAD"), missing + "\n")
+                r = p.run("--replace-clone", "devvm")
+                self.assertEqual(os.listdir(marks), [], r.all)
+                self.assertEqual(r.status, 0, r.all)
+                self.assertEqual(kept_folders(p, "devvm")[0][:len("devvm.old-ddddddd-")],
+                                 "devvm.old-ddddddd-")
+                self.assertEqual(p.head("devvm"), p.stable("devvm"))
+
+    def test_a_head_that_cannot_be_read_as_a_file(self):
+        # A packed ref, or a HEAD that is not a regular file: the name leaves the id out.
+        with Pair() as p:
+            clone = p.clone["devvm"]
+            git(clone, "update-ref", "refs/heads/packed", p.head("devvm"))
+            git(clone, "pack-refs", "--all")
+            write(os.path.join(clone, ".git", "HEAD"), "ref: refs/heads/packed\n")
+            r = p.run("--replace-clone", "devvm")
+            self.assertEqual(r.status, 0, r.all)
+            kept = kept_folders(p, "devvm")
+            self.assertTrue(re.fullmatch(r"devvm\.old-\d{4}-\d{2}-\d{2}", kept[0]), kept)
 
     def test_the_way_out_of_a_forged_index(self):
         with Pair() as p:

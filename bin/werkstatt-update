@@ -44,7 +44,8 @@ of the branch `stable` of a clone's remote `origin`; only the principal moves `s
       release of NAME (werkstatt or devvm) beside the clone, from the address of its `origin`, as
       the first install does, checks it, and swaps it in. The old clone is kept beside it as
       NAME.old-<short id>-<date>, with any changed and untracked files; nothing is deleted. Of
-      the old clone only the addresses of `origin` and `candidate` are read.
+      the old clone only the addresses of `origin` and `candidate` and the commit of HEAD are
+      read, as files; no git command runs in it.
 
 Git's own test, without this command:
     git -C ~/.local/share/werkstatt fetch origin stable
@@ -62,6 +63,7 @@ Exit status: 0 done; 1 a clone stopped, a candidate was refused or not confirmed
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -529,6 +531,28 @@ def cleanup(clone):
         pass
 
 
+def head_as_file(gitdir):
+    """The commit id HEAD of a clone being replaced names, read from its files (HEAD, and the
+    loose ref it names), bounded in size; or None. No git process runs in that clone: its
+    configuration could name a program that git runs to fetch a missing object."""
+    def read(path):
+        try:
+            if not stat.S_ISREG(os.stat(path).st_mode):
+                return b""
+            with open(path, "rb") as f:
+                return f.read(200).strip()
+        except OSError:
+            return b""
+    head = read(os.path.join(gitdir, "HEAD"))
+    if head.startswith(b"ref:"):
+        ref = head[4:].strip()
+        if not re.fullmatch(rb"refs/[A-Za-z0-9._/-]{1,150}", ref) or b".." in ref:
+            return None
+        head = read(os.path.join(gitdir, ref.decode("ascii")))
+    head = head.decode("ascii", "replace")
+    return head if FULL_ID.fullmatch(head) else None
+
+
 def fresh_clone(name, word, old_head=None, expected=None, mark=True):
     """Make a fresh clone of the release beside the clone NAME, as the README's first install
     does (no checkout of main, no tags), check it, and swap it in. The old folder is kept beside
@@ -556,10 +580,8 @@ def fresh_clone(name, word, old_head=None, expected=None, mark=True):
     if candidate_url is not None:
         usable("candidate", candidate_url)
     if old_head is None:
-        out = git_outside("--git-dir=" + gitdir, "rev-parse", "--verify", "--quiet",
-                          "HEAD^{commit}", ok=(0, 1, 128)).stdout.decode("ascii", "replace")
-        old_head = out.strip()
-    short = old_head[:7] if FULL_ID.fullmatch(old_head) else "unknown"
+        old_head = head_as_file(gitdir)
+    short = old_head[:7] + "-" if old_head else ""
 
     new = tempfile.mkdtemp(prefix=name + ".new-", dir=data)
     kept = None
@@ -590,7 +612,7 @@ def fresh_clone(name, word, old_head=None, expected=None, mark=True):
         if candidate_url is not None:
             fresh.git("remote", "add", "--no-tags", "candidate", candidate_url)
         described = fresh.describe(tip)
-        base = os.path.join(data, "%s.%s-%s-%s" % (name, word, short, time.strftime("%Y-%m-%d")))
+        base = os.path.join(data, "%s.%s-%s%s" % (name, word, short, time.strftime("%Y-%m-%d")))
         kept, number = base, 1
         while os.path.lexists(kept):
             number += 1

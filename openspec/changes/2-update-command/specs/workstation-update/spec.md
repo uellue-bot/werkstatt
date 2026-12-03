@@ -123,6 +123,11 @@ The plain update SHALL move a clone that is at a candidate to the tip of `stable
 - **WHEN** the principal runs `werkstatt-update --replace-clone NAME`
 - **THEN** the clone is a fresh clone at the tip of `stable`, the old one lies beside it, and the clone's own configuration did not decide where the fresh clone came from. Source: the review of the build, second look, points 12 and 17
 
+#### Scenario: No git runs in the clone that is replaced (assumed)
+- **GIVEN** a clone whose configuration holds a promisor remote with a program as its `uploadpack`, and whose `HEAD` names a commit that is missing
+- **WHEN** the principal runs `werkstatt-update --replace-clone NAME`
+- **THEN** the program does not run, the clone is a fresh clone at the tip of `stable`, and the old one lies beside it under a name with the short id `HEAD` names. Source: the review of the build, last look, finding 3
+
 #### Scenario: A candidate that became the release (assumed)
 - **GIVEN** a clone at a candidate C, and a `stable` whose tip now is C
 - **WHEN** the principal runs the command with the option for the state

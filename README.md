@@ -158,7 +158,7 @@ Where a stop names a state the command cannot explain (files that differ from th
 werkstatt-update --replace-clone werkstatt
 ```
 
-(or `devvm`). It makes a fresh clone of the release beside the clone, from the address of its `origin`, as the first install does, checks it and swaps it in. The old clone is kept beside it as `werkstatt.old-<short id>-<date>`, with any changed and untracked files; nothing is deleted, and the line says where it is. Remove it when you no longer need it. Of the old clone only the addresses of `origin` and `candidate` are read; `candidate` is added to the fresh clone again.
+(or `devvm`). It makes a fresh clone of the release beside the clone, from the address of its `origin`, as the first install does, checks it and swaps it in. The old clone is kept beside it as `werkstatt.old-<short id>-<date>`, with any changed and untracked files; nothing is deleted, and the line says where it is. Remove it when you no longer need it. Of the old clone only the addresses of `origin` and `candidate` and the commit of `HEAD` are read, as files; no git command runs in it. `candidate` is added to the fresh clone again.
 
 It takes no commit, branch or other name: `werkstatt-update 3f2c…` is refused. A commit that is not a release goes by `--candidate`.
 
