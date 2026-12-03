@@ -28,6 +28,11 @@ design/record/** werkstatt-quiet
 docs/**/*.md werkstatt-quiet
 ```
 
-Every file not declared quiet counts as code. The declaration is read from `BASE` only, never from `HEAD`, the repository's `info/attributes` or a user's attributes file, so a branch cannot declare its own files quiet; a change to any `.gitattributes` is itself listed. Only the plain form `werkstatt-quiet` makes a path quiet (`werkstatt-quiet=…` and `-werkstatt-quiet` do not). Write `dir/**`, not `dir/`: in `.gitattributes` a pattern for a folder does not cover the files in it.
+Every file not declared quiet counts as code. The declaration is read from `BASE` only, never from `HEAD`, the repository's `info/attributes` or a user's attributes file, so a branch cannot declare its own files quiet; a change to any `.gitattributes` is itself listed. Only the plain form `werkstatt-quiet` makes a path quiet (`werkstatt-quiet=…` and `-werkstatt-quiet` do not).
 
-A quiet file still counts as code when it is a `.gitattributes`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json` or lies under a `.claude/` folder; when its file mode changed, it is executable, a symbolic link or a submodule; when it is binary or larger than 8 MiB; when an added line holds 200 or more base64 or hexadecimal characters without a break; and, in a `SKILL.md`, when a `` !`command` `` or the frontmatter keys `allowed-tools` or `hooks` changed. `bin/werkstatt-code-files --help` gives the full list.
+- Prefer `dir/**/*.md` over `dir/**`: declare quiet only the kinds of file that are text to read, so that a script dropped into the folder still counts as code.
+- Write `dir/**`, not `dir/`: in `.gitattributes` a pattern for a folder does not cover the files in it.
+- Git ignores a pattern that starts with `!` in `.gitattributes`; you cannot exempt a file from a quiet folder that way.
+- A file that `CLAUDE.md` includes with `@path` is not followed: if such a file lies in a quiet folder, it is quiet.
+
+A quiet file still counts as code when it is a `.gitattributes`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `.mcp.json`, or lies under a `.claude/` or `.claude-plugin/` folder; when it is a file a tool runs by its name (`Makefile`, `conftest.py`, `.envrc`, `package.json`, `pyproject.toml`, `.pre-commit-config.yaml`); when its file mode changed, it is executable, a symbolic link or a submodule; when it starts with `#!`, is binary or larger than 8 MiB; when an added line holds 200 or more base64 or hexadecimal characters without a break; and, in any Markdown file (skills, commands, agents), when a `` !`command` `` or a ```` ```! ```` block changed, or the frontmatter changed in any key other than `name` and `description`. `bin/werkstatt-code-files --help` gives the full list.

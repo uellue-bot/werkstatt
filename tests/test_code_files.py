@@ -395,6 +395,29 @@ class KindsInQuietPaths(unittest.TestCase):
             h = s.commit()
             self.assertEqual(s.run(b, h).listed(), {'"docs/a.md"': "binary"})
 
+    def test_names_a_tool_runs(self):
+        # Review finding 6: never quiet, whatever the folder.
+        names = ["Makefile", "conftest.py", ".envrc", "package.json", "pyproject.toml",
+                 ".pre-commit-config.yaml"]
+        with Scratch() as s:
+            b = self.base(s)
+            for n in names:
+                s.write("docs/sub/" + n, "x = 1\n")
+            h = s.commit()
+            self.assertEqual(s.run(b, h).listed(),
+                             {f'"docs/sub/{n}"': "a tool runs it by its name" for n in names})
+
+    def test_shebang(self):
+        with Scratch() as s:
+            declare(s, "docs/** werkstatt-quiet\n")
+            s.write("docs/old.md", "#!/bin/sh\necho\n")
+            b = s.commit()
+            s.write("docs/new.md", "#!/usr/bin/env python3\nprint(1)\n")
+            s.write("docs/old.md", "text\n")
+            h = s.commit()
+            self.assertEqual(s.run(b, h).listed(), {'"docs/new.md"': "starts with #!",
+                                                    '"docs/old.md"': "starts with #!"})
+
     def test_long_encoded_run(self):
         # Scenario: A long encoded run
         with Scratch() as s:
