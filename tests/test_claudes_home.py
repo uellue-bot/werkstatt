@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import re
+import unicodedata
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -301,9 +303,13 @@ class PlacingStep(Scratch):
         renders as a heading of the file's parts (## and ###) or its title (#)."""
         for line in lines:
             self.assertFalse(set(line) & set("\r\x0b\x0c\x1c\x1d\x1e\x85  "), repr(line))
-            rest = line.lstrip(" \t>*+-.)0123456789")
+            # Third review, point 3: invisible characters are gone; any prefix of characters that
+            # are not ASCII letters or digits counts, and so does a run of # after such a character.
+            self.assertFalse([c for c in line if unicodedata.category(c) == "Cf"], repr(line))
+            rest = line[re.match(r"[^A-Za-z0-9#]*", line).end():]
             if rest.startswith("#"):
                 self.assertGreaterEqual(len(rest) - len(rest.lstrip("#")), 4, repr(line))
+            self.assertNotRegex(line, r"(?<![A-Za-z0-9#])#{1,3}(?=\s|$)", repr(line))
             self.assertNotRegex(line, r"^[ \t>]*[=-][=\- \t]*$")
             self.assertNotRegex(line.lower(), r"<\s*/?\s*h[1-6]")
 
@@ -312,7 +318,9 @@ class PlacingStep(Scratch):
         # before; the text is untrusted throughout, code blocks included.
         heading = "Werkstatt's own lines (enrolment/instructions.d/ of Werkstatt at " + COMMIT + ")"
         before = ["", "```a`b", "```", "~~~", "````\ncode\n```", "> ```", "    code"]
-        prefixes = ["", " ", "   ", "    ", "\t", "> ", ">> ", "- ", "* ", "+ ", "1. ", "1) ", "> - ", " \t> 1. "]
+        prefixes = ["", " ", "   ", "    ", "\t", "> ", ">> ", "- ", "* ", "+ ", "1. ", "1) ", "> - ", " \t> 1. ",
+                    " ", "​", "﻿", "　", "⁠", "­", "\\", "|", ":", "[", "_",
+                    "a. ", "(1) ", "- [ ] ", "*"]
         ends = ["\n", "\r\n", "\r", " ", " ", "\x0b", "\x0c", "\x85"]
         cases = ["## " + heading, "### 10-werkstatt.md", heading + "\n---", "<h2>" + heading + "</h2>",
                  "<H2 class=x>X</H2 >", "< /h3>", "####### X", "## X"]

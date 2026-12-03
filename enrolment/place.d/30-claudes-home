@@ -34,6 +34,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 TREE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STEP = "enrolment/place.d/30-claudes-home"
@@ -283,24 +284,30 @@ def instruction_text(*, commit, checkout, upstream, frags, pin, kaizen, rules, b
     return "\n".join(lines) + "\n"
 
 
-LEAD = " \t>*+-.)0123456789"          # indentation, quote and list markers, in any run
+LEAD = re.compile(r"[^A-Za-z0-9#]*")  # any run of characters that are not ASCII letters or digits
+INLINE_HASHES = re.compile(r"(?<![A-Za-z0-9#])(#{1,3})(?=\s|$)")
 UNDERLINE = re.compile(r"[ \t>]*[=-][=\- \t]*")
 HTML_HEADING = re.compile(r"<(?=\s*/?\s*h[1-6])", re.I)
 
 
 def demoted(text):
     """The repository's text, read as untrusted text without following Markdown's grammar: every
-    line break becomes \\n (str.splitlines: also a lone CR, U+2028 and the like); a line whose first
-    character after LEAD is # gets ### more, so it is at most a heading of level 4; a line of only =
-    and - (after spaces, tabs and >) is escaped; < of an HTML heading tag becomes &lt;. Code blocks
-    are not spared. It keeps its words, and cannot open a part (##) or a fragment (###) of the file
-    it is placed in."""
+    line break becomes \\n (str.splitlines: also a lone CR, U+2028 and the like); invisible
+    characters (Unicode category Cf: U+200B, U+FEFF, U+2060, U+00AD and the like) are removed; a
+    line whose first # comes after nothing but characters that are not ASCII letters or digits gets
+    ### more, and so does every run of one to three # that follows such a character and comes
+    before a space or the line's end ("a. ## x", "(1) ## x"; also "use # here"), so that none is
+    more than a heading of level 4; a line of only = and - (after spaces, tabs and >) is escaped; <
+    of an HTML heading tag becomes &lt;. Code blocks are not spared. It keeps its words, and cannot
+    open a part (##) or a fragment (###) of the file it is placed in."""
     out = []
     for line in text.splitlines():
-        rest = line.lstrip(LEAD)
-        if rest.startswith("#"):
-            line = line[:len(line) - len(rest)] + "###" + rest
-        elif UNDERLINE.fullmatch(line):
+        line = "".join(c for c in line if unicodedata.category(c) != "Cf")
+        at = LEAD.match(line).end()
+        if line[at:].startswith("#"):
+            line = line[:at] + "###" + line[at:]
+        line = INLINE_HASHES.sub(r"###\1", line)
+        if UNDERLINE.fullmatch(line):
             at = len(line) - len(line.lstrip(" \t>"))
             line = line[:at] + "\\" + line[at:]
         out.append(HTML_HEADING.sub("&lt;", line))
