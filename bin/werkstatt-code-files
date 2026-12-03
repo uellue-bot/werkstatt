@@ -227,28 +227,19 @@ def has_encoded_run(old, new):
 
 
 COMMAND = re.compile(rb"!\s*`[^`]*`?")
-FENCE = re.compile(rb"\s*(`{3,}|~{3,})\s*(.*)")
+FENCED_COMMAND = re.compile(rb"```![\s\S]*?(?:```|\Z)")
+COMMAND_MARK = re.compile(rb"!\s*`|```!")
 KEY_LINE = re.compile(rb"([A-Za-z0-9_-]+)\s*:")
 ANCHOR = re.compile(rb"(?:^|[\s\[{,])&\S")
 WATCHED_KEYS = {b"allowed-tools", b"hooks"}
 
 
 def commands(text):
-    """What can run in a skill: !`...` spans (also over lines) and the bodies of ```! blocks."""
+    """What can run in a skill: !`...` spans (also over lines) and ```! blocks. Both are searched
+    in the whole text, as Claude Code does (its patterns, read from version 2.1.335:
+    /```!\\s*\\n?([\\s\\S]*?)\\n?```/g and /(?<=^|\\s)!`([^`]+)`/gm); these are wider."""
     found = collections.Counter(m.group(0) for m in COMMAND.finditer(text))
-    fence, body = None, []
-    for line in lines_of(text):
-        m = FENCE.fullmatch(line)
-        if fence is None:
-            if m and m.group(2).startswith(b"!"):
-                fence, body = m.group(1), [line]
-        elif m and m.group(1).startswith(fence[:3]) and not m.group(2):
-            found[b"\n".join(body)] += 1
-            fence = None
-        else:
-            body.append(line)
-    if fence is not None:
-        found[b"\n".join(body)] += 1
+    found.update(m.group(0) for m in FENCED_COMMAND.finditer(text))
     return found
 
 
@@ -283,7 +274,7 @@ def skill_runs_or_allows(old, new):
         return True
     old_changed = collections.Counter(lines_of(old)) - collections.Counter(lines_of(new))
     new_changed = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
-    if any(re.search(rb"!\s*`", l) for l in list(old_changed) + list(new_changed)):
+    if any(COMMAND_MARK.search(l) for l in list(old_changed) + list(new_changed)):
         return True
     old_watch, old_block = frontmatter_watch(old)
     new_watch, new_block = frontmatter_watch(new)
