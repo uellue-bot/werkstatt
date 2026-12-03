@@ -65,6 +65,19 @@ MAX_NAMED = 10
 CHECKS = ("the repository's check", "a review by an agent that did not write it",
           "the hallway test", "the tests of the whole")
 
+# Where the project's releases come from, as owner/repository on GitHub. Any other address that
+# git really uses for origin (after url.*.insteadOf) is marked in the output, and the update
+# goes on: a person may point a clone at a mirror or a fork on purpose.
+PROJECT_REPOSITORIES = {"werkstatt": "uellue/werkstatt", "devvm": "modama-rdm/devvm"}
+PROJECT_ADDRESS = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                             r"(?P<repository>[^/]+/[^/]+?)(?:\.git)?/?")
+
+
+def is_project_address(name, url):
+    match = PROJECT_ADDRESS.fullmatch(url)
+    return bool(match) and match.group("repository") == PROJECT_REPOSITORIES[name]
+
+
 # The keys of a clone's own configuration (.git/config) that the README's first install leaves
 # (git clone, git remote add --no-tags), that git itself writes there, or that tools write on an
 # ordinary day: branch.*.* (git, VS Code's vscode-merge-base), remote.origin.gh-resolved (gh),
@@ -320,11 +333,18 @@ class Clone:
                 raise Stop("%s has no branch stable" % what)
             raise Stop("the fetch from %s failed: %s" % (what, git_message(proc)))
 
+    def mark_address(self, url):
+        if not is_project_address(self.name, url):
+            print("NOT the project's repository: %s fetches from %s, not "
+                  "https://github.com/%s" % (self.name, shown(url),
+                                             PROJECT_REPOSITORIES[self.name]))
+
     def fetch_stable(self):
         """(address of origin, the tip of its stable)."""
         url = self.url("origin")
         if url is None:
             raise Stop("the clone has no remote origin")
+        self.mark_address(url)
         what = "origin %s" % shown(url)
         self.fetch(url, "+refs/heads/stable:" + FETCHED, what)
         tip = self.git("rev-parse", "--verify", "--quiet", FETCHED, ok=(0, 1)).stdout.strip()
@@ -498,6 +518,8 @@ def ask_and_move(name, commit, clone):
                 continue
             looked.append("%s %s" % (remote, shown(url)))
             urls[remote] = url
+            if remote == "origin":
+                clone.mark_address(url)
             clone.fetch(url, "+refs/heads/*:%s%s/*" % (BRANCHES, remote),
                         "%s %s" % (remote, shown(url)))
         present = clone.git("cat-file", "-t", commit, ok=(0, 1, 128)).stdout.strip() == b"commit"

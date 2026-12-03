@@ -91,6 +91,8 @@ werkstatt-update
 
 It asks nothing. For devvm, then werkstatt, it fetches only the branch `stable` of the clone's remote `origin`, checks out its tip detached, with git's hooks, filters and file system monitor switched off, and prints one line per clone: the commit it moved from and to, with the new commit's subject and the remote's address, or that it is already at the release. Update devvm with `werkstatt-update`, not with `devvm update`.
 
+When the address git really uses for `origin` (after any `url.*.insteadOf` of your git configuration) is not the project's repository (`https://github.com/uellue/werkstatt` or `https://github.com/modama-rdm/devvm`, over https or ssh), a line starting `NOT the project's repository:` comes first and names it; the update goes on, since you may point a clone at a mirror or a fork on purpose. The command's own file and your git configuration are outside any promise it makes: whoever can write them decides what the command does.
+
 It stops for a clone, leaves it where it is, says why and ends with status 1, when:
 
 - tracked files in the clone are changed (it names them; untracked files are left alone and do not stop it, unless the release would overwrite one);
