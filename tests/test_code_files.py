@@ -140,8 +140,9 @@ class EverythingNotQuietIsCode(unittest.TestCase):
             os.rename(s.path("tools/run.py"), s.path("docs/run.py"))
             h = s.commit()
             r = s.run(b, h)
-            self.assertEqual(r.listed(), {'"tools/run.py"': "not declared quiet"})
-            self.assertEqual(r.quiet_count(), 1)
+            self.assertEqual(r.listed(), {'"tools/run.py"': "not declared quiet",
+                                          '"docs/run.py"': "script by its extension"})
+            self.assertEqual(r.quiet_count(), 0)
 
     def test_script_renamed_into_quiet_folder(self):
         # First user, finding 7: both paths listed, with what happened to each.
@@ -173,7 +174,8 @@ class EverythingNotQuietIsCode(unittest.TestCase):
             os.makedirs(s.path("tools"), exist_ok=True)
             os.rename(s.path("docs/run.py"), s.path("tools/run.py"))
             h = s.commit()
-            self.assertEqual(s.run(b, h).listed(), {'"tools/run.py"': "not declared quiet"})
+            self.assertEqual(s.run(b, h).listed(), {'"tools/run.py"': "not declared quiet",
+                                                    '"docs/run.py"': "script by its extension"})
 
     def test_diff_is_from_merge_base(self):
         # The base moved on after the head branched off: its own changes are not the head's.
@@ -439,8 +441,9 @@ class KindsInQuietPaths(unittest.TestCase):
 
     def test_names_a_tool_runs(self):
         # Review finding 6: never quiet, whatever the folder.
-        names = ["Makefile", "conftest.py", ".envrc", "package.json", "pyproject.toml",
-                 ".pre-commit-config.yaml"]
+        # Second review, point 8: more names.
+        names = ["Makefile", ".envrc", "package.json", "pyproject.toml",
+                 ".pre-commit-config.yaml", "tox.ini", "Justfile", "Dockerfile", ".npmrc"]
         with Scratch() as s:
             b = self.base(s)
             for n in names:
@@ -448,6 +451,24 @@ class KindsInQuietPaths(unittest.TestCase):
             h = s.commit()
             self.assertEqual(s.run(b, h).listed(),
                              {f'"docs/sub/{n}"': "a tool runs it by its name" for n in names})
+
+    def test_script_extensions(self):
+        # Second review, point 8: scripts without a shebang.
+        names = ["test_evil.py", "setup.py", "noxfile.py", "run.sh", "x.bash", "Y.PY"]
+        with Scratch() as s:
+            b = self.base(s)
+            for n in names:
+                s.write("docs/" + n, "x = 1\n")
+            h = s.commit()
+            self.assertEqual(s.run(b, h).listed(),
+                             {f'"docs/{n}"': "script by its extension" for n in names})
+
+    def test_shebang_after_byte_order_mark(self):
+        with Scratch() as s:
+            b = self.base(s)
+            s.write("docs/a.md", b"\xef\xbb\xbf#!/bin/sh\necho\n")
+            h = s.commit()
+            self.assertEqual(s.run(b, h).listed(), {'"docs/a.md"': "starts with #!"})
 
     def test_shebang(self):
         with Scratch() as s:

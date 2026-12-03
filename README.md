@@ -28,15 +28,20 @@ In a checkout, upstream's branches are `refs/remotes/<remote>/…`. A bare clone
 **Declaring quiet paths.** A project declares the paths whose changes are text to read, not code that runs, with the git attribute `werkstatt-quiet` in `.gitattributes`, for example:
 
 ```
-design/record/** werkstatt-quiet
 docs/**/*.md werkstatt-quiet
+design/record/**/*.md werkstatt-quiet
 ```
 
 Every file not declared quiet counts as code. The declaration is read from `BASE` only, never from `HEAD`, the repository's `info/attributes` or a user's attributes file, so a branch cannot declare its own files quiet; a change to any `.gitattributes` is itself listed. Only the plain form `werkstatt-quiet` makes a path quiet (`werkstatt-quiet=…` and `-werkstatt-quiet` do not).
 
-- Prefer `dir/**/*.md` over `dir/**`: declare quiet only the kinds of file that are text to read, so that a script dropped into the folder still counts as code.
-- Write `dir/**`, not `dir/`: in `.gitattributes` a pattern for a folder does not cover the files in it.
+- Use `dir/**/*.md`, naming the kinds of file that are text to read. A whole-folder declaration such as `dir/**` makes every type of file in that folder quiet, except the names and extensions listed below; any other file that a tool runs (an `.ini`, a `.toml` of another tool, a script without a known extension) then passes as quiet. That is the risk of whoever declares it.
+- Write `dir/**`, not `dir/`, where you do declare a whole folder: in `.gitattributes` a pattern for a folder does not cover the files in it.
 - Git ignores a pattern that starts with `!` in `.gitattributes`; you cannot exempt a file from a quiet folder that way.
 - A file that `CLAUDE.md` includes with `@path` is not followed: if such a file lies in a quiet folder, it is quiet.
 
-A quiet file still counts as code when it is a `.gitattributes`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `.mcp.json`, or lies under a `.claude/` or `.claude-plugin/` folder; when it is a file a tool runs by its name (`Makefile`, `conftest.py`, `.envrc`, `package.json`, `pyproject.toml`, `.pre-commit-config.yaml`); when its file mode changed, it is executable, a symbolic link or a submodule; when it starts with `#!`, is binary or larger than 8 MiB; when an added line holds 200 or more base64 or hexadecimal characters without a break; and, in any Markdown file (skills, commands, agents), when a `` !`command` `` or a ```` ```! ```` block changed, or the frontmatter changed in any key other than `name` and `description`. `bin/werkstatt-code-files --help` gives the full list.
+A quiet file still counts as code when:
+
+- its name is `.gitattributes`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, `Makefile`, `GNUmakefile`, `Justfile`, `Dockerfile`, `conftest.py`, `.envrc`, `.npmrc`, `package.json`, `pyproject.toml`, `tox.ini` or `.pre-commit-config.yaml` (in any folder, in any case), or it lies under a `.claude/` or `.claude-plugin/` folder;
+- its name ends in `.sh`, `.bash` or `.py`.
+
+It also counts as code when its file mode changed, it is executable, a symbolic link or a submodule; when it starts with `#!` (also after a byte order mark), is binary or larger than 8 MiB; when an added line holds 200 or more base64 or hexadecimal characters without a break; and, in any Markdown file (skills, commands, agents), when a `` !`command` `` or a ```` ```! ```` block changed, or the frontmatter changed in any key other than `name` and `description`. `bin/werkstatt-code-files --help` gives the full list.

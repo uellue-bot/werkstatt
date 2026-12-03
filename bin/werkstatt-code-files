@@ -9,10 +9,13 @@ quiet with the git attribute `werkstatt-quiet` in a .gitattributes of BASE, and 
   holds the quiet declaration    the path is a .gitattributes at any depth
   loaded at a session's start    CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json at any depth,
                                  or any file under a folder .claude/ or .claude-plugin/
-  a tool runs it by its name     Makefile, GNUmakefile, conftest.py, .envrc, package.json,
-                                 pyproject.toml or .pre-commit-config.yaml at any depth
+  a tool runs it by its name     Makefile, GNUmakefile, Justfile, Dockerfile, conftest.py, .envrc,
+                                 .npmrc, package.json, pyproject.toml, tox.ini or
+                                 .pre-commit-config.yaml at any depth
+  script by its extension        a name ending in .sh, .bash or .py
   file mode changed              the mode differs between the merge base and HEAD
-  starts with #!                 the content starts with #! before or after
+  starts with #!                 the content starts with #! before or after, also after a
+                                 byte order mark
   executable                     the file is executable before or after
   symbolic link                  the entry is a symbolic link before or after
   submodule                      the entry is a submodule before or after
@@ -61,7 +64,7 @@ MODE_FILE, MODE_EXEC, MODE_LINK, MODE_SUBMODULE, MODE_NONE = (
     "100644", "100755", "120000", "160000", "000000")
 
 REASONS = ("holds the quiet declaration", "loaded at a session's start",
-           "a tool runs it by its name", "not declared quiet",
+           "a tool runs it by its name", "script by its extension", "not declared quiet",
            "unusual file mode", "file mode changed", "executable", "symbolic link", "submodule",
            "starts with #!", "binary", "too large to read", "content could not be read", "encoded run",
            "a line that runs or allows",
@@ -71,7 +74,9 @@ LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
 QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.M)  # the plain form only
 LOADED_FOLDERS ={b".claude", b".claude-plugin"}
 RUN_BY_NAME = {b"makefile", b"gnumakefile", b"conftest.py", b".envrc", b"package.json",
-               b"pyproject.toml", b".pre-commit-config.yaml"}
+               b"pyproject.toml", b".pre-commit-config.yaml", b"tox.ini", b"justfile",
+               b"dockerfile", b".npmrc"}
+SCRIPT_EXTENSIONS = (b".sh", b".bash", b".py")
 ENCODED = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % RUN_LENGTH)
 ENCODED_LINE = re.compile(rb"[A-Za-z0-9+/=_-]{%d,}" % WRAPPED_LINE_MIN)
 
@@ -395,6 +400,8 @@ def classify(entry, quiet, blobs):
         reasons.append("loaded at a session's start")
     if name in RUN_BY_NAME:
         reasons.append("a tool runs it by its name")
+    if quiet and name.endswith(SCRIPT_EXTENSIONS):
+        reasons.append("script by its extension")
     if not quiet:
         reasons.append("not declared quiet")
     modes = {old_mode, new_mode} - {MODE_NONE}
@@ -418,7 +425,7 @@ def classify(entry, quiet, blobs):
             return [data]
         contents.append(data)
     old, new = contents
-    if old.startswith(b"#!") or new.startswith(b"#!"):
+    if any(data.lstrip(b"\xef\xbb\xbf").startswith(b"#!") for data in (old, new)):
         return ["starts with #!"]
     if is_binary(old) or is_binary(new):
         return ["binary"]
