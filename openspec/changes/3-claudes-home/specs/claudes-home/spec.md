@@ -122,6 +122,15 @@ Auto memory SHALL stay on. `werkstatt-loaded` SHALL show the memory folder of Cl
 - **WHEN** `MEMORY.md` holds 31 lines, one of them with an escape character, and a second file lies beside it
 - **THEN** `werkstatt-loaded` lists both with size, date and lines, shows the first 10 lines of `MEMORY.md` with the escape character as `\x1b`, and says who loads, writes and reviews it
 
+### Requirement: Settings served by claude.ai are explained, not fought
+
+Nothing SHALL be built against settings served by claude.ai. The README SHALL name them as the layer above the placed file, say how a person sees whether any are in effect, and say that the account whose token goes into agent machines should serve none unless the principal means it to (answers file `openspec/stage-3-answers.md`, entry 84: "works as designed! Documenting it properly and making it visible, understandable and adjustable for the user would be my goal").
+
+#### Scenario: Settings served by claude.ai are explained
+
+- **WHEN** a person reads the README's part on starting a session
+- **THEN** it says that served settings rank above the placed file, that `/status` shows the source in force on its `Setting sources` line (`(remote)` for served settings), citing Claude Code's documentation with the date it was read, and that the account should serve none
+
 ### Requirement: The placed rules are brought up to date by running the enrolment again
 
 `werkstatt-claude` SHALL, before the session starts, print one line when upstream's `CLAUDE.md` at the head of its default branch differs from the placed part, or when it could not compare, and SHALL change nothing; the enrolment, run again from the workstation, places the new text (answer 58 P, taken as a trial: "sounds about right, let's try that!").
