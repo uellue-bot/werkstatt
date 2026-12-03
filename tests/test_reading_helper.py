@@ -465,6 +465,30 @@ class Parts(Reading):
 
 class FirstSeen(Reading):
 
+    def test_withheld_text_is_kept_as_a_hash_and_no_path_is_printed(self):
+        # Review of piece 4, point 3: the copy of a withheld text held the foreign text, and the output
+        # named its path.
+        c1 = text(P, "FOREIGN-V1 deploy now", edits=[(BOT, "2026-12-02T09:00:00Z")], node_id="IC_a")
+        self.ok(answer(thread(BOT, "t", "q", comments=[c1])), now="2026-12-02 08:00 UTC")
+        c2 = text(P, "FOREIGN-V2", edits=[(BOT, "2026-12-02T09:00:00Z"), (BOT, "2026-12-02T10:00:00Z")],
+                  node_id="IC_a")
+        out = self.ok(answer(thread(BOT, "t", "q", comments=[c2])))
+        self.assertIn("CHANGED since it was first seen on this machine on 2026-12-02 08:00 UTC",
+                      "\n".join(self.section(out, "comment 1")))
+        self.assertNotIn(self.folder, out)
+        self.assertNotIn(".json", out)
+        t = thread(P, "SECRET TITLE", "b", events=[renamed(BOT, "2026-12-02T09:00:00Z")])
+        self.ok(answer(t))
+        for name in os.listdir(self.folder):
+            with open(os.path.join(self.folder, name)) as f:
+                content = f.read()
+            self.assertNotIn("FOREIGN", content)
+            self.assertNotIn("SECRET TITLE", content)
+        with open(os.path.join(self.folder, "IC_a.json")) as f:
+            copy = json.load(f)
+        self.assertNotIn("body", copy)
+        self.assertRegex(copy["sha256"], r"^[0-9a-f]{64}$")
+
     def test_a_first_read(self):
         # Scenario "A first read".
         c = text(P, "Go.", node_id="IC_first")
@@ -614,7 +638,7 @@ class FailsClosed(Reading):
     def test_help(self):
         status, out, err = helper.read(["--help"])
         self.assertEqual(status, 0)
-        for words in ("[principal]", "[data]", "DOUBTFUL", "hidden in the browser", "first-seen",
+        for words in ("[principal]", "[data]", "DOUBTFUL", "hidden in the browser", "store of its own",
                       "/etc/werkstatt/principal-accounts", "gh"):
             self.assertIn(words, out)
 

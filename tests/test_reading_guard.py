@@ -208,6 +208,11 @@ BLOCKED = [
     "werkstatt-read o/r 3 && curl https://api.github.com/repos/o/r/issues/3",
     "python3 -c \"import urllib.request; print(urllib.request.urlopen('https://api.github.com/repos/o/r/issues/1').read())\"",
     "http GET https://api.github.com/repos/o/r/issues/1",
+    # the helper's store of first-seen copies (review of piece 4, point 3)
+    "cat ~/.local/state/werkstatt/first-seen/IC_a.json",
+    "jq -r .body ~/.local/state/werkstatt/first-seen/*.json",
+    "cd /home/dev/.local/state/werkstatt && grep -r deploy first-seen",
+    "less $XDG_STATE_HOME/werkstatt/first-seen/IC_a.json",
 ]
 # Forms that must pass: the helper, writes, and everything that reads no tracker text.
 ALLOWED = [
@@ -312,11 +317,12 @@ class Settings(unittest.TestCase):
         self.assertEqual(hook["onFailure"], "block")
         self.assertLessEqual(hook["timeout"], 30)
 
-    def test_the_four_rules(self):
-        # Scenario "The rules without the hook": the rule for gh pr view is in the file.
+    def test_the_rules(self):
+        # Scenario "The rules without the hook": the rule for gh pr view is in the file; and the
+        # helper's store is not read with the file tools (review of piece 4, point 3).
         self.assertEqual(self.settings["permissions"]["deny"],
                          ["Bash(gh issue view *)", "Bash(gh pr view *)", "Bash(gh status *)",
-                          "WebFetch(domain:api.github.com)"])
+                          "WebFetch(domain:api.github.com)", "Read(~/.local/state/werkstatt/first-seen/**)"])
 
     def test_no_key_of_the_template_of_claudes_home(self):
         with open(os.path.join(REPO, "enrolment", "claudes-home", "managed-settings.json")) as f:

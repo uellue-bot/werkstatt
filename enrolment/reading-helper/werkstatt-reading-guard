@@ -41,6 +41,7 @@ SEGMENT_SPLIT = re.compile(r"&&|\|\||[;|&\n()]|\$\(|`|<\(|>\(")
 PREFIX_WORDS = {"env", "command", "builtin", "nice", "time", "sudo", "doas", "exec", "eval", "do", "then",
                 "else", "elif", "{", "}", "!", "xargs", "nohup", "stdbuf", "watch", "unbuffer", "setsid",
                 "flock", "ionice", "chronic", "strace", "ltrace"}
+STORE = re.compile(r"first-seen", re.I)
 SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish", "busybox"}
 FETCHER = re.compile(r"(^|[\s;|&(`/])(curl|wget|http|https|xh|lynx|w3m|links|elinks|aria2c|python[0-9.]*|node|"
                      r"perl|ruby|php|openssl)(?=\s|$)")
@@ -120,6 +121,8 @@ def gh_reason(words):
 def bash_reason(command):
     """(kind, why) for a shell command that reads tracker text another way than the helper, or None."""
     command = re.sub(r"\\\r?\n", " ", command)
+    if STORE.search(re.sub(r"[\\'\"]", "", command)):
+        return "the helper's store", "the first-seen copies are the helper's own store, not a way to read a thread"
     for raw in SEGMENT_SPLIT.split(command):
         words = command_words(words_of(raw))
         if not words:

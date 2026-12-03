@@ -26,15 +26,17 @@ line "Drafted by an agent", or the line "Generated with [Claude Code](...)"). A 
 principal's deleted by another account makes all of the principal's texts of the thread
 doubtful; a deletion by the principal is named at the top and changes nothing.
 
-A header ("=== STANDING | kind | id | version") holds the standing first and then only the helper's
-own words, GitHub's id and times; the author, a file name and other notes follow on indented lines
-of their own, cut to 200 characters. Each header gives the text's GitHub id and its version: the time of its last edit (or of its
-creation) and the number of edits. When you act on a text, say which id and version you read.
-The first time a text is read on this machine a copy is kept in
-~/.local/state/werkstatt/first-seen/ (under $XDG_STATE_HOME when set); a later read says when
-the text differs from that copy. A header also says when a text or the title was edited after
-a text of the principal's that came later than it, so that an answer cannot be moved under a
-changed question.
+A header ("=== STANDING | kind | id | version") holds the standing first and then only the
+helper's own words, GitHub's id and times; the author, a file name and other notes follow on
+indented lines of their own, cut to 200 characters. The version is the time of the text's last
+edit (or of its creation) and the number of edits. When you act on a text, say which id and
+version you read.
+
+The first time a text is read on this machine the helper keeps its hash (and the text, when it
+was printed) in a store of its own; a later read says when the text differs from it. The store
+is the helper's, not a way to read a thread: do not read it. A header also says when a text or
+the title was edited after a text of the principal's that came later than it, so that an answer
+cannot be moved under a changed question.
 
 The principal's accounts are GitHub account numbers in /etc/werkstatt/principal-accounts, one
 line "<number> <login>", written by the enrolment from the site's parameters. Without that file
@@ -50,6 +52,7 @@ incomplete or lacks a field the rules need, it prints no tracker text, says what
 ends with status 1. Exit status 0 when printed, 1 when not, 2 on wrong arguments.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -718,14 +721,22 @@ def state_dir():
     return os.path.join(base, "werkstatt", "first-seen")
 
 
-def compare_with_first_seen(folder, thread, texts, now):
+def sha256(text):
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def compare_with_first_seen(folder, thread, title_standing, texts, now):
     """{(kind, id): note} after comparing each text and the title with its first-seen copy, keeping
-    a copy of each that has none. A copy is never replaced."""
+    a copy of each that has none. A copy is never replaced. A copy holds the text's hash, and the
+    text itself only when it is printed: a withheld text is not kept. The store is the helper's own;
+    no note names its path."""
     os.makedirs(folder, mode=0o700, exist_ok=True)
     notes = {}
-    items = [("title", thread["id"], thread.get("title") or "", thread.get("createdAt"))]
-    items += [("text", t.raw["id"], t.raw.get("body") or "", version_time(t.raw)) for t in texts]
-    for kind, node_id, body, version in items:
+    items = [("title", thread["id"], thread.get("title") or "", thread.get("createdAt"),
+              title_standing != "doubtful")]
+    items += [("text", t.raw["id"], t.raw.get("body") or "", version_time(t.raw),
+               t.standing != "doubtful" and title_standing != "doubtful") for t in texts]
+    for kind, node_id, body, version, keep_text in items:
         if not NODE_ID.fullmatch(node_id):
             raise Failed("GitHub gave an id the helper cannot use as a file name")
         path = os.path.join(folder, node_id + (".title" if kind == "title" else "") + ".json")
@@ -733,19 +744,23 @@ def compare_with_first_seen(folder, thread, texts, now):
             with open(path, encoding="utf-8") as f:
                 copy = json.load(f)
             first = escaped(str(copy.get("first_seen")))
-            if copy.get("body") != body:
-                notes[(kind, node_id)] = (f"CHANGED since it was first seen on this machine on {first} "
-                                          "(the copy is in " + escaped(path) + ")")
+            kept = copy.get("sha256")
+            if kept is None and isinstance(copy.get("body"), str):
+                kept = sha256(copy["body"])
+            if kept != sha256(body):
+                notes[(kind, node_id)] = f"CHANGED since it was first seen on this machine on {first}"
             else:
                 notes[(kind, node_id)] = f"as first seen on this machine on {first}"
         except FileNotFoundError:
+            copy = {"id": node_id, "kind": kind, "first_seen": now, "version": version, "sha256": sha256(body)}
+            if keep_text:
+                copy["body"] = body
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"id": node_id, "kind": kind, "first_seen": now, "version": version, "body": body}, f)
+                json.dump(copy, f)
             notes[(kind, node_id)] = "first seen now; a copy is kept"
         except (OSError, ValueError, AttributeError):
-            notes[(kind, node_id)] = ("its first-seen copy cannot be read (" + escaped(path) +
-                                      "): whether it changed since is not known")
+            notes[(kind, node_id)] = "its first-seen copy cannot be read: whether it changed since is not known"
     return notes
 
 
@@ -765,7 +780,7 @@ def read(argv, *, accounts_path=ACCOUNTS, folder=None, graphql=gh_graphql, now=N
     try:
         viewer, thread = fetch_thread(owner, name, number, graphql)
         top, title, texts = judge(viewer, thread, accounts)
-        seen = compare_with_first_seen(folder or state_dir(), thread, texts, now)
+        seen = compare_with_first_seen(folder or state_dir(), thread, title[0], texts, now)
         text = render(owner, name, number, viewer, thread, accounts, accounts_note, top, title, texts, seen, now)
     except Failed as e:
         return 1, "", (f"werkstatt-read: {e}. Nothing of {owner}/{name} {number} is printed. Say so to the "
