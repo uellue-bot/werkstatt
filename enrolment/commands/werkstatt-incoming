@@ -156,6 +156,8 @@ def read_accepted():
             return [line.split(" ", 1)[0] for line in f if FULL_ID.fullmatch(line.split(" ", 1)[0])]
     except FileNotFoundError:
         return []
+    except OSError as e:
+        raise Stop(f"the list of accepted tips {ACCEPTED} cannot be read ({e.strerror}); it must be a file")
 
 
 def rev_list(repo, *args):
@@ -188,15 +190,19 @@ def check(ref):
     tip = proc.stdout.decode().strip()
     total = len(rev_list(repo, tip, "--not", "HEAD"))
     not_upstream = rev_list(repo, tip, "--not", "HEAD", *upstream_refs)
-    details = {}
+    # One field per call, one line per commit: "<id> <field>". A commit's header and subject hold no
+    # line break, so no text of a commit can move into another field or another commit's line.
+    details = {c: ["?", "?", "?", "?"] for c in not_upstream}
     for start in range(0, len(not_upstream), 500):
         chunk = not_upstream[start:start + 500]
-        out = git(repo, "log", "--no-walk=unsorted", "-z",
-                  "--format=%H%x1f%G?%x1f%an <%ae>%x1f%cn <%ce>%x1f%s", *chunk).stdout
-        for entry in out.decode("utf-8", "replace").split("\0"):
-            fields = entry.strip("\n").split("\x1f")
-            if len(fields) == 5:
-                details[fields[0]] = fields[1:]
+        for i, field in enumerate(("%G?", "%an <%ae>", "%cn <%ce>", "%s")):
+            out = git(repo, "log", "--no-walk=unsorted", f"--format=%H {field}", *chunk).stdout
+            seen = set()
+            for line in out.decode("utf-8", "replace").split("\n"):
+                c = line[:40]
+                if c in details and c not in seen and line[40:41] == " ":
+                    details[c][i] = line[41:]
+                    seen.add(c)
     own = [c for c in not_upstream if details.get(c, ["?"])[0] == "G"]
     not_own = [c for c in not_upstream if c not in set(own)]
     tips = [t for t in read_accepted()
@@ -251,9 +257,13 @@ def accept(full_id, text):
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     line = f"{full_id} {now} {text.strip()}"
     folder = os.path.dirname(ACCEPTED)
-    os.makedirs(folder, mode=0o755, exist_ok=True)
-    with open(ACCEPTED, "a", encoding="utf-8") as f:
-        f.write(line + "\n")
+    try:
+        os.makedirs(folder, mode=0o755, exist_ok=True)
+        with open(ACCEPTED, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError as e:
+        raise Stop(f"the list of accepted tips {ACCEPTED} cannot be written ({e.strerror}); it must be a file. "
+                   "Nothing was written")
     lines += [f"Accepted, appended to {ACCEPTED}:", line]
     return 0, lines
 

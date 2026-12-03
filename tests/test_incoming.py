@@ -188,6 +188,28 @@ class Incoming(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(self.accepted_list(), None)
 
+    # The review of the build, finding 4
+
+    def test_a_separator_in_a_name_does_not_shift_the_fields(self):
+        self.branch("topic")
+        self.commit(self.checkout, "the subject", author="Bad\x1fName\x1f")
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1)
+        self.assertIn("signature: unsigned", out)
+        self.assertIn("committer: t <t@e>", out)
+        self.assertIn("subject:   the subject", out)
+
+    def test_a_list_that_is_a_folder_ends_with_status_2(self):
+        os.makedirs(self.cmd.ACCEPTED)
+        self.branch("topic")
+        tip = self.commit(self.checkout, "foreign")
+        status, _, err = self.check("topic")
+        self.assertEqual(status, 2)
+        self.assertIn(self.cmd.ACCEPTED, err)
+        status, _, err = self.run_cmd("--accept", tip, "--because", "take it")
+        self.assertEqual(status, 2)
+        self.assertIn(self.cmd.ACCEPTED, err)
+
     # The review of the build, finding 2: a local write that would change what git reads
 
     def test_a_replace_ref_does_not_hide_a_foreign_commit(self):
