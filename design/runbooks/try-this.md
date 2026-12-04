@@ -8,7 +8,7 @@ Everything lies on the bot's forks, branch `build` of `uellue-bot/werkstatt` and
 
 Tips of `build` on 2026-12-03 (`git ls-remote` of both forks):
 
-- Werkstatt `67812930530c212ac7ee943d712661126c72349f` (the commit the test of the whole and the walk ran with on 2026-12-04; later commits on `build` change only the record)
+- Werkstatt `cce6a72ad5c48c60fadf6ca611ac3e81f011556e` (the test of the whole passed on it on 2026-12-04; the walk with a session ran one step earlier, on `6781293`, and its findings are fixed in this commit; later commits on `build` change only the record and that test's script)
 - devvm `1cf868edf73550ed8f03c5bff2715d72077b5078`
 
 Changed on the workstation: `~/.local/share/werkstatt` (new clone), `~/.local/share/devvm` (moved to the commit), the links in `~/.local/bin`, `~/.config/devvm/site.env` (four lines added), `~/.config/devvm/enrol-params` and `~/.config/devvm/trusted-definitions` (new), the VMs with their disks in `DEVVM_POOL_DIR`, and your token file. Undo: `devvm -n NAME destroy`, remove those lines and files, check out the devvm commit you noted, and remove the tokens in the Claude account's list and on GitHub.
@@ -40,8 +40,7 @@ The Claude token (step 4), the GitHub token (steps 5 and 6), every yes or no to 
 ## What to watch for
 
 - A session with `werkstatt-claude` ran once, on the build machine on 2026-12-04, without a terminal (`werkstatt-claude -p`), and pushed a branch to the fork. A session at a terminal, as step 8 has it, was never run, and nobody saw its first reply. Wrong: no session starts, the first reply does not show the loaded instruction files, or a push fails although `werkstatt-done` passed.
-- `werkstatt-incoming origin/BRANCH` compares with what is checked out: while the checkout is on BRANCH itself it reports 0 commits. Switch to `main` first.
-- Over `devvm ssh 'werkstatt-claude …'` (a shell that is not a login shell) the command does not find `claude`; at a terminal after `devvm ssh` it does.
+- `werkstatt-incoming origin/BRANCH` compares with what is checked out: while the checkout is on BRANCH itself it says that nothing was compared. Switch to `main` first.
 - `werkstatt-update` against a real `stable` was never tried. Wrong: a plain update stops without a reason it names.
 - The reading helper never met your own texts. Wrong: your text marked `[data]`, or another's `[principal]`.
 - GitHub's refusal of a push to upstream: seen for a token that does not cover the repository, not for one that covers it read-only. Wrong: `werkstatt-done` shows FAILED for that push.
