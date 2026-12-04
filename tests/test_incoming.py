@@ -292,6 +292,24 @@ class Incoming(unittest.TestCase):
             self.assertIn(name.split("/")[-1], err)
             os.unlink(path)
 
+    def test_a_legacy_remote_file_stops_the_check(self):
+        # Review of w2, 3a: a remote of .git/remotes/ that git's configuration never shows
+        fork, foreign = self.fork_with_a_foreign_commit()
+        for folder, text in (("remotes", f"URL: {fork}\nPull: refs/heads/*:refs/remotes/upstream/old/*\n"),
+                             ("branches", f"{fork}#main\n")):
+            path = os.path.join(self.checkout, ".git", folder, "old")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            if folder == "remotes":
+                git(self.checkout, "fetch", "-q", "old")
+            status, out, err = self.check("upstream/old/main" if folder == "remotes" else "main")
+            self.assertEqual(status, 2, (folder, out, err))
+            self.assertIn(f".git/{folder}", err)
+            os.unlink(path)
+        os.makedirs(os.path.join(self.checkout, ".git", "branches"), exist_ok=True)   # empty: no stop
+        self.assertEqual(self.check("main")[0], 0)
+
     def test_the_check_changes_nothing_in_the_repository(self):
         self.branch("topic")
         self.commit(self.checkout, "foreign", key=self.other_key)

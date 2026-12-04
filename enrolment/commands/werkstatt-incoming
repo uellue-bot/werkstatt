@@ -107,6 +107,14 @@ def refuse_rewritten_history(repo):
             raise Stop(f"the checkout has {os.path.join(common, name)}, which changes the parents git reads; "
                        "the check cannot sort its commits. Remove the grafts file, or for a shallow clone run "
                        "git fetch --unshallow, then check again")
+    # Remotes of the old files .git/remotes/ and .git/branches/ fetch into any ref, and git's
+    # configuration never shows them (review of w2, 3a)
+    for name in ("remotes", "branches"):
+        folder = os.path.join(common, name)
+        if os.path.isdir(folder) and os.listdir(folder):
+            raise Stop(f"the checkout has files in {os.path.join(common, name)}, remotes of git's old form that "
+                       "can fetch into the refs of upstream and that git config does not show; move them away "
+                       "(as remotes of git config, if they are needed), then check again")
 
 
 def git(repo, *args, check=True):
