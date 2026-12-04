@@ -10,6 +10,10 @@ Not run: it needs a person at the bot's browser. Until it has run, `werkstatt ad
 
 Not run by the builder: it needs an enrolled machine with a Claude token. What the code says: devvm's `setup-dev` sends standard input only with `--claude-token-file` (`/dev/null` otherwise), and `enrolment/enrol` reads and replaces the stored token only with `--claude-token-stdin`; without it, `~/.config/werkstatt/claude-oauth-token` is not touched. `werkstatt add` runs `setup-dev` without the option.
 
+## Not run for real: step 50-submodules as root through runuser
+
+The builder's report of 2026-12-04 said the unit tests cover the `runuser` path of `enrolment/place.d/50-submodules`; they did not: every test of the step replaced `as_user_prefix` (review of w2, finding 6). Since then one test reads the commands the step would start and checks that each git runs as `/usr/sbin/runuser -u USER -- /usr/bin/env -i HOME=…`; `runuser` itself needs root and was not run. The step has not run in an agent machine.
+
 ## Trial 2.3: submodules fetched over HTTPS only
 
 **From the documentation** (`git help config`, git 2.47.3, the version installed): "protocol.allow: If set, provide a user defined default policy for all protocols which don't explicitly have a policy (protocol.<name>.allow). By default, if unset, known-safe protocols (http, https, git, ssh) have a default policy of always, known-dangerous protocols (ext) have a default policy of never, and all other protocols (including file) have a default policy of user." So `-c protocol.allow=never -c protocol.https.allow=always` leaves HTTPS alone allowed; `-c` reaches the git processes the submodule command starts.
