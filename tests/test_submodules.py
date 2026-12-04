@@ -254,6 +254,50 @@ class Submodules(unittest.TestCase):
         self.assertEqual(self.step.resolved("https://github.com/x/y", "https://github.com/me/project"),
                          "https://github.com/x/y")
 
+    # Mutants that survived the review of w2: a test each
+
+    def test_a_path_through_a_link_out_of_the_checkout_is_not_used(self):
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(os.path.join(outside, "sub"))
+        os.symlink(outside, os.path.join(self.project, "link"))
+        self.assertIsNone(self.step.safe_path(self.project, "link"))
+        self.assertIsNone(self.step.safe_path(self.project, "link/sub"))
+
+    def test_no_hook_of_the_submodule_runs(self):
+        self.place((self.project, self.project_up))
+        hooks = os.path.join(git(self.sub(), "rev-parse", "--absolute-git-dir"), "hooks")
+        marker = os.path.join(self.tmp, "hook-ran")
+        os.makedirs(hooks, exist_ok=True)
+        with open(os.path.join(hooks, "post-checkout"), "w") as f:
+            f.write(f"#!/bin/sh\ntouch {marker}\n")
+        os.chmod(os.path.join(hooks, "post-checkout"), 0o755)
+        status, lines = self.place()
+        self.assertEqual(status, 0, lines)
+        self.assertEqual(self.head(self.sub()), self.head(self.crawler))
+        self.assertFalse(os.path.exists(marker))
+
+    def test_submodules_are_fetched_over_https_alone(self):
+        # A stand-in for git records the commands: the fetch of submodules allows HTTPS and nothing
+        # else, so that the test reaches no network
+        step = load()
+        step.as_user_prefix = lambda user, home: []
+        calls = []
+        orig = step.subprocess.run
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if "submodule" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, b"", b"")
+            return orig(cmd, **kw)
+        step.subprocess.run = run
+        self.addCleanup(setattr, step.subprocess, "run", orig)
+        step.place(pairs=[(self.project, self.project_up)], user="egg", home=self.home)
+        update = [c for c in calls if "submodule" in c and "update" in c]
+        self.assertEqual(len(update), 1, calls)
+        allows = [update[0][i + 1] for i, a in enumerate(update[0][:-1])
+                  if a == "-c" and update[0][i + 1].startswith("protocol.")]
+        self.assertEqual(allows, ["protocol.allow=never", "protocol.https.allow=always"])
+
     def test_every_git_runs_as_the_machines_user_through_runuser(self):
         # Review of w2, finding 6: the other tests replace as_user_prefix. runuser itself needs root,
         # so this test reads the commands the step would start; the real runuser is not run here.
