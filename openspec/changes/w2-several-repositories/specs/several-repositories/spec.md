@@ -96,7 +96,7 @@ The enrolment SHALL take one `--checkout`/`--upstream` pair per repository (row 
 
 ### Requirement: The instruction file holds a part per repository
 
-The placing step SHALL write a part per repository after the kaizen plugin's part, in the record's order, each under a heading that names the upstream, its commit and the checkout and says that the part holds for work in that checkout; it SHALL place a repository's `CLAUDE.md`, demoted, only when the parameter file holds `rules_<n>=<upstream> yes`, and otherwise say in one sentence that the repository has a `CLAUDE.md` that is material and not rules; without any `rules_<n>` line it SHALL place the first repository's rules and not the others' (decisions 9 and 10; question 2, which the principal's answer of 2026-12-04 did not cover: the lean).
+The placing step SHALL write a part per repository after the kaizen plugin's part, in the record's order, each under a heading that names the upstream, its commit and the checkout and says that the part holds for work in that checkout; it SHALL place a repository's `CLAUDE.md`, demoted, only when the parameter file holds `rules_<n>=<upstream> yes`, and otherwise say in one sentence that the repository has a `CLAUDE.md` that is material and not rules; without any `rules_<n>` line it SHALL place the first repository's rules and not the others' (decisions 9 and 10; question 2, 2026-12-04: "Go with your lean on 57. We refine if necessary").
 
 #### Scenario: A part cannot open another (security)
 
@@ -110,12 +110,27 @@ The placing step SHALL write a part per repository after the kaizen plugin's par
 
 ### Requirement: Submodules stay as recorded, and a changed one points at the machine's checkout
 
-The enrolment SHALL initialise, in each checkout, every submodule not initialised yet, over HTTPS only, and SHALL not move a submodule that is initialised. When an added repository's upstream is the address of a submodule of another checkout, compared in the one form after a relative address is resolved against that checkout's upstream, it SHALL give the submodule's folder a remote `local` whose address is the added repository's checkout, and say so in its output. It SHALL do nothing else to a submodule: fetching `local`, checking out a commit, and moving the outer repository's submodule after upstream took the change are the session's or the person's (question 1: "we add that project the normal way with fork etc like any other adjacent project, and let the submodule then point at whatever we are changing locally while working in the VM"; question 1 of w1: "Modama is already spread over submodules"; decision 11).
+The enrolment SHALL initialise, in each checkout, every submodule not initialised yet, over HTTPS only. When a repository of the machine is the project behind a submodule of another, compared in the one form after a relative address is resolved against the outer checkout's upstream, and the submodule's folder has no remote `local` yet, it SHALL give that folder a remote `local` whose address is the project's checkout, fetch it, check out the checkout's current commit, and print what it did and the line that undoes it, `git -C <outer checkout> submodule update -- <path>`; whatever the order of `--from`, `--add-repo`, `create` and `add`. When the folder holds uncommitted changes it SHALL leave it as it is, name it with what to do, and end non-zero. It SHALL move an initialised submodule in no other case; taking the change upstream and moving the submodule to the new upstream commit are the session's (question 1; the principal, 2026-12-04: "if we add a repo that is a submodule of another repo we already have, we let that submodule point at the new repo."; question 1 of w1: "Modama is already spread over submodules"; decision 11).
 
-#### Scenario: A submodule whose project is added (question 1)
+#### Scenario: A submodule whose project is added (question 1; the principal: "we let that submodule point at the new repo")
 
 - **WHEN** `me/project` has a submodule `crawler` at `../crawler`, and `create -n agent-1 --from https://github.com/me/project --add-repo https://github.com/me/crawler` ran
-- **THEN** `~/project/crawler` holds the commit `me/project` records, `~/crawler` is a repository of the machine with its fork and record entry, and `git -C ~/project/crawler remote get-url local` prints the path of `~/crawler`
+- **THEN** `~/crawler` is a repository of the machine with its fork and record entry, `git -C ~/project/crawler remote get-url local` prints the path of `~/crawler`, `~/project/crawler` is at the commit `~/crawler` is at, `git -C ~/project status` shows `crawler` as changed, and the enrolment's output names the undo line
+
+#### Scenario: The order does not matter (assumed)
+
+- **WHEN** the machine was made with `--from https://github.com/me/crawler` and later `werkstatt add -n agent-1 --add-repo https://github.com/me/project` runs
+- **THEN** `~/project/crawler` is pointed at `~/crawler` as in the scenario above
+
+#### Scenario: Uncommitted changes in the submodule's folder (assumed; nothing is discarded)
+
+- **WHEN** `~/project/crawler` holds a changed file and `werkstatt add -n agent-1 --add-repo https://github.com/me/crawler` runs
+- **THEN** the folder, its file and its commit are as before, the output names `~/project/crawler` and says to commit or stash there and run the same command again, the enrolment ends non-zero, and the second run, after a commit, points the submodule
+
+#### Scenario: Undone (the principal: "if it was wrong it is easy enough to revert")
+
+- **WHEN** after the pointing the session runs `git -C ~/project submodule update -- crawler`
+- **THEN** `~/project/crawler` is at the commit `me/project` records, and a later enrolment does not point it again, since the remote `local` exists
 
 #### Scenario: A submodule nobody changes (question 1: "by default a submodule is checked out as specified")
 
@@ -124,7 +139,7 @@ The enrolment SHALL initialise, in each checkout, every submodule not initialise
 
 #### Scenario: A second enrolment leaves a submodule alone (assumed)
 
-- **WHEN** the session checked out a commit of `local` in `~/project/crawler`, and `werkstatt add` runs the enrolment again
+- **WHEN** the session checked out another commit in `~/project/crawler` after the pointing, and `werkstatt add` runs the enrolment again
 - **THEN** `~/project/crawler` is still at that commit
 
 #### Scenario: A hostile submodule address (assumed; security)

@@ -4,7 +4,7 @@
 
 **Built:** `werkstatt create -n NAME --from URL --add-repo URL …` makes a machine with a primary repository, whose `.devvm/` defines the machine, and further repositories, named like Claude Code's `--add-dir`. `werkstatt add -n NAME --add-repo URL` adds one to an existing machine. Each repository gets its own fork, checkout and upstream; the machine's one GitHub token reaches all of the machine's forks and nothing else. The commands in the machine (`werkstatt-incoming`, `werkstatt-done`, `werkstatt-claude`) and the placed instruction file work per checkout.
 
-**Submodules:** checked out as the outer repository records them. To change one, add its project with `--add-repo` like any other; in the machine the submodule's folder gets a remote `local` that points at that checkout, so the session can try its commits in the outer repository. The change goes to the submodule's upstream; then the outer repository's submodule is moved to the new commit.
+**Submodules:** checked out as the outer repository records them. To change one, add its project with `--add-repo` like any other; the enrolment then points the submodule at that checkout (a remote `local` and the checkout's current commit), so the outer repository shows the submodule as changed. Undo: `git submodule update -- PATH` in the outer repository. The session takes the change to the submodule's upstream, then moves the submodule to the new upstream commit.
 
 **Changes for you:** one machine for work that spans repositories (Werkstatt's three, Modama). On GitHub's token form you select every fork `create` names. When `add` finds that the machine's token does not reach the new fork, you make a new token from the same pre-filled link for all the machine's forks and paste it once; the old one is named with the page where you delete it.
 
@@ -12,11 +12,9 @@
 
 **Testing:** after this piece is built, w1 and w2 are tested together: the hallway test, the impatient probe, the counts and your field test (your answer to question 1 of w1).
 
-**Decided by you (2026-12-04):** submodules as above (1); `--from` for the primary repository and `--add-repo` for the others, documented (3); a new token for all forks when one is missing, "do the needful" (4); two repositories of one name in a machine refused, several machines per upstream and fork allowed, each with its own name (5); devvm's `add-work` and one pair per repository (6); the field test with at least one submodule and at least two repositories (7). The what-is-what list is dropped from w1 and here.
+**Decided by you (2026-12-04):** submodules as above, the commands pointing a submodule at its added project (1); one part per repository in the instruction file, and another owner's `CLAUDE.md` only on your word at `[rules]`, default no: "Go with your lean on 57. We refine if necessary" (2); `--from` for the primary repository and `--add-repo` for the others, documented (3); a new token for all forks when one is missing, "do the needful" (4); two repositories of one name in a machine refused, several machines per upstream and fork allowed, each with its own name (5); devvm's `add-work` and one pair per repository (6); the field test with at least one submodule and at least two repositories (7). The what-is-what list is dropped from w1 and here.
 
-**To decide:**
-
-- **2** Whose `CLAUDE.md` goes into the instruction file: each repository's, as a part of its own in the order given, each saying it holds for its checkout only. For an upstream that is not yours (a library you fix), its `CLAUDE.md` is a stranger's text: `create` asks `[rules]`, default no; at no, the part says the file exists and is material, not rules. Your answer of 2026-12-04 did not cover this; the build goes on the lean.
+**To decide:** nothing. The build can start; devvm's `add-work` and the pairs (D4, D5) are devvm's change, built first.
 
 ## For agents
 
@@ -33,6 +31,7 @@ Not reviewed by a person. Written 2026-12-04 by an agent (Claude Code, Opus 5.5)
 **Premises nobody confirmed** (an agent's proposal unless marked):
 
 - The names `--add-repo` (the principal asked for a separate name, "See `--add-dir` of Claude"), `werkstatt add`, `devvm add-work`, the remote `local`, `[rules]`; the record's format.
+- What counts as the principal's own upstream for the default of `[rules]`: GitHub names the principal's account (`principal_id`, `principal_login`) as its owner. To refine: organisations of the principal's, such as `modama-rdm`, named once in `werkstatt init`.
 - A fine-grained token can select every fork a machine needs: GitHub's page names a limit of 50 tokens per account and no limit of repositories per token (read 2026-12-04; absence is not proof).
 - GitHub keeps a fine-grained token's value when its repositories are edited (not described on the page; trial 2.1).
 - `GET /repos/{owner}/{repo}` with the machine's token reports `permissions.push` for a selected fork and not for another (w1, trial 2.3).
