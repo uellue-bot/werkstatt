@@ -21,8 +21,8 @@ exists, in the order of the pairs:
      remote local whose address is that checkout, fetches it and checks out the checkout's current
      commit, detached. The outer repository then shows the submodule as changed, which is intended.
      Undo: git -C <outer checkout> submodule update -- <path>; the remote local stays, so no later
-     enrolment points it again. A folder with uncommitted changes (also untracked files) is left as
-     it is: the step names it, says to commit or stash there and run the enrolment again, and ends
+     enrolment points it again. A folder with uncommitted changes (also untracked files, and
+     ignored files the commit would overwrite: checkout --no-overwrite-ignore) is left as it is: the step names it, says to commit or stash there and run the enrolment again, and ends
      with status 1. Nothing is discarded.
 
 Paths are those git reports for the outer repository's gitlinks, used only after -- or as a folder
@@ -218,9 +218,20 @@ def point(m, checkout, links, repos, out):
             ok = False
             continue
         commit = m.git(target, "rev-parse", "--verify", "HEAD^{commit}")[1].strip()
+        m.git(folder, "fetch", "--quiet", "--no-write-fetch-head", target, commit)
+        # status does not list ignored files: an ignored file of the folder that the commit tracks is
+        # kept, and the checkout stops (review of w2, finding 1)
+        rc, _, err = m.git(folder, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", commit, check=False)
+        if rc != 0:
+            out.append(f"Not pointed: in the submodule {printable(folder)}, the commit of {printable(target)} would "
+                       f"overwrite files that are not committed there (ignored ones too); nothing in it was changed "
+                       f"or discarded. git said: {printable(' '.join(err.split()), 400)} Commit, move or remove them "
+                       "there, then run the enrolment again (the same werkstatt add, or devvm -n VM setup-dev on the "
+                       "workstation).")
+            ok = False
+            continue
         m.git(folder, "remote", "add", "local", target)
         m.git(folder, "fetch", "--quiet", "local")
-        m.git(folder, "checkout", "--quiet", "--detach", commit)
         out.append(f"Pointed the submodule {printable(folder)} at {printable(target)} (remote local, commit {commit}); "
                    f"the outer repository shows {printable(path)} as changed. Undo: git -C {printable(checkout)} "
                    f"submodule update -- {printable(path)}")

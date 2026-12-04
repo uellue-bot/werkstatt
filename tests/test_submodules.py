@@ -146,6 +146,36 @@ class Submodules(unittest.TestCase):
         self.assertEqual(status, 0, lines)
         self.assertEqual(git(self.sub(), "remote", "get-url", "local"), self.crawler)
 
+    def test_an_ignored_work_file_is_not_overwritten(self):
+        # Review of w2, finding 1: status does not list ignored files, and checkout overwrote one
+        git(self.crawler_up, "checkout", "-q", "--detach", self.recorded)
+        with open(os.path.join(self.crawler_up, ".gitignore"), "w") as f:
+            f.write("notes.txt\n")
+        git(self.crawler_up, "add", ".gitignore")
+        git(self.crawler_up, "commit", "-q", "-m", "ignore notes")
+        ignoring = git(self.crawler_up, "rev-parse", "HEAD")
+        git(self.crawler_up, "branch", "-q", "ignoring")
+        git(self.crawler_up, "checkout", "-q", "main")
+        with open(os.path.join(self.crawler_up, "notes.txt"), "w") as f:
+            f.write("upstream version\n")
+        git(self.crawler_up, "add", "notes.txt")
+        git(self.crawler_up, "commit", "-q", "-m", "track notes")
+        git(self.crawler, "pull", "-q", "upstream", "main")
+        self.place((self.project, self.project_up))
+        git(self.sub(), "fetch", "-q", "origin")
+        git(self.sub(), "checkout", "-q", "--detach", ignoring)
+        with open(os.path.join(self.sub(), "notes.txt"), "w") as f:
+            f.write("MY UNCOMMITTED WORK\n")
+        status, lines = self.place()
+        self.assertEqual(status, 1, lines)
+        with open(os.path.join(self.sub(), "notes.txt")) as f:
+            self.assertEqual(f.read(), "MY UNCOMMITTED WORK\n")
+        self.assertEqual(self.head(self.sub()), ignoring)
+        out = "\n".join(lines)
+        self.assertIn(self.sub(), out)
+        self.assertNotIn("Pointed the submodule", out)
+        self.assertNotIn("local", git(self.sub(), "remote").split())
+
     def test_undone_and_not_pointed_again(self):
         self.place()
         git(self.project, "submodule", "update", "--", "crawler")
