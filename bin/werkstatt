@@ -39,7 +39,8 @@ your login and number (from your own gh login), and the Werkstatt version to enr
 files and ~/.gitconfig are not changed. The bot's account must not be yours.
 A second run offers the file's values and says which lines changed.
 
-Undo the login: GH_CONFIG_DIR=~/.config/werkstatt/gh gh auth logout
+Undo the login: rm ~/.config/werkstatt/gh/hosts.yml (not gh auth logout: it can delete your
+own token from the system keyring). Runs on Linux only, where werkstatt keeps gh off the keyring.
 Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
 """
 
@@ -231,9 +232,25 @@ def child_env(drop=GH_VARIABLES, **extra):
     return env
 
 
+# gh keeps a login apart under GH_CONFIG_DIR only in its files, not in the system keyring: at
+# gh v2.46.0 (internal/config/config.go) Login calls activateUser, which runs
+# keyring.Delete("gh:github.com", ""), the slot of the principal's active token, also with
+# --insecure-storage; Logout deletes ("gh:github.com", "") and ("gh:github.com", USER); and
+# ActiveToken reads ("gh:github.com", "") when the configuration holds no token. On Linux gh's
+# keyring (zalando/go-keyring v0.2.4) is the Secret Service on the D-Bus session bus, which godbus
+# v5.1.0 finds through DBUS_SESSION_BUS_ADDRESS when that is set and not "autolaunch:"; an address
+# whose transport godbus does not know ("disabled:") makes every keyring call fail, and gh ignores
+# those failures. On macOS go-keyring runs /usr/bin/security by its path, which no variable keeps
+# from the login keychain: werkstatt refuses to run there (KEYRING_SAFE). For the same reason
+# werkstatt never runs gh auth logout.
+NO_KEYRING = {"DBUS_SESSION_BUS_ADDRESS": "disabled:"}
+KEYRING_SAFE = ("linux",)
+PLATFORM = sys.platform
+
+
 def bot_env():
-    """gh as the bot: Werkstatt's own login, no token or host of the environment."""
-    return child_env(GH_CONFIG_DIR=paths()["gh"], GH_PROMPT_DISABLED="1")
+    """gh as the bot: Werkstatt's own login, no token or host of the environment, no keyring."""
+    return child_env(GH_CONFIG_DIR=paths()["gh"], GH_PROMPT_DISABLED="1", **NO_KEYRING)
 
 
 def principal_env():
@@ -262,7 +279,7 @@ def gh_api(who, path, method="GET", fields=(), token=None):
         env = principal_env()
     else:
         scratch = tempfile.mkdtemp(prefix="werkstatt-gh-")
-        env = child_env(GH_CONFIG_DIR=scratch, GH_TOKEN=token, GH_PROMPT_DISABLED="1")
+        env = child_env(GH_CONFIG_DIR=scratch, GH_TOKEN=token, GH_PROMPT_DISABLED="1", **NO_KEYRING)
     try:
         proc = run(cmd, env, stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
     finally:
@@ -333,7 +350,9 @@ def init(argv):
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
     os.makedirs(p["gh"], mode=0o700, exist_ok=True)
     os.chmod(p["gh"], 0o700)
-    logout = f"GH_CONFIG_DIR={p['gh']} gh auth logout"
+    hosts = os.path.join(p["gh"], "hosts.yml")
+    logout = (f"rm {hosts} (not gh auth logout, which can delete your own token from the keyring); "
+              "to revoke it too, as the bot: Settings, Applications, Authorized OAuth Apps, GitHub CLI")
     say("Logging in as the bot with gh's browser login, kept in " + p["gh"] + ".")
     say("Open the link below in the browser profile where you are logged in as the bot, not as yourself.")
     proc = run(["gh", "auth", "login", "--hostname", "github.com", "--web", "--insecure-storage",
@@ -348,11 +367,12 @@ def init(argv):
         raise Stop("Your own gh is not logged in (gh api user failed): run gh auth login, then werkstatt init "
                    f"again. No settings were written; the bot's login stays in {p['gh']} ({logout} removes it).")
     if bot["id"] == me["id"]:
-        run(["gh", "auth", "logout", "--hostname", "github.com"], bot_env(), stdin=subprocess.DEVNULL,
-            capture_output=True, timeout=API_TIMEOUT)
+        # Werkstatt's own file by its path; not gh auth logout (see NO_KEYRING)
+        if os.path.lexists(hosts):
+            os.unlink(hosts)
         raise Stop(f"The browser logged in as {shown(bot.get('login'))}, the principal's account (yours), not a bot's. "
-                   "That login was logged out of Werkstatt's folder again; no settings were written. Run werkstatt "
-                   "init again in the browser profile of the bot.")
+                   f"That login was removed from Werkstatt's folder again ({hosts}); no settings were written. Run "
+                   "werkstatt init again in the browser profile of the bot.")
     bot_login, bot_id = shown(bot.get("login", "")), str(bot["id"])
     email = bot.get("email") or f"{bot_id}+{bot_login}@users.noreply.github.com"
     new = {}
@@ -859,6 +879,11 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__, end="")
         return 0 if argv else 2
+    if argv[0] in ("init", "create") and argv[1:] not in (["-h"], ["--help"]) and PLATFORM not in KEYRING_SAFE:
+        print(f"werkstatt {argv[0]} runs on Linux only: on {shown(PLATFORM)} the bot's gh could delete or read your "
+              "own gh token in the system keyring (on macOS through /usr/bin/security), which werkstatt cannot "
+              "prevent there. Nothing was done.", file=sys.stderr)
+        return 1
     try:
         if argv[0] == "init":
             return init(argv[1:])

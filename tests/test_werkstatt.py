@@ -306,7 +306,47 @@ class Init(Base):
         self.assertFalse(os.path.exists(os.path.join(self.conf, "gh", "hosts.yml")))
         self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
         self.assertFalse(os.path.exists(os.path.join(self.conf, "enrol-params")))
-        self.assertTrue([r for r in self.bot_calls() if r["args"][:2] == ["auth", "logout"]])
+        # Review of w1, finding 1: gh auth logout deletes keyring entries of the principal's
+        # (gh v2.46.0, internal/config/config.go, Logout); Werkstatt's file is removed by its path
+        self.assertFalse([r for r in self.calls("gh") if r["args"][:2] == ["auth", "logout"]])
+
+    def test_the_bots_gh_cannot_reach_the_keyring(self):
+        # Review of w1, finding 1: gh's Login runs keyring.Delete("gh:github.com", "") whatever
+        # GH_CONFIG_DIR says; on Linux its keyring is the Secret Service on the D-Bus session bus,
+        # which an address with no transport makes unreachable.
+        self.init()
+        self.write_settings()
+        self.create()
+        bot = [r for r in self.calls("gh") if r["env"].get("GH_CONFIG_DIR")]
+        self.assertTrue(bot)
+        for r in bot:
+            self.assertEqual(r["env"].get("DBUS_SESSION_BUS_ADDRESS"), "disabled:", r["args"])
+        for r in self.calls("gh"):
+            if not r["env"].get("GH_CONFIG_DIR"):
+                self.assertNotEqual(r["env"].get("DBUS_SESSION_BUS_ADDRESS"), "disabled:", r["args"])
+
+    def test_a_system_other_than_linux_is_refused(self):
+        import contextlib
+        import importlib.machinery
+        import importlib.util
+        import io
+        loader = importlib.machinery.SourceFileLoader("werkstatt_cmd", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_cmd", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        from unittest import mock
+        for system in ("darwin", "win32", "freebsd14"):
+            module.PLATFORM = system
+            for argv in (["init"], ["create", "--from", "https://github.com/me/project"]):
+                err = io.StringIO()
+                # In this process too, only the stand-ins and this test's HOME can be reached
+                with mock.patch.dict(os.environ, self.env(), clear=True), \
+                        mock.patch.object(sys, "stdin", io.StringIO("")), \
+                        contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    status = module.main(argv)
+                self.assertEqual(status, 1, system)
+                self.assertIn("Linux", err.getvalue())
+        self.assertEqual(self.records(), [])
 
     def test_nothing_of_the_principals_is_changed(self):
         self.principals_files()
@@ -324,7 +364,8 @@ class Init(Base):
         self.assertEqual(s.status, 1, s.out)
         self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
         self.assertFalse(os.path.exists(os.path.join(self.conf, "enrol-params")))
-        self.assertIn(f"GH_CONFIG_DIR={os.path.join(self.conf, 'gh')} gh auth logout", s.out)
+        # How to remove the login: the file, not gh auth logout (review of w1, finding 1)
+        self.assertIn(f"rm {os.path.join(self.conf, 'gh', 'hosts.yml')}", s.out)
 
     def test_a_second_init_offers_the_files_values_and_names_changed_lines(self):
         self.init({"bot-name": "Egg the Bot"})
