@@ -254,6 +254,26 @@ class Submodules(unittest.TestCase):
         self.assertEqual(self.step.resolved("https://github.com/x/y", "https://github.com/me/project"),
                          "https://github.com/x/y")
 
+    def test_every_git_runs_as_the_machines_user_through_runuser(self):
+        # Review of w2, finding 6: the other tests replace as_user_prefix. runuser itself needs root,
+        # so this test reads the commands the step would start; the real runuser is not run here.
+        step = load()
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        orig = step.subprocess.run
+        step.subprocess.run = run
+        self.addCleanup(setattr, step.subprocess, "run", orig)
+        step.place(pairs=[(self.project, self.project_up), (self.crawler, self.crawler_up)], user="egg",
+                   home="/home/egg")
+        self.assertTrue(calls)
+        for cmd in calls:
+            self.assertEqual(cmd[:6], ["/usr/sbin/runuser", "-u", "egg", "--", "/usr/bin/env", "-i"], cmd)
+            self.assertIn("HOME=/home/egg", cmd)
+            self.assertEqual(cmd[cmd.index("/usr/bin/git"):][:2], ["/usr/bin/git", "-C"], cmd)
+
 
 if __name__ == "__main__":
     unittest.main()
