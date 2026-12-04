@@ -66,6 +66,9 @@ GIT = "/usr/bin/git"
 SSH_KEYGEN = "/usr/bin/ssh-keygen"
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+# The user's git configuration, where url.<base>.insteadOf would rewrite where a fetch goes
+USER_CONFIGS = [os.path.join(os.path.expanduser("~"), ".gitconfig"),
+                os.path.join(os.path.expanduser("~"), ".config", "git", "config")]
 REPO_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 GIT_SECONDS = 120
 MAX_COMMITS = 20000      # commits of HEAD..REF the check sorts; more is refused
@@ -202,6 +205,33 @@ def upstream_remotes(repo, url):
     return names
 
 
+def refuse_other_addresses(repo, names, url):
+    """An upstream remote must fetch from the recorded upstream alone (review of w2, 3b): git fetches
+    from the first of several remote.<name>.url values, and url.<base>.insteadOf of the checkout or of
+    the user's configuration rewrites the address. pushurl and pushInsteadOf change only pushes."""
+    for name in names:
+        values = git(repo, "config", "--get-all", f"remote.{name}.url", check=False).stdout.decode(
+            "utf-8", "replace").splitlines()
+        if values != [url]:
+            raise Stop(f"the remote {printable(name)} has the addresses {printable(', '.join(values), 300)}; git "
+                       f"fetches from the first, so nothing can pass as from upstream. Keep one, "
+                       f"{printable(url, 300)} (git remote set-url {printable(name)} URL), then fetch and check again")
+    sources = [("the checkout's configuration", ["-C", repo, "config", "--local"])]
+    sources += [(path, ["config", "--file", path]) for path in USER_CONFIGS if os.path.isfile(path)]
+    for where, args in sources:
+        try:
+            proc = subprocess.run([GIT, *args, "--get-regexp", r"^url\..*\.insteadof$"], env=git_env(),
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise Stop(f"git did not finish within {GIT_SECONDS} seconds")
+        for line in proc.stdout.decode("utf-8", "replace").splitlines():
+            key, _, prefix = line.partition(" ")
+            if prefix and url.startswith(prefix):
+                raise Stop(f"{printable(where, 300)} rewrites the upstream address with {printable(key, 300)} = "
+                           f"{printable(prefix, 300)}, so git fetches upstream from elsewhere; remove that line "
+                           "(git config --unset), then fetch and check again")
+
+
 def fetch_destinations(repo):
     """{remote: [destination of each fetch refspec]} of the checkout's configuration; every remote
     git knows is a key, also one without a fetch line."""
@@ -272,6 +302,7 @@ def check(ref, entry, repo):
     if not names:
         raise Stop(f"the checkout has no remote with the upstream URL {printable(url, 300)}, so nothing can "
                    "pass as from upstream; add it with git remote add upstream URL and git fetch upstream")
+    refuse_other_addresses(repo, names, url)
     upstream_refs = tracking_refs(repo, names)
     if not upstream_refs:
         raise Stop(f"the remote {' '.join(names)} has no remote-tracking refs; run git fetch {names[0]} first")

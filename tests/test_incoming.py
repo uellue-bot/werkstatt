@@ -73,6 +73,7 @@ class Incoming(unittest.TestCase):
         self.cmd.RECORD = self.record
         self.cmd.OWN_KEY = self.own_key_file
         self.cmd.ACCEPTED = os.path.join(self.home, ".local", "state", "werkstatt", "accepted-tips")
+        self.cmd.USER_CONFIGS = [os.path.join(self.home, ".gitconfig")]   # not the machine's own
 
     def write_record(self, upstream, bot_fork):
         with open(self.record, "w") as f:
@@ -291,6 +292,36 @@ class Incoming(unittest.TestCase):
             self.assertEqual(status, 2, name)
             self.assertIn(name.split("/")[-1], err)
             os.unlink(path)
+
+    def test_an_upstream_remote_that_fetches_from_elsewhere_stops_the_check(self):
+        # Review of w2, 3b: git fetches from the first of two addresses, and insteadOf rewrites it
+        fork, foreign = self.fork_with_a_foreign_commit()
+        user_config = os.path.join(self.home, ".gitconfig")
+        self.cmd.USER_CONFIGS = [user_config]
+        for where, args in (("two addresses", ["remote.upstream.url"]),
+                            ("insteadOf", [f"url.{fork}.insteadOf", self.upstream]),
+                            ("insteadOf of the user", [f"url.{fork}.insteadOf", self.upstream])):
+            if where == "two addresses":
+                git(self.checkout, "config", "--replace-all", "remote.upstream.url", fork)
+                git(self.checkout, "config", "--add", "remote.upstream.url", self.upstream)
+            elif where == "insteadOf":
+                git(self.checkout, "config", *args)
+            else:
+                git(self.checkout, "config", "--file", user_config, *args)
+            git(self.checkout, "-c", "protocol.file.allow=always", "fetch", "-q", "upstream") \
+                if where != "insteadOf of the user" else None
+            status, out, err = self.check("upstream/main")
+            self.assertEqual(status, 2, (where, out, err))
+            self.assertIn("upstream", err)
+            # back to one address, no rewrite
+            git(self.checkout, "config", "--replace-all", "remote.upstream.url", self.upstream)
+            subprocess.run(["git", "config", "--unset-all", f"url.{fork}.insteadOf"], cwd=self.checkout,
+                           env=GIT_ENV, capture_output=True)
+            if os.path.exists(user_config):
+                os.unlink(user_config)
+        # A push address changes nothing of what is fetched
+        git(self.checkout, "config", "remote.upstream.pushurl", fork)
+        self.assertEqual(self.check("main")[0], 0)
 
     def test_a_legacy_remote_file_stops_the_check(self):
         # Review of w2, 3a: a remote of .git/remotes/ that git's configuration never shows
