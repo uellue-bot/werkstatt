@@ -205,11 +205,22 @@ def write_file(path, text):
         raise
 
 
-def params_text(s):
-    return ("# The enrolment's parameters, written by werkstatt from site.env; no secret.\n"
+PARAMS_OWN = ("bot_name", "bot_email", "bot_login", "principal_id", "principal_login")
+
+
+def params_text(s, path):
+    """The enrolment's parameter file: the five lines from the settings, and every other line of the
+    file as it was (such as plugin_dir, added by hand)."""
+    kept = []
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            kept = [line for line in f.read().splitlines()
+                    if line.strip() and not line.startswith("# The enrolment's parameters")
+                    and line.partition("=")[0].strip() not in PARAMS_OWN]
+    return ("# The enrolment's parameters, written by werkstatt init from site.env; no secret.\n"
             f"bot_name={s['WERKSTATT_BOT_NAME']}\nbot_email={s['WERKSTATT_BOT_EMAIL']}\n"
             f"bot_login={s['WERKSTATT_BOT_LOGIN']}\nprincipal_id={s['WERKSTATT_PRINCIPAL_ID']}\n"
-            f"principal_login={s['WERKSTATT_PRINCIPAL_LOGIN']}\n")
+            f"principal_login={s['WERKSTATT_PRINCIPAL_LOGIN']}\n" + "".join(line + "\n" for line in kept))
 
 
 # --- children -------------------------------------------------------------------------------------
@@ -376,7 +387,7 @@ def init(argv):
                    f"to remove it: {logout}")
     write_file(p["site"], "# Werkstatt's settings, written by werkstatt init; read as text, no secret.\n"
                + "".join(f"{name}='{new[name]}'\n" for name in NAMES))
-    write_file(p["params"], params_text(new))
+    write_file(p["params"], params_text(new, p["params"]))
     if old:
         changed = [n for n in NAMES if old.get(n) != new[n]]
         say(f"changed: {', '.join(changed)}" if changed else "No line changed.")
@@ -721,7 +732,8 @@ class Create:
         if self.claude_token:
             args += ["--claude-token-file", self.claude_token]
         confirm("enrol", f"Run the enrolment: devvm {shlex.join(args)}?")
-        write_file(p["params"], params_text(self.s))
+        if not os.path.exists(p["params"]):   # written by init; made again from site.env when gone
+            write_file(p["params"], params_text(self.s, p["params"]))
         proc = devvm(args)
         if proc.returncode != 0:
             raise Stop(f"devvm setup-dev ended with status {proc.returncode}.", proc.returncode)

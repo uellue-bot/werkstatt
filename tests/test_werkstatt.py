@@ -337,6 +337,17 @@ class Init(Base):
         self.assertIn("changed: WERKSTATT_ENROL_SOURCE", s.out)
         self.assertNotIn("changed: WERKSTATT_BOT_NAME", s.out)
 
+    def test_a_line_added_by_hand_to_the_parameter_file_stays(self):
+        self.init()
+        with open(os.path.join(self.conf, "enrol-params"), "a") as f:
+            f.write("plugin_dir=plugins/kaizen\n")
+        self.init({"bot-name": "Egg the Bot"})
+        with open(os.path.join(self.conf, "enrol-params")) as f:
+            params = f.read()
+        self.assertIn("plugin_dir=plugins/kaizen\n", params)
+        self.assertIn("bot_name=Egg the Bot\n", params)
+        self.assertEqual(params.count("bot_name="), 1)
+
     def test_values_that_are_not_settings_are_asked_again(self):
         s = self.init({"bot-email": ["not an address", ""], "enrol-source": ["http://x/y", ""],
                        "bot-name": ["a\x1bb", ""]})
