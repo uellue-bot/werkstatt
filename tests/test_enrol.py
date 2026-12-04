@@ -173,10 +173,10 @@ class Enrol(unittest.TestCase):
         status, out = self.enrol(token=TOKEN)
         self.assertEqual(status, 0, out)
         ran = [line.split()[0] for line in self.calls().splitlines() if not line.startswith("stdin of")]
-        self.assertEqual(ran, ["20-installs", "30-claudes-home", "40-reading-helper"])
+        self.assertEqual(ran, ["20-installs", "30-claudes-home", "40-reading-helper", "50-submodules"])
         args = " ".join(self.argv)
         self.assertIn(f"30-claudes-home {args}\n", self.calls())
-        for step in ("10-machine", "20-installs", "30-claudes-home", "40-reading-helper"):
+        for step in ("10-machine", "20-installs", "30-claudes-home", "40-reading-helper", "50-submodules"):
             self.assertIn(f"== enrolment step {step}", out)
         rec = self.record()
         self.assertEqual((rec["vm"], rec["commit"], rec["upstream"], rec["checkout"]),
