@@ -272,6 +272,27 @@ class Settings(Base):
             self.assertIn("werkstatt init", s.out)
             self.assertEqual(self.records(), [], new)
 
+    def test_no_system_is_refused_by_name(self):
+        # The keyring work-around is gone with the token file (the principal, 2026-12-04), and with it
+        # the refusal of systems other than Linux
+        import contextlib
+        import importlib.machinery
+        import importlib.util
+        import io
+        from unittest import mock
+        loader = importlib.machinery.SourceFileLoader("werkstatt_sys", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_sys", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        module.PLATFORM = "darwin"
+        err = io.StringIO()
+        # Only the stand-ins and this test's HOME can be reached from this process
+        with mock.patch.dict(os.environ, self.env(), clear=True), mock.patch.object(sys, "stdin", io.StringIO("")), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            module.main(["create", "--from", "https://github.com/me/project"])
+        self.assertNotIn("Linux", err.getvalue())
+        self.assertIn("werkstatt init", err.getvalue())
+
     def test_no_settings_yet(self):
         s = self.create()
         self.assertEqual(s.status, 1, s.out)
