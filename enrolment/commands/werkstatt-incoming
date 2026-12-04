@@ -16,7 +16,9 @@ werkstatt-incoming REF sorts every commit of HEAD..REF in that checkout into one
 in this order:
 
   from upstream  a remote-tracking ref of the remote whose URL is this checkout's recorded
-                 upstream reaches it (the command does not fetch: run git fetch upstream first)
+                 upstream, one its own fetch refspecs write, reaches it (the command does not
+                 fetch: run git fetch upstream first); another remote named upstream/... or
+                 fetching into refs/remotes/upstream/ stops the check with status 2
   own            signed with this machine's key, /etc/werkstatt/own-key
   accepted       a branch tip the principal accepted reaches it (the list below)
   foreign        none of these
@@ -192,11 +194,44 @@ def upstream_remotes(repo, url):
     return names
 
 
+def fetch_destinations(repo):
+    """{remote: [destination of each fetch refspec]} of the checkout's configuration; every remote
+    git knows is a key, also one without a fetch line."""
+    found = {}
+    proc = git(repo, "config", "--get-regexp", r"^remote\..*\.(url|fetch|pushurl)$", check=False)
+    for line in proc.stdout.decode("utf-8", "replace").splitlines():
+        key, _, value = line.partition(" ")
+        name, _, field = key[len("remote."):].rpartition(".")
+        dests = found.setdefault(name, [])
+        if field == "fetch" and not value.startswith("^"):
+            dests.append(value.lstrip("+").partition(":")[2])
+    return found
+
+
+def overlaps(pattern, prefix):
+    """Whether a refspec destination (a ref, or a pattern with one *) can write a ref under prefix."""
+    base = pattern.split("*", 1)[0]
+    return base.startswith(prefix) or ("*" in pattern and prefix.startswith(base))
+
+
 def tracking_refs(repo, names):
+    """The refs that the fetch refspecs of the upstream remotes themselves write (review of w2, finding
+    3). Another remote whose name starts with <name>/, or whose refspec writes under
+    refs/remotes/<name>/, stops the check: its refs could not be told from upstream's."""
+    dests = fetch_destinations(repo)
     refs = []
     for name in names:
-        out = git(repo, "for-each-ref", "--format=%(refname)", f"refs/remotes/{name}/").stdout.decode()
-        refs += [r for r in out.splitlines() if r]
+        prefix = f"refs/remotes/{name}/"
+        for other, theirs in dests.items():
+            if other in names:
+                continue
+            if other.startswith(name + "/") or any(overlaps(d, prefix) for d in theirs):
+                raise Stop(f"the remote {printable(other)} can write refs under {prefix}, where the upstream remote "
+                           f"{printable(name)} keeps its refs, so nothing there can pass as from upstream; remove or "
+                           f"rename that remote (git remote remove {printable(other)}), or correct its fetch line")
+        patterns = [re.compile(re.escape(d).replace(r"\*", ".*")) for d in dests.get(name, []) if d.startswith("refs/")]
+        out = git(repo, "for-each-ref", "--format=%(refname)", prefix).stdout.decode()
+        refs += [r for r in out.splitlines() if r and any(p.fullmatch(r) for p in patterns)]
     return refs
 
 

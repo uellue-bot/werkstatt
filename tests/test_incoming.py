@@ -178,6 +178,42 @@ class Incoming(unittest.TestCase):
         self.assertEqual(status, 0, out)
         self.assertIn("1 from upstream", out)
 
+    def fork_with_a_foreign_commit(self):
+        fork = os.path.join(self.tmp, "fork")
+        git(self.tmp, "clone", "-q", "--bare", self.upstream, fork)
+        work = os.path.join(self.tmp, "fork-work")
+        git(self.tmp, "clone", "-q", fork, work)
+        foreign = self.commit(work, "egg: foreign on the fork")
+        git(work, "push", "-q", "origin", "HEAD:main")
+        return fork, foreign
+
+    def test_a_remote_named_below_upstream_is_refused(self):
+        # Review of w2, finding 3: refs/remotes/upstream/x/* were counted as upstream's
+        fork, foreign = self.fork_with_a_foreign_commit()
+        git(self.checkout, "remote", "add", "upstream/x", fork)
+        git(self.checkout, "fetch", "-q", "upstream/x")
+        status, out, err = self.check("upstream/x/main")
+        self.assertEqual(status, 2, out + err)
+        self.assertIn("upstream/x", err)
+        self.assertNotIn("from upstream", out)
+
+    def test_another_remotes_refspec_into_upstreams_refs_is_refused(self):
+        fork, foreign = self.fork_with_a_foreign_commit()
+        git(self.checkout, "remote", "set-url", "origin", fork)
+        git(self.checkout, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/upstream/fork/*")
+        git(self.checkout, "fetch", "-q", "origin")
+        status, out, err = self.check("upstream/fork/main")
+        self.assertEqual(status, 2, out + err)
+        self.assertIn("origin", err)
+
+    def test_a_ref_upstreams_refspecs_do_not_write_is_not_upstream(self):
+        fork, foreign = self.fork_with_a_foreign_commit()
+        git(self.checkout, "fetch", "-q", fork, f"+refs/heads/main:refs/remotes/upstream/planted")
+        git(self.checkout, "config", "--replace-all", "remote.upstream.fetch", "+refs/heads/main:refs/remotes/upstream/main")
+        status, out, _ = self.check("upstream/planted")
+        self.assertEqual(status, 1, out)
+        self.assertIn(foreign, out)
+
     def test_no_remote_with_the_upstream_url_passes_nothing(self):
         self.write_record("https://github.com/principal/elsewhere", "no")
         self.commit(self.upstream, "upstream: second")
