@@ -82,12 +82,14 @@ class Answer(Exception):
 def api(state, login, token, method, path, fields):
     if login is None:
         raise Answer(401, {"message": "Bad credentials"})
-    m =re.fullmatch(r"repos/([^/]+)/([^/]+)(/.*)?", path)
+    m = re.fullmatch(r"repos/([^/]+)/([^/]+)(/.*)?", path)
     if path == "user" and method == "GET":
         u = user(state, login)
         headers = {}
         if token and state["tokens"][token].get("expires"):
             headers["github-authentication-token-expiration"] = state["tokens"][token]["expires"]
+        if token and "scopes" in state["tokens"][token]:   # a classic token: GitHub names its scopes
+            headers["X-Oauth-Scopes"] = state["tokens"][token]["scopes"]
         raise Answer(200, {"login": login, "id": u["id"], "name": u.get("name"), "email": u.get("email")},
                      headers)
     if path == "user/repository_invitations" and method == "GET":

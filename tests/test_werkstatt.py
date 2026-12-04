@@ -28,7 +28,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "bin", "werkstatt")
 FAKE = os.path.join(REPO, "tests", "werkstatt_fake.py")
 
-ADMIN = "gho_STUBADMINTOKEN0123456789abcdef"
+ADMIN = "ghp_STUBADMINTOKEN0123456789abcdef"   # the bot's administrative token, a classic one
+ME_TOKEN = "ghp_PRINCIPALSTOKEN0123456789abcdef"
 GOOD = "github_pat_11GOOD_machine_token_0123456789"
 STABLE = "a" * 40
 _NOW = datetime.datetime.now(datetime.timezone.utc)
@@ -53,7 +54,12 @@ def base_state():
                   "someone": {"id": 333}},
         "repos": {"me/project": {"id": 1000, "owner": "me", "name": "project", "private": False,
                                  "has_issues": True, "description": "The crawler"}},
-        "tokens": {GOOD: {"login": "egg-bot", "repos": ["egg-bot/project"], "expires": ENDS},
+        "tokens": {ADMIN: {"login": "egg-bot", "scopes": "repo"},
+                   ME_TOKEN: {"login": "me", "scopes": "repo"},
+                   "ghp_DELETE0123456789abcdef": {"login": "egg-bot", "scopes": "delete_repo, repo"},
+                   "ghp_ADMINORG0123456789abcdef": {"login": "egg-bot", "scopes": "admin:org, repo"},
+                   "ghp_PUBLIC0123456789abcdef": {"login": "egg-bot", "scopes": "public_repo"},
+                   GOOD: {"login": "egg-bot", "repos": ["egg-bot/project"], "expires": ENDS},
                    "ghp_CLASSIC0123456789": {"login": "egg-bot", "repos": ["egg-bot/project"]},
                    "github_pat_OTHER0123456789": {"login": "someone", "repos": []},
                    "github_pat_NOWRITE0123456789": {"login": "egg-bot", "repos": []},
@@ -128,6 +134,7 @@ class Session:
         if tty:
             os.close(master)
         test.check_nothing_deleted()
+        test.check_gh_token()
 
     def close_input(self):
         if self.tty:
@@ -157,6 +164,10 @@ class Base(unittest.TestCase):
         self.state_file = os.path.join(self.tmp, "state.json")
         self.record_file = os.path.join(self.tmp, "record.jsonl")
         self.set_state(base_state())
+        # The stand-ins must be what the command finds, never the machine's own gh
+        found = shutil.which("gh", path=self.env()["PATH"])
+        if found != os.path.join(self.stubs, "gh"):
+            raise RuntimeError(f"the stand-in gh is not found first on the test's PATH, but {found}; stopping")
 
     def env(self, extra=None):
         env = {"HOME": self.home, "PATH": self.stubs + ":/usr/bin:/bin", "LANG": "C.UTF-8",
@@ -195,15 +206,15 @@ class Base(unittest.TestCase):
             self.assertNotIn("destroy", r["args"], r["args"])
             self.assertNotIn("delete", r["args"], r["args"])
 
-    def write_settings(self, text=SETTINGS, logged_in="egg-bot"):
-        os.makedirs(os.path.join(self.conf, "gh"), mode=0o700, exist_ok=True)
+    def write_settings(self, text=SETTINGS, token=ADMIN):
+        os.makedirs(self.conf, exist_ok=True)
         with open(os.path.join(self.conf, "site.env"), "w") as f:
             f.write(text)
-        if logged_in:
-            path = os.path.join(self.conf, "gh", "hosts.yml")
-            with open(path, "w") as f:
-                f.write(f"github.com:\n    user: {logged_in}\n    oauth_token: {ADMIN}\n")
-            os.chmod(path, 0o600)
+        if token:
+            path = os.path.join(self.conf, "bot-token")
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(token + "\n")
 
     def create(self, answers=None, args=None, **kw):
         a = dict(ALL_YES)
@@ -212,7 +223,21 @@ class Base(unittest.TestCase):
                        a, **kw)
 
     def bot_calls(self):
-        return [r for r in self.calls("gh") if r["env"].get("GH_CONFIG_DIR")]
+        return [r for r in self.calls("gh") if r["env"].get("GH_TOKEN") == ADMIN]
+
+    def check_gh_token(self):
+        """The administrative token reaches only the bot's gh calls, as GH_TOKEN, with a GH_CONFIG_DIR of
+        no stored login; never an argument, standard input, another variable or another program."""
+        for r in self.records():
+            self.assertNotIn(ADMIN, json.dumps(r["args"]) + r["stdin"], r["args"])
+            where = [k for k, v in r["env"].items() if ADMIN in v]
+            if where:
+                self.assertEqual((r["prog"], where), ("gh", ["GH_TOKEN"]), r["args"])
+                self.assertEqual(r["args"][0], "api", r["args"])
+                folder = r["env"].get("GH_CONFIG_DIR", "")
+                self.assertTrue(folder and not folder.startswith(self.home), folder)
+        for r in self.calls("gh"):
+            self.assertNotEqual(r["args"][:1], ["auth"], r["args"])
 
 
 class Settings(Base):
@@ -257,8 +282,8 @@ class Settings(Base):
 
 class Init(Base):
 
-    INIT_YES = {"bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "", "principal-login": "",
-                "principal-id": "", "enrol-source": "", "init": "y"}
+    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
+                "principal-login": "", "principal-id": "", "enrol-source": "", "init": "y"}
 
     def init(self, answers=None, **kw):
         a = dict(self.INIT_YES)
@@ -283,9 +308,17 @@ class Init(Base):
     def test_a_first_init(self):
         s = self.init()
         self.assertEqual(s.status, 0, s.out)
-        gh_dir = os.path.join(self.conf, "gh")
-        self.assertEqual(stat.S_IMODE(os.stat(gh_dir).st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(gh_dir, "hosts.yml")).st_mode), 0o600)
+        # The administrative token, pasted, kept in Werkstatt's own file (the principal, 2026-12-04)
+        token = os.path.join(self.conf, "bot-token")
+        self.assertEqual(stat.S_IMODE(os.lstat(token).st_mode), 0o600)
+        with open(token) as f:
+            self.assertEqual(f.read().strip(), ADMIN)
+        self.assertFalse(os.path.exists(os.path.join(self.conf, "gh")))
+        link = next(w for w in s.out.split() if w.startswith("https://github.com/settings/tokens/new?"))
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        self.assertEqual(query["scopes"], ["repo"])
+        self.assertIn("Werkstatt", query["description"][0])
+        self.assertEqual(set(query), {"scopes", "description"})
         with open(os.path.join(self.conf, "site.env")) as f:
             site = f.read()
         for line in ["WERKSTATT_BOT_LOGIN='egg-bot'", "WERKSTATT_BOT_ID='222'", "WERKSTATT_BOT_NAME='Egg Bot'",
@@ -299,63 +332,49 @@ class Init(Base):
                          sorted(["bot_name=Egg Bot", "bot_email=222+egg-bot@users.noreply.github.com",
                                  "bot_login=egg-bot", "principal_id=111", "principal_login=me"]))
         self.assertIn("werkstatt create", s.last_lines(3))
-        self.assertIn("'repo'", s.out)   # the scopes gh auth status reports
+        self.assertIn("repo", s.out)   # the scopes GitHub reports for the token
         self.assertEqual(s.asked, list(self.INIT_YES))
-        login = [r for r in self.calls("gh") if r["args"][:2] == ["auth", "login"]]
-        self.assertEqual(len(login), 1)
-        self.assertEqual(login[0]["env"]["GH_CONFIG_DIR"], gh_dir)
-        self.assertIn("--insecure-storage", login[0]["args"])
-        self.assertIn("--web", login[0]["args"])
+        self.assertFalse([r for r in self.calls("gh") if r["args"][:1] == ["auth"]])
 
     def test_the_principals_own_account_is_refused_as_the_bot(self):
-        self.change_state(lambda s: s.update(browser_login="me"))
-        s = self.init()
+        s = self.init({"bot-token": [ME_TOKEN, ""]})
         self.assertEqual(s.status, 1, s.out)
-        self.assertIn("principal's account", s.out)
-        self.assertFalse(os.path.exists(os.path.join(self.conf, "gh", "hosts.yml")))
-        self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
-        self.assertFalse(os.path.exists(os.path.join(self.conf, "enrol-params")))
-        # Review of w1, finding 1: gh auth logout deletes keyring entries of the principal's
-        # (gh v2.46.0, internal/config/config.go, Logout); Werkstatt's file is removed by its path
-        self.assertFalse([r for r in self.calls("gh") if r["args"][:2] == ["auth", "logout"]])
+        self.assertIn("your own account", s.out)
+        self.assertEqual(s.asked.count("bot-token"), 2)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertNotIn(ME_TOKEN, s.out)
 
-    def test_the_bots_gh_cannot_reach_the_keyring(self):
-        # Review of w1, finding 1: gh's Login runs keyring.Delete("gh:github.com", "") whatever
-        # GH_CONFIG_DIR says; on Linux its keyring is the Secret Service on the D-Bus session bus,
-        # which an address with no transport makes unreachable.
+    def test_a_token_with_too_much_or_too_little_is_refused(self):
+        # The principal, 2026-12-04: repo, and no delete_repo, admin:org or other admin scope; a
+        # fine-grained token is refused (administering a repository allows deleting it)
+        for bad, said in (("ghp_DELETE0123456789abcdef", "delete_repo"),
+                          ("ghp_ADMINORG0123456789abcdef", "admin:org"),
+                          ("ghp_PUBLIC0123456789abcdef", "lacks the scope repo"),
+                          (GOOD, "fine-grained"),
+                          ("gho_OAUTHAPP0123456789abcdef", "classic")):
+            self.set_state(base_state())
+            s = self.init({"bot-token": [bad, ADMIN]})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertIn(said, s.out, bad)
+            self.assertEqual(s.asked.count("bot-token"), 2, bad)
+            self.assertNotIn(bad, s.out)
+            with open(os.path.join(self.conf, "bot-token")) as f:
+                self.assertEqual(f.read().strip(), ADMIN)
+
+    def test_the_token_is_not_echoed_at_a_terminal(self):
+        s = self.init(tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(ADMIN, s.out)
+
+    def test_a_second_init_keeps_the_token_on_enter(self):
         self.init()
-        self.write_settings()
-        self.create()
-        bot = [r for r in self.calls("gh") if r["env"].get("GH_CONFIG_DIR")]
-        self.assertTrue(bot)
-        for r in bot:
-            self.assertEqual(r["env"].get("DBUS_SESSION_BUS_ADDRESS"), "disabled:", r["args"])
-        for r in self.calls("gh"):
-            if not r["env"].get("GH_CONFIG_DIR"):
-                self.assertNotEqual(r["env"].get("DBUS_SESSION_BUS_ADDRESS"), "disabled:", r["args"])
-
-    def test_a_system_other_than_linux_is_refused(self):
-        import contextlib
-        import importlib.machinery
-        import importlib.util
-        import io
-        loader = importlib.machinery.SourceFileLoader("werkstatt_cmd", SCRIPT)
-        spec = importlib.util.spec_from_loader("werkstatt_cmd", loader)
-        module = importlib.util.module_from_spec(spec)
-        loader.exec_module(module)
-        from unittest import mock
-        for system in ("darwin", "win32", "freebsd14"):
-            module.PLATFORM = system
-            for argv in (["init"], ["create", "--from", "https://github.com/me/project"]):
-                err = io.StringIO()
-                # In this process too, only the stand-ins and this test's HOME can be reached
-                with mock.patch.dict(os.environ, self.env(), clear=True), \
-                        mock.patch.object(sys, "stdin", io.StringIO("")), \
-                        contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                    status = module.main(argv)
-                self.assertEqual(status, 1, system)
-                self.assertIn("Linux", err.getvalue())
-        self.assertEqual(self.records(), [])
+        s = self.init({"bot-token": ""})
+        self.assertEqual(s.status, 0, s.out)
+        with open(os.path.join(self.conf, "bot-token")) as f:
+            self.assertEqual(f.read().strip(), ADMIN)
+        # ... and checks it again
+        self.assertTrue([r for r in self.bot_calls() if r["args"][-1] == "user"])
 
     def test_nothing_of_the_principals_is_changed(self):
         self.principals_files()
@@ -363,18 +382,19 @@ class Init(Base):
         for answers in ({}, {"init": "n"}):
             self.init(answers)
             self.assertEqual(self.snapshot(), before)
-        # As the principal, gh only reads who is logged in
+        # As the principal, gh only reads who is logged in; no gh auth command at all
         for r in self.calls("gh"):
-            if not r["env"].get("GH_CONFIG_DIR"):
+            self.assertNotEqual(r["args"][:1], ["auth"], r["args"])
+            if not r["env"].get("GH_TOKEN"):
                 self.assertEqual(r["args"], ["api", "-i", "-X", "GET", "user"])
+                self.assertNotIn("GH_CONFIG_DIR", r["env"])
 
     def test_the_answer_no(self):
         s = self.init({"init": "n"})
         self.assertEqual(s.status, 1, s.out)
-        self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
-        self.assertFalse(os.path.exists(os.path.join(self.conf, "enrol-params")))
-        # How to remove the login: the file, not gh auth logout (review of w1, finding 1)
-        self.assertIn(f"rm {os.path.join(self.conf, 'gh', 'hosts.yml')}", s.out)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertIn("the token was not kept", s.out)
 
     def test_a_second_init_offers_the_files_values_and_names_changed_lines(self):
         self.init({"bot-name": "Egg the Bot"})
@@ -412,11 +432,13 @@ class Init(Base):
         s = self.init()
         self.assertEqual(s.status, 0, s.out)
         self.assertNotIn(ADMIN, s.out)
-        self.assertNotIn(ADMIN, json.dumps(self.records()))
-        for name in os.listdir(self.conf):
-            if name != "gh":
-                with open(os.path.join(self.conf, name)) as f:
-                    self.assertNotIn(ADMIN, f.read())
+        self.check_gh_token()
+        for root, _, files in os.walk(self.home):
+            for name in files:
+                path = os.path.join(root, name)
+                if path != os.path.join(self.conf, "bot-token"):
+                    with open(path, errors="replace") as f:
+                        self.assertNotIn(ADMIN, f.read(), path)
 
 
 class AdministrativeToken(Base):
@@ -428,20 +450,32 @@ class AdministrativeToken(Base):
                                    "GH_HOST": "evil.example", "GH_ENTERPRISE_TOKEN": "x"})
         self.assertEqual(s.status, 0, s.out)
         self.assertEqual(self.state()["repos"]["egg-bot/project"]["owner"], "egg-bot")
-        for r in self.bot_calls():
-            for var in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
-                if var == "GH_TOKEN" and r["env"].get(var) in (GOOD,):
-                    continue
-                self.assertNotIn(var, r["env"], r["args"])
+        self.assertTrue(self.bot_calls())
+        for r in self.calls("gh"):
+            if r["env"].get("GH_TOKEN") in (ADMIN, GOOD):
+                for var in ("GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+                    self.assertNotIn(var, r["env"], r["args"])
 
     def test_where_the_token_is_not(self):
         self.write_settings()
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         self.assertNotIn(ADMIN, s.out)
-        self.assertNotIn(ADMIN, json.dumps(self.records()))
+        self.check_gh_token()
         for r in self.calls("devvm") + self.calls("git"):
             self.assertNotIn("GH_CONFIG_DIR", r["env"], r["args"])
+            self.assertNotIn("GH_TOKEN", r["env"], r["args"])
+
+    def test_the_bots_gh_reads_and_writes_no_stored_login(self):
+        # Every gh call as the bot gets GH_TOKEN and a GH_CONFIG_DIR of its own, empty
+        self.write_settings()
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        folders = {r["env"]["GH_CONFIG_DIR"] for r in self.bot_calls()}
+        self.assertTrue(folders)
+        for folder in folders:
+            self.assertFalse(folder.startswith(self.home), folder)
+            self.assertFalse(os.path.exists(folder), folder)   # removed after the call
 
     def test_another_account_is_logged_in(self):
         # The number and, since the review of w1 (finding 5), the login too
@@ -458,8 +492,8 @@ class AdministrativeToken(Base):
             self.assertIn("werkstatt init", s.out)
             self.assertNotIn("egg-bot/project", self.state()["repos"])
 
-    def test_no_login_in_werkstatts_folder(self):
-        self.write_settings(logged_in=None)
+    def test_no_token_kept_yet(self):
+        self.write_settings(token=None)
         s = self.create()
         self.assertEqual(s.status, 1, s.out)
         self.assertIn("werkstatt init", s.out)
@@ -939,8 +973,10 @@ class Mutants(Base):
         s = self.create(env_extra={"GH_CONFIG_DIR": os.path.join(self.tmp, "elsewhere")})
         self.assertEqual(s.status, 0, s.out)
         for r in self.calls("gh"):
-            if r["env"].get("GH_TOKEN") != GOOD:   # not the token's checks, which have a scratch folder
-                self.assertIn(r["env"].get("GH_CONFIG_DIR"), (None, os.path.join(self.conf, "gh")), r["args"])
+            if r["env"].get("GH_TOKEN") not in (GOOD, ADMIN):   # the bot's calls have a scratch folder
+                self.assertIsNone(r["env"].get("GH_CONFIG_DIR"), r["args"])
+            else:
+                self.assertNotEqual(r["env"].get("GH_CONFIG_DIR"), os.path.join(self.tmp, "elsewhere"))
 
     def test_what_comes_back_at_token_in_is_printable(self):
         self.change_state(lambda st: st.update(token_in_output="from the machine \x1b]0;title\x07\x1b[2J\n"))

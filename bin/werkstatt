@@ -23,6 +23,7 @@ import re
 import resource
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,18 +31,18 @@ import urllib.parse
 
 HELP_INIT = """werkstatt init
 
-Logs in once as the bot and writes Werkstatt's settings. It runs gh's browser login with
-GH_CONFIG_DIR=~/.config/werkstatt/gh (folder mode 700, token in hosts.yml, mode 600, never
-read by werkstatt); open the link it prints in the browser profile logged in as the bot.
+Takes the bot's administrative token and writes Werkstatt's settings. [bot-token]: it prints
+a link to GitHub's form for a classic token with the scope repo; open it in the browser
+profile logged in as the bot, make the token and paste it (not shown). The token must be the
+bot's, have repo, and have neither delete_repo nor an admin: scope; fine-grained is refused.
 Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
 your login and number (from your own gh login), and the Werkstatt version to enrol
-(https://github.com/OWNER/REPO@REF). At [init] y it writes ~/.config/werkstatt/site.env and
-~/.config/werkstatt/enrol-params; any other answer writes nothing. Your own gh login, its
-files and ~/.gitconfig are not changed. The bot's account must not be yours.
-A second run offers the file's values and says which lines changed.
+(https://github.com/OWNER/REPO@REF). At [init] y it writes ~/.config/werkstatt/bot-token
+(mode 600), site.env and enrol-params; any other answer writes nothing. Your own gh login,
+its files and ~/.gitconfig are not changed. A second run offers the file's values (Enter at
+[bot-token] keeps the token) and says which lines changed.
 
-Undo the login: rm ~/.config/werkstatt/gh/hosts.yml (not gh auth logout: it can delete your
-own token from the system keyring). Runs on Linux only, where werkstatt keeps gh off the keyring.
+Undo: rm ~/.config/werkstatt/bot-token, and as the bot delete the token on GitHub.
 Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
 """
 
@@ -116,7 +117,7 @@ def config_dir():
 
 def paths():
     c = config_dir()
-    return {"dir": c, "site": os.path.join(c, "site.env"), "gh": os.path.join(c, "gh"),
+    return {"dir": c, "site": os.path.join(c, "site.env"), "token": os.path.join(c, "bot-token"),
             "params": os.path.join(c, "enrol-params")}
 
 
@@ -254,25 +255,67 @@ def child_env(drop=GH_VARIABLES, **extra):
     return env
 
 
-# gh keeps a login apart under GH_CONFIG_DIR only in its files, not in the system keyring: at
-# gh v2.46.0 (internal/config/config.go) Login calls activateUser, which runs
-# keyring.Delete("gh:github.com", ""), the slot of the principal's active token, also with
-# --insecure-storage; Logout deletes ("gh:github.com", "") and ("gh:github.com", USER); and
-# ActiveToken reads ("gh:github.com", "") when the configuration holds no token. On Linux gh's
-# keyring (zalando/go-keyring v0.2.4) is the Secret Service on the D-Bus session bus, which godbus
-# v5.1.0 finds through DBUS_SESSION_BUS_ADDRESS when that is set and not "autolaunch:"; an address
-# whose transport godbus does not know ("disabled:") makes every keyring call fail, and gh ignores
-# those failures. On macOS go-keyring runs /usr/bin/security by its path, which no variable keeps
-# from the login keychain: werkstatt refuses to run there (KEYRING_SAFE). For the same reason
-# werkstatt never runs gh auth logout.
-NO_KEYRING = {"DBUS_SESSION_BUS_ADDRESS": "disabled:"}
+# The bot's administrative token is Werkstatt's own file, bot-token (the principal, 2026-12-04: "we
+# keep the bot's token ourselves in a file and pass it to gh"). gh gets it as GH_TOKEN, which "takes
+# precedence over previously stored credentials" (gh help environment), with a GH_CONFIG_DIR of its
+# own, empty, so that no stored login is read or written; werkstatt runs no gh auth command for the
+# bot (gh auth login and logout also touch the system keyring, gh v2.46.0, internal/config/config.go).
+BOT_TOKEN = None
 KEYRING_SAFE = ("linux",)
 PLATFORM = sys.platform
 
 
-def bot_env():
-    """gh as the bot: Werkstatt's own login, no token or host of the environment, no keyring."""
-    return child_env(GH_CONFIG_DIR=paths()["gh"], GH_PROMPT_DISABLED="1", **NO_KEYRING)
+def refuse_links(p):
+    """Werkstatt's folder and its token file are never followed through a link."""
+    for path in (p["dir"], p["token"]):
+        if os.path.islink(path):
+            raise Stop(f"{path} is a symbolic link; werkstatt does not write or read the bot's token through "
+                       "one. Remove the link and run werkstatt init.")
+
+
+def read_bot_token():
+    """The token in bot-token: a regular file of this user's, mode 600, never through a link."""
+    p = paths()
+    refuse_links(p)
+    try:
+        fd = os.open(p["token"], os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise Stop(f"No bot token yet ({p['token']}): run werkstatt init.")
+    except OSError as e:
+        raise Stop(f"Cannot read {p['token']}: {shown(e.strerror)}. Run werkstatt init.")
+    with os.fdopen(fd, encoding="ascii", errors="replace") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+            raise Stop(f"{p['token']} is not a file of yours that only you can read (mode 600). Run werkstatt init.")
+        token = f.read(1024).strip()
+    if not TOKEN_CHARS.fullmatch(token):
+        raise Stop(f"{p['token']} holds no token. Run werkstatt init.")
+    return token
+
+
+def write_bot_token(token):
+    """bot-token, mode 600, made new beside it (O_EXCL, never through a link) and renamed into place."""
+    p = paths()
+    refuse_links(p)
+    tmp = os.path.join(p["dir"], f".bot-token-{os.getpid()}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            f.write(token + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p["token"])
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def bot_token():
+    global BOT_TOKEN
+    if BOT_TOKEN is None:
+        BOT_TOKEN = read_bot_token()
+    return BOT_TOKEN
 
 
 def principal_env():
@@ -289,19 +332,19 @@ def run(cmd, env, **kw):
 
 
 def gh_api(who, path, method="GET", fields=(), token=None):
-    """(status, headers, body) of GitHub's answer through gh. who: "bot", "principal" or "token" (the
-    machine's token, by GH_TOKEN to a gh with a configuration of its own, which needs it)."""
+    """(status, headers, body) of GitHub's answer through gh. who: "principal" (your own gh), "bot" (the
+    administrative token) or "token" (a pasted token): the last two by GH_TOKEN to a gh with an empty
+    configuration of its own, which is all that gets the token."""
     cmd = ["gh", "api", "-i", "-X", method, path]
     for flag, kv in fields:
         cmd += [flag, kv]
     scratch = None
-    if who == "bot":
-        env = bot_env()
-    elif who == "principal":
+    if who == "principal":
         env = principal_env()
     else:
+        token = bot_token() if who == "bot" else token
         scratch = tempfile.mkdtemp(prefix="werkstatt-gh-")
-        env = child_env(GH_CONFIG_DIR=scratch, GH_TOKEN=token, GH_PROMPT_DISABLED="1", **NO_KEYRING)
+        env = child_env(GH_CONFIG_DIR=scratch, GH_TOKEN=token, GH_PROMPT_DISABLED="1")
     try:
         proc = run(cmd, env, stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
     finally:
@@ -361,6 +404,67 @@ def check_name(v):
     return None
 
 
+# The form of a classic token, pre-filled. Its parameters scopes and description are not in GitHub's
+# documentation ("Managing your personal access tokens", read 2026-12-04, documents pre-filling for
+# fine-grained tokens only); the form shows what it took, and init checks the token's scopes anyway.
+CLASSIC_TOKENS = "https://github.com/settings/tokens"
+# Scopes the administrative token must not have: deleting repositories and administering anything
+# ("Scopes for OAuth apps", docs.github.com, read 2026-12-04: delete_repo "Grants access to delete
+# adminable repositories"; admin:org, admin:repo_hook, admin:org_hook, admin:public_key, admin:gpg_key)
+def scope_refused(scope):
+    return scope == "delete_repo" or scope.startswith("admin:")
+
+
+def admin_token_why(token, me):
+    """(None, account, scopes) for a token fit to be the administrative token, else (reason, None, None).
+    GitHub names a classic token's scopes in the header X-OAuth-Scopes of every answer ("Scopes for
+    OAuth apps")."""
+    if token.startswith("github_pat_"):
+        return ("This is a fine-grained token: what it may do cannot be read from GitHub's answer, and the "
+                "right to administer a repository allows deleting it. Make a classic token with the link"), None, None
+    if not token.startswith("ghp_"):
+        return "This is not a personal access token (classic), which starts with ghp_", None, None
+    if not TOKEN_CHARS.fullmatch(token):
+        return "This is not a token: it holds other characters than letters, digits and _", None, None
+    status, headers, data = gh_api("token", "user", token=token)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+        return f"GitHub does not take this token (answer {status})", None, None
+    if data["id"] == me["id"]:
+        return (f"This is a token of your own account ({shown(me.get('login'))}), not the bot's; make it logged in "
+                "as the bot"), None, None
+    scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
+    refused = [s for s in scopes if scope_refused(s)]
+    if refused:
+        return (f"This token has the scopes {shown(', '.join(refused))}: remove them on the token's page "
+                f"({CLASSIC_TOKENS}) or make a new one with the link"), None, None
+    if "repo" not in scopes:
+        return f"This token lacks the scope repo (it has: {shown(', '.join(scopes) or 'none')})", None, None
+    return None, data, scopes
+
+
+def admin_token(me, kept):
+    """The administrative token: pasted at the prompt without echo, or Enter for the one kept."""
+    date = datetime.date.today().isoformat()
+    link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(
+        [("scopes", "repo"), ("description", f"Werkstatt administrative token, {date}")])
+    say("[bot-token] The bot's administrative token: open this link in the browser profile where you are "
+        "logged in as the bot:")
+    say(link)
+    say("[bot-token] It asks for a classic token with the scope repo and nothing more; choose an expiration, "
+        "Generate token, copy it.")
+    hint = "Enter keeps the one in bot-token" if kept else "an empty line stops"
+    while True:
+        token = read_secret("bot-token", f"Paste the bot's token (it is not shown), or {hint}")
+        if not token and kept:
+            token = kept
+        elif not token:
+            raise Stop("No token was pasted; nothing was written.")
+        why, bot, scopes = admin_token_why(token, me)
+        if why is None:
+            return token, bot, scopes
+        say(f"[bot-token] {why}; it was not kept. Paste another one.")
+
+
 def init(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_INIT, end="")
@@ -369,32 +473,19 @@ def init(argv):
         print(f"werkstatt init takes no arguments, got: {' '.join(argv)}", file=sys.stderr)
         return 2
     p = paths()
+    refuse_links(p)
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
-    os.makedirs(p["gh"], mode=0o700, exist_ok=True)
-    os.chmod(p["gh"], 0o700)
-    hosts = os.path.join(p["gh"], "hosts.yml")
-    logout = (f"rm {hosts} (not gh auth logout, which can delete your own token from the keyring); "
-              "to revoke it too, as the bot: Settings, Applications, Authorized OAuth Apps, GitHub CLI")
-    say("Logging in as the bot with gh's browser login, kept in " + p["gh"] + ".")
-    say("Open the link below in the browser profile where you are logged in as the bot, not as yourself.")
-    proc = run(["gh", "auth", "login", "--hostname", "github.com", "--web", "--insecure-storage",
-                "--git-protocol", "https"], bot_env(), stdin=subprocess.DEVNULL)
-    if proc.returncode != 0:
-        raise Stop(f"gh auth login ended with status {proc.returncode}; no settings were written.")
-    bot = account("bot")
-    if bot is None:
-        raise Stop(f"GitHub does not answer for the login in {p['gh']}; no settings were written.")
     me = account("principal")
     if me is None:
         raise Stop("Your own gh is not logged in (gh api user failed): run gh auth login, then werkstatt init "
-                   f"again. No settings were written; the bot's login stays in {p['gh']} ({logout} removes it).")
-    if bot["id"] == me["id"]:
-        # Werkstatt's own file by its path; not gh auth logout (see NO_KEYRING)
-        if os.path.lexists(hosts):
-            os.unlink(hosts)
-        raise Stop(f"The browser logged in as {shown(bot.get('login'))}, the principal's account (yours), not a bot's. "
-                   f"That login was removed from Werkstatt's folder again ({hosts}); no settings were written. Run "
-                   "werkstatt init again in the browser profile of the bot.")
+                   "again. Nothing was written.")
+    kept = None
+    if os.path.lexists(p["token"]):
+        try:
+            kept = read_bot_token()
+        except Stop as e:
+            say(f"[bot-token] {e}")
+    token, bot, scopes = admin_token(me, kept)
     bot_login, bot_id = shown(bot.get("login", "")), str(bot["id"])
     email = bot.get("email") or f"{bot_id}+{bot_login}@users.noreply.github.com"
     new = {}
@@ -414,28 +505,26 @@ def init(argv):
     new["WERKSTATT_ENROL_SOURCE"] = ask("enrol-source", "The Werkstatt version to enrol, https://github.com/OWNER/REPO@REF",
                                         old.get("WERKSTATT_ENROL_SOURCE") or DEFAULT_SOURCE,
                                         check_with(SOURCE, "https://github.com/OWNER/REPO@REF"))
-    status = run(["gh", "auth", "status", "--hostname", "github.com"], bot_env(), stdin=subprocess.DEVNULL,
-                 capture_output=True, timeout=API_TIMEOUT)
-    scopes = [shown(l.strip(" -")) for l in (status.stdout + status.stderr).decode("utf-8", "replace").splitlines()
-              if "Token scopes" in l]
     say()
     for name in NAMES:
         say(f"  {name}='{new[name]}'")
-    say(f"  the bot's login: {scopes[0] if scopes else 'gh auth status names no scopes'}")
+    say(f"  the bot's token: a classic token of {bot_login} with the scopes {shown(', '.join(scopes))}")
     for line in kept_params(p["params"]):
         say(f"  kept in enrol-params: {shown(line)}")
     try:
-        confirm("init", f"Write these to {p['site']} and {p['params']}?")
+        confirm("init", f"Write these to {p['site']}, {p['params']} and the token to {p['token']}?")
     except Stop:
-        raise Stop(f"No settings and no parameter file were written. The bot's login stays in {p['gh']}; "
-                   f"to remove it: {logout}")
+        raise Stop("Nothing was written, and the token was not kept. If it is not needed, the bot deletes it at "
+                   "https://github.com/settings/tokens.")
+    os.makedirs(p["dir"], mode=0o700, exist_ok=True)
+    write_bot_token(token)
     write_file(p["site"], "# Werkstatt's settings, written by werkstatt init; read as text, no secret.\n"
                + "".join(f"{name}='{new[name]}'\n" for name in NAMES))
     write_file(p["params"], params_text(new, p["params"]))
     if old:
         changed = [n for n in NAMES if old.get(n) != new[n]]
         say(f"changed: {', '.join(changed)}" if changed else "No line changed.")
-    say(f"Written: {p['site']} and {p['params']}.")
+    say(f"Written: {p['site']}, {p['params']} and {p['token']} (mode 600).")
     say("Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO")
     return 0
 
@@ -513,10 +602,11 @@ class Create:
         return status
 
     def check_accounts(self):
+        bot_token()   # a missing or unfit token file stops here, naming werkstatt init
         for who, want, login, name in (("bot", self.bot_id, self.bot, "WERKSTATT_BOT"),
                                        ("principal", self.me_id, self.me, "WERKSTATT_PRINCIPAL")):
             got = account(who)
-            where = f"the login in {paths()['gh']}" if who == "bot" else "your own gh login"
+            where = f"the token in {paths()['token']}" if who == "bot" else "your own gh login"
             if got is None:
                 raise Stop(f"GitHub does not answer for {where}. Run werkstatt init.")
             if got["id"] != want or str(got.get("login", "")).lower() != login.lower():
