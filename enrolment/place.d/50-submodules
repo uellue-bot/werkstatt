@@ -22,7 +22,8 @@ exists, in the order of the pairs:
      commit, detached. The outer repository then shows the submodule as changed, which is intended.
      Undo: git -C <outer checkout> submodule update -- <path>; the remote local stays, so no later
      enrolment points it again. A folder with uncommitted changes (also untracked files, and
-     ignored files the commit would overwrite: checkout --no-overwrite-ignore) is left as it is: the step names it, says to commit or stash there and run the enrolment again, and ends
+     ignored files the commit would overwrite: checkout --no-overwrite-ignore), or on commits that
+     no branch, tag or remote-tracking ref holds (other than the recorded one), is left as it is: the step names it, says to commit or stash there and run the enrolment again, and ends
      with status 1. Nothing is discarded.
 
 Paths are those git reports for the outer repository's gitlinks, used only after -- or as a folder
@@ -138,10 +139,10 @@ def safe_path(checkout, path):
 
 
 def gitlinks(m, checkout):
-    """{path: (name, address)} of the outer repository's submodules: the gitlinks of its index, with
-    name and address from .gitmodules, read with git config --file (no shell)."""
+    """{path: (name, address, recorded commit)} of the outer repository's submodules: the gitlinks of
+    its index, with name and address from .gitmodules, read with git config --file (no shell)."""
     _, out, _ = m.git(checkout, "ls-files", "--stage", "-z")
-    paths = [e.split("\t", 1)[1] for e in out.split("\0") if e.startswith("160000 ") and "\t" in e]
+    recorded = {e.split("\t", 1)[1]: e.split()[1] for e in out.split("\0") if e.startswith("160000 ") and "\t" in e}
     names = {}
     if os.path.isfile(os.path.join(checkout, ".gitmodules")):
         rc, out, _ = m.git(checkout, "config", "--file", ".gitmodules", "-z", "--get-regexp",
@@ -155,13 +156,13 @@ def gitlinks(m, checkout):
         for name, fields in found.items():
             if "path" in fields:
                 names[fields["path"]] = (name, fields.get("url", ""))
-    return {p: names.get(p, ("", "")) for p in paths}
+    return {p: (*names.get(p, ("", "")), sha) for p, sha in recorded.items()}
 
 
 def initialise(m, checkout, upstream, links, out):
     """Step 1: the submodules whose folder holds no repository yet."""
     todo = []
-    for path, (name, url) in links.items():
+    for path, (name, url, _) in links.items():
         folder = safe_path(checkout, path)
         if folder is None:
             out.append(f"Not used, a submodule path out of bounds in {printable(checkout)}: {printable(path, 100)}")
@@ -192,7 +193,7 @@ def point(m, checkout, links, repos, out):
     """Step 2: a submodule whose project is another repository of the machine. Returns False when one
     was left for uncommitted changes."""
     ok = True
-    for path, (_, url) in links.items():
+    for path, (_, url, recorded) in links.items():
         folder = safe_path(checkout, path)
         if folder is None or not url:
             continue
@@ -215,6 +216,18 @@ def point(m, checkout, links, repos, out):
             out.append(f"Not pointed: the submodule {printable(folder)} holds uncommitted changes; nothing in it was "
                        "changed or discarded. Commit or stash them there, then run the enrolment again (the same "
                        "werkstatt add, or devvm -n VM setup-dev on the workstation); it finds the rest done.")
+            ok = False
+            continue
+        # Commits on a detached HEAD that no ref holds would be left in the reflog only (review of w2,
+        # finding 2)
+        head = m.git(folder, "rev-parse", "--verify", "HEAD^{commit}")[1].strip()
+        if head != recorded and not m.git(folder, "for-each-ref", "--contains", head, "--format=%(refname)")[1].strip():
+            _, log, _ = m.git(folder, "log", "--format=%H %s", "--max-count=20", head, "--not", "--branches", "--tags",
+                               "--remotes")
+            out.append(f"Not pointed: the submodule {printable(folder)} is on commits that no branch holds; nothing "
+                       f"in it was changed. Keep them with a branch there (git -C {printable(folder)} branch NAME), "
+                       "then run the enrolment again (the same werkstatt add, or devvm -n VM setup-dev on the "
+                       "workstation). The commits: " + "; ".join(printable(line, 120) for line in log.splitlines()))
             ok = False
             continue
         commit = m.git(target, "rev-parse", "--verify", "HEAD^{commit}")[1].strip()

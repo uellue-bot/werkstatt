@@ -139,9 +139,10 @@ class Submodules(unittest.TestCase):
         with open(os.path.join(self.sub(), "work.txt")) as f:
             self.assertEqual(f.read(), "unsaved\n")
         self.assertNotIn("local", git(self.sub(), "remote").split())
-        # After a commit there, the same run again points it
+        # After a commit there, on a branch (finding 2 of the review), the same run again points it
         git(self.sub(), "add", "work.txt")
         git(self.sub(), "commit", "-q", "-m", "saved")
+        git(self.sub(), "branch", "-q", "saved")
         status, lines = self.place()
         self.assertEqual(status, 0, lines)
         self.assertEqual(git(self.sub(), "remote", "get-url", "local"), self.crawler)
@@ -175,6 +176,21 @@ class Submodules(unittest.TestCase):
         self.assertIn(self.sub(), out)
         self.assertNotIn("Pointed the submodule", out)
         self.assertNotIn("local", git(self.sub(), "remote").split())
+
+    def test_commits_only_on_a_detached_head_stop_it(self):
+        # Review of w2, finding 2: the session's commits would be left in the reflog only
+        self.place((self.project, self.project_up))
+        git(self.sub(), "commit", "-q", "--allow-empty", "-m", "session's work in the submodule")
+        work = self.head(self.sub())
+        status, lines = self.place()
+        self.assertEqual(status, 1, lines)
+        self.assertEqual(self.head(self.sub()), work)
+        self.assertIn(work, "\n".join(lines))
+        self.assertNotIn("local", git(self.sub(), "remote").split())
+        git(self.sub(), "branch", "-q", "saved")
+        status, lines = self.place()
+        self.assertEqual(status, 0, lines)
+        self.assertEqual(git(self.sub(), "remote", "get-url", "local"), self.crawler)
 
     def test_undone_and_not_pointed_again(self):
         self.place()
