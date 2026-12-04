@@ -11,6 +11,7 @@ import datetime
 import json
 import os
 import pty
+import resource
 import re
 import select
 import shutil
@@ -72,15 +73,21 @@ class Session:
         self.test, self.answers = test, dict(answers)
         self.asked, self.out = [], ""
         env = test.env(env_extra)
+
+        def core_allowed():
+            # A shell may start with no core files allowed; the command must not rely on that
+            _, hard = resource.getrlimit(resource.RLIMIT_CORE)
+            resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
         if tty:
             master, slave = pty.openpty()
             self.proc = subprocess.Popen([SCRIPT, *args], stdin=slave, stdout=slave, stderr=slave, env=env,
-                                         cwd=test.home, start_new_session=True)
+                                         cwd=test.home, start_new_session=True, preexec_fn=core_allowed)
             os.close(slave)
             self.read_fd, self.write_fd = master, master
         else:
             self.proc = subprocess.Popen([SCRIPT, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT, env=env, cwd=test.home)
+                                         stderr=subprocess.STDOUT, env=env, cwd=test.home,
+                                         preexec_fn=core_allowed)
             self.read_fd, self.write_fd = self.proc.stdout.fileno(), self.proc.stdin.fileno()
         self.tty = tty
         deadline = time.monotonic() + 60
@@ -154,6 +161,8 @@ class Base(unittest.TestCase):
     def env(self, extra=None):
         env = {"HOME": self.home, "PATH": self.stubs + ":/usr/bin:/bin", "LANG": "C.UTF-8",
                "FAKE_STATE": self.state_file, "FAKE_RECORD": self.record_file, "TERM": "dumb"}
+        if os.environ.get("TMPDIR"):   # the scratch space of the run, not /tmp (review of w1, finding 5)
+            env["TMPDIR"] = os.environ["TMPDIR"]
         env.update(extra or {})
         return env
 
@@ -382,11 +391,13 @@ class Init(Base):
         self.init()
         with open(os.path.join(self.conf, "enrol-params"), "a") as f:
             f.write("plugin_dir=plugins/kaizen\n")
-        self.init({"bot-name": "Egg the Bot"})
+        s = self.init({"bot-name": "Egg the Bot"})
         with open(os.path.join(self.conf, "enrol-params")) as f:
             params = f.read()
         self.assertIn("plugin_dir=plugins/kaizen\n", params)
         self.assertIn("bot_name=Egg the Bot\n", params)
+        # ... and shown at [init] (review of w1, finding 5)
+        self.assertIn("kept in enrol-params: plugin_dir=plugins/kaizen", s.out)
         self.assertEqual(params.count("bot_name="), 1)
 
     def test_values_that_are_not_settings_are_asked_again(self):
@@ -433,8 +444,11 @@ class AdministrativeToken(Base):
             self.assertNotIn("GH_CONFIG_DIR", r["env"], r["args"])
 
     def test_another_account_is_logged_in(self):
+        # The number and, since the review of w1 (finding 5), the login too
         for settings, numbers in ((SETTINGS.replace("BOT_ID='222'", "BOT_ID='999'"), ("999", "222")),
-                                  (SETTINGS.replace("PRINCIPAL_ID='111'", "PRINCIPAL_ID='998'"), ("998", "111"))):
+                                  (SETTINGS.replace("PRINCIPAL_ID='111'", "PRINCIPAL_ID='998'"), ("998", "111")),
+                                  (SETTINGS.replace("BOT_LOGIN='egg-bot'", "BOT_LOGIN='old-bot'"), ("old-bot", "egg-bot")),
+                                  (SETTINGS.replace("PRINCIPAL_LOGIN='me'", "PRINCIPAL_LOGIN='you'"), ("you", "111"))):
             self.write_settings(settings)
             s = self.create()
             self.assertEqual(s.status, 1, s.out)
@@ -526,12 +540,46 @@ class Steps(Base):
                                               "limit": {"limit": "collaborators_only",
                                                         "expires_at": "2027-05-01T00:00:00Z"}}
         self.change_state(done)
-        s = self.create({"token": ""})
+        # At [limit], n keeps the current limit and goes on (review of w1, finding 5)
+        s = self.create({"limit": "n", "token": ""})
         self.assertEqual(s.status, 1, s.out)
         self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "limit", "token"])
         self.assertIn("2027-05-01T00:00:00Z", s.out)
+        self.assertIn("The current limit stays", s.out)
+        self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
         for word in ("fork", "issues", "invite", "accept", "label"):
             self.assertRegex(s.out, rf"\[{word}\][^\n]*(done|already)")
+
+    def write_params(self, text):
+        with open(os.path.join(self.conf, "enrol-params"), "w") as f:
+            f.write(text)
+
+    def test_the_parameter_file_must_match_the_settings(self):
+        # Review of w1, finding 5
+        self.write_params("bot_name=Egg Bot\nbot_email=222+egg-bot@users.noreply.github.com\nbot_login=other\n"
+                          "principal_id=111\n")
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("bot_login", s.out)
+        self.assertIn("principal_login", s.out)
+        self.assertNotIn("bot_name", s.out.split("does not match")[1].split("\n")[0])
+        self.assertEqual(s.asked, [])
+        self.assertEqual(self.records(), [])
+
+    def test_lines_kept_in_the_parameter_file_are_shown_at_enrol(self):
+        # Review of w1, finding 5
+        self.write_params("bot_name=Egg Bot\nbot_email=222+egg-bot@users.noreply.github.com\nbot_login=egg-bot\n"
+                          "principal_id=111\nprincipal_login=me\nplugin_dir=plugins/kaizen\n")
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[enrol\][^\n]*plugin_dir=plugins/kaizen")
+
+    def test_no_core_file_can_hold_a_token(self):
+        # Review of w1, finding 5: RLIMIT_CORE 0 in werkstatt, inherited by every child
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.records():
+            self.assertEqual(r["core"][0], 0, r["args"])
 
     def test_a_second_start_goes_on(self):
         s = self.create(stop_at="enrol")

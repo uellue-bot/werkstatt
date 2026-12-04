@@ -11,6 +11,7 @@ written into hosts.yml by `gh auth login`; machine tokens are keys of state["tok
 import json
 import os
 import re
+import resource
 import sys
 
 
@@ -28,7 +29,8 @@ def save(state):
 
 def record(name, args, stdin):
     with open(os.environ["FAKE_RECORD"], "a") as f:
-        f.write(json.dumps({"prog": name, "args": args, "env": dict(os.environ), "stdin": stdin}) + "\n")
+        f.write(json.dumps({"prog": name, "args": args, "env": dict(os.environ), "stdin": stdin,
+                            "core": resource.getrlimit(resource.RLIMIT_CORE)}) + "\n")
 
 
 # --- gh ---------------------------------------------------------------------------------------

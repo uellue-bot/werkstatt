@@ -97,10 +97,10 @@ No part of `werkstatt` SHALL read `hosts.yml`, call `gh auth token`, or pass the
 - **WHEN** the principal answers `n` at `fork`
 - **THEN** no fork exists, no later step ran, and the last lines say that nothing was made and name the same command to start again
 
-#### Scenario: Found done (E56; runbook `agent-account.md`, step 0)
+#### Scenario: Found done (E56; runbook `agent-account.md`, step 0; the limit: review of w1, finding 5)
 
 - **WHEN** the fork exists with Issues on, `me` as a collaborator and the label `idea`
-- **THEN** `create` says so for `fork`, `issues`, `invite`, `accept` and `label` and asks at none of them; at `limit` it shows the limit GitHub reports with its end date and asks before it sets a new one
+- **THEN** `create` says so for `fork`, `issues`, `invite`, `accept` and `label` and asks at none of them; at `limit` it shows the limit GitHub reports with its end date and asks before it sets a new one; any answer but `y` keeps the current limit and goes on
 
 #### Scenario: A second machine on the same fork (w2's question 5: "One just has to specify a VM name in that case."; decision 14)
 

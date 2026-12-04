@@ -20,6 +20,7 @@ import datetime
 import json
 import os
 import re
+import resource
 import shlex
 import shutil
 import subprocess
@@ -209,19 +210,40 @@ def write_file(path, text):
 PARAMS_OWN = ("bot_name", "bot_email", "bot_login", "principal_id", "principal_login")
 
 
+def params_lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [line for line in f.read().splitlines()
+                if line.strip() and not line.startswith("# The enrolment's parameters")]
+
+
+def kept_params(path):
+    """The lines of the parameter file that init does not write (such as plugin_dir, added by hand)."""
+    return [line for line in params_lines(path) if line.partition("=")[0].strip() not in PARAMS_OWN]
+
+
+def own_params(s):
+    return {"bot_name": s["WERKSTATT_BOT_NAME"], "bot_email": s["WERKSTATT_BOT_EMAIL"],
+            "bot_login": s["WERKSTATT_BOT_LOGIN"], "principal_id": s["WERKSTATT_PRINCIPAL_ID"],
+            "principal_login": s["WERKSTATT_PRINCIPAL_LOGIN"]}
+
+
+def params_differ(s, path):
+    """The names of the five lines whose value in the parameter file is not site.env's."""
+    found = {}
+    for line in params_lines(path):
+        name, _, value = line.partition("=")
+        if name.strip() in PARAMS_OWN:
+            found[name.strip()] = value.strip()
+    return [n for n, v in own_params(s).items() if found.get(n) != v]
+
+
 def params_text(s, path):
-    """The enrolment's parameter file: the five lines from the settings, and every other line of the
-    file as it was (such as plugin_dir, added by hand)."""
-    kept = []
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            kept = [line for line in f.read().splitlines()
-                    if line.strip() and not line.startswith("# The enrolment's parameters")
-                    and line.partition("=")[0].strip() not in PARAMS_OWN]
+    """The enrolment's parameter file: the five lines from the settings, and the kept lines."""
     return ("# The enrolment's parameters, written by werkstatt init from site.env; no secret.\n"
-            f"bot_name={s['WERKSTATT_BOT_NAME']}\nbot_email={s['WERKSTATT_BOT_EMAIL']}\n"
-            f"bot_login={s['WERKSTATT_BOT_LOGIN']}\nprincipal_id={s['WERKSTATT_PRINCIPAL_ID']}\n"
-            f"principal_login={s['WERKSTATT_PRINCIPAL_LOGIN']}\n" + "".join(line + "\n" for line in kept))
+            + "".join(f"{n}={v}\n" for n, v in own_params(s).items())
+            + "".join(line + "\n" for line in kept_params(path)))
 
 
 # --- children -------------------------------------------------------------------------------------
@@ -400,6 +422,8 @@ def init(argv):
     for name in NAMES:
         say(f"  {name}='{new[name]}'")
     say(f"  the bot's login: {scopes[0] if scopes else 'gh auth status names no scopes'}")
+    for line in kept_params(p["params"]):
+        say(f"  kept in enrol-params: {shown(line)}")
     try:
         confirm("init", f"Write these to {p['site']} and {p['params']}?")
     except Stop:
@@ -489,14 +513,15 @@ class Create:
         return status
 
     def check_accounts(self):
-        for who, want, name in (("bot", self.bot_id, "WERKSTATT_BOT_ID"), ("principal", self.me_id, "WERKSTATT_PRINCIPAL_ID")):
+        for who, want, login, name in (("bot", self.bot_id, self.bot, "WERKSTATT_BOT"),
+                                       ("principal", self.me_id, self.me, "WERKSTATT_PRINCIPAL")):
             got = account(who)
             where = f"the login in {paths()['gh']}" if who == "bot" else "your own gh login"
             if got is None:
                 raise Stop(f"GitHub does not answer for {where}. Run werkstatt init.")
-            if got["id"] != want:
+            if got["id"] != want or str(got.get("login", "")).lower() != login.lower():
                 raise Stop(f"{where} is account number {got['id']} ({shown(got.get('login'))}); site.env names "
-                           f"{name}={want}. Nothing was made. Run werkstatt init.")
+                           f"{name}_ID={want} ({name}_LOGIN={login}). Nothing was made. Run werkstatt init.")
 
     def parameters(self, name, upstream, source, claude_token):
         def name_why(v):
@@ -634,10 +659,19 @@ class Create:
         current = ok(gh_api("bot", f"repos/{self.fork_full}/interaction-limits"), "the limit") or {}
         what = f"Limit comments on {self.fork_full} to collaborators for six months, as {self.bot}?"
         if current.get("limit"):
+            # Review of w1, finding 5: n keeps the current limit and goes on
+            self.limit_line = (f"{self.fork_full}: comments limited ({shown(current.get('limit'))}) until "
+                               f"{shown(current.get('expires_at'))}")
             say(f"[limit] GitHub reports the limit {shown(current.get('limit'))} on {self.fork_full} until "
                 f"{shown(current.get('expires_at'))}.")
-            what = f"Set a new limit: {what[0].lower()}{what[1:]}"
-        confirm("limit", what)
+            print(f"[limit] Set a new limit for six months from now, as {self.bot}? (n keeps this one) [y/N] ",
+                  end="", flush=True)
+            if read_line().strip() != "y":
+                say("[limit] The current limit stays.")
+                self.exists.append("the limit on comments")
+                return
+        else:
+            confirm("limit", what)
         status, _, data = gh_api("bot", f"repos/{self.fork_full}/interaction-limits", "PUT",
                                  [("-f", "limit=collaborators_only"), ("-f", "expiry=six_months")])
         if status == 409:
@@ -756,6 +790,8 @@ class Create:
                 "--enrol-script", "enrolment/enrol", "--enrol-params", p["params"]]
         if self.claude_token:
             args += ["--claude-token-file", self.claude_token]
+        for line in kept_params(p["params"]):
+            say(f"[enrol] {p['params']} also holds: {shown(line)}")
         confirm("enrol", f"Run the enrolment: devvm {shlex.join(args)}?")
         if not os.path.exists(p["params"]):   # written by init; made again from site.env when gone
             write_file(p["params"], params_text(self.s, p["params"]))
@@ -866,6 +902,11 @@ def create(argv):
             raise Stop(f"{p['site']}: {n} is not in its form; run werkstatt init.")
     if check_name(settings["WERKSTATT_BOT_NAME"]):
         raise Stop(f"{p['site']}: WERKSTATT_BOT_NAME is not a name; run werkstatt init.")
+    # The parameter file goes into the machine: its five lines must be site.env's (review of w1, finding 5)
+    differ = params_differ(settings, p["params"]) if os.path.exists(p["params"]) else []
+    if differ:
+        raise Stop(f"{p['params']} does not match {p['site']} in: {', '.join(differ)}. Nothing was made. Run "
+                   "werkstatt init, which writes these lines again and keeps the others.")
     note_environment()
     c = Create(settings)
     c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
@@ -881,6 +922,8 @@ def create(argv):
 
 
 def main(argv):
+    # No core file of werkstatt or its children can hold a pasted token (review of w1, finding 5)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__, end="")
         return 0 if argv else 2
