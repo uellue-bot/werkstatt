@@ -1,9 +1,12 @@
 #!/usr/bin/python3 -I
-"""enrol --vm NAME --commit ID --checkout PATH --upstream URL [--params FILE] [--claude-token-stdin]
+"""enrol --vm NAME --commit ID --checkout PATH --upstream URL [--checkout PATH --upstream URL ...]
+      [--params FILE] [--claude-token-stdin]
 
 Werkstatt's enrolment, machine half (change 6-enrolment-machine-half): the script devvm's
 setup-dev runs in an agent machine as row I3 of the enrolment interface says, as the machine's
 user, in the root of Werkstatt's tree at the commit the site named (DEVVM_ENROL_SCRIPT=enrolment/enrol).
+One --checkout/--upstream pair per repository of the machine, the primary first (change
+w2-several-repositories, D5); every step gets every pair, in the order given.
 
   1. With --claude-token-stdin it reads the Claude token, one line, from standard input and
      stores it in ~/.config/werkstatt/claude-oauth-token, mode 600, replacing an earlier one. It
@@ -33,6 +36,7 @@ TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "clau
 FULL_ID = re.compile(r"[0-9a-f]{40}")
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{8,4096}")
 SKIPPED = 3
+MAX_PAIRS = 32     # repositories of one machine
 
 
 class Stop(Exception):
@@ -86,19 +90,22 @@ def closing_lines(args, done, skipped, token_stored):
     vm = args.vm
     rec = read_record()
     lines = ["", f"The enrolment of {vm} ran these steps: {', '.join(done + skipped)}."]
+    missing = [(c, u) for c, u in args.pairs if not os.path.isdir(os.path.join(c, ".git"))] or [args.pairs[0]]
     if skipped:
-        lines.append(f"Skipped for want of the checkout {args.checkout}: {', '.join(skipped)}.")
+        lines.append(f"Skipped for want of the checkout {', '.join(c for c, _ in missing)}: {', '.join(skipped)}.")
     if token_stored:
         lines.append(f"The Claude token is in this machine, in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
                      "if it leaks, remove it in the Claude account's list of tokens, which is the remedy.")
     else:
         lines.append("No Claude token was handed over, and none was asked for. Make one on the workstation "
                      f"with claude setup-token and run there: devvm -n {vm} setup-dev --claude-token-file FILE")
-    if rec.get("upstream_is_bot_fork") == "yes":
-        lines.append(f"Upstream is the bot's fork ({rec.get('upstream', args.upstream)}): origin and upstream "
-                     "name that one repository. The session's rules come from the fork's default branch, which "
-                     "the bot's token can change, and werkstatt-incoming counts every commit on the fork as "
-                     "from upstream.")
+    for n in range(1, len(args.pairs) + 1):
+        suffix = "" if n == 1 else f"_{n}"
+        if rec.get("upstream_is_bot_fork" + suffix) == "yes":
+            lines.append(f"Upstream is the bot's fork ({rec.get('upstream' + suffix, args.pairs[n - 1][1])}): origin "
+                         "and upstream name that one repository. The session's rules come from the fork's default "
+                         "branch, which the bot's token can change, and werkstatt-incoming counts every commit on "
+                         "the fork as from upstream.")
     lines += ["Not proved by this enrolment: this machine's signing key is in no key list and not on the bot's "
               "account, so GitHub shows its commits as unverified and nobody outside the machine can tell "
               "which machine signed; every line above is the machine's own word. After devvm reset, run "
@@ -109,7 +116,7 @@ def closing_lines(args, done, skipped, token_stored):
              "design/runbooks/agent-account.md.")
     if skipped:
         lines += [f"  1. {typed}",
-                  f"  2. Clone the work repository: git clone {args.upstream} {args.checkout}",
+                  f"  2. Clone the work repository: {'; '.join(f'git clone {u} {c}' for c, u in missing)}",
                   f"  3. On the workstation, run devvm -n {vm} setup-dev again."]
     else:
         lines += [f"  1. {typed} Until the host half exists, that is the one secret typed in the "
@@ -122,19 +129,27 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="enrol")
     parser.add_argument("--vm", required=True)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--checkout", required=True)
-    parser.add_argument("--upstream", required=True)
+    parser.add_argument("--checkout", required=True, action="append")
+    parser.add_argument("--upstream", required=True, action="append")
     parser.add_argument("--params")
     parser.add_argument("--claude-token-stdin", action="store_true")
     args = parser.parse_args(argv)
     try:
-        for name, value in (("--vm", args.vm), ("--checkout", args.checkout), ("--upstream", args.upstream),
-                            ("--params", args.params or "")):
+        # Pairs, in the order given: --checkout and --upstream alternate, starting with --checkout
+        order = [a for a in argv if a in ("--checkout", "--upstream")]
+        if order != ["--checkout", "--upstream"] * (len(order) // 2) or len(order) % 2:
+            raise Stop("--checkout and --upstream come in pairs, each --checkout followed by its --upstream")
+        if len(order) > 2 * MAX_PAIRS:
+            raise Stop(f"more than {MAX_PAIRS} --checkout/--upstream pairs")
+        args.pairs = list(zip(args.checkout, args.upstream))
+        args.checkout, args.upstream = args.pairs[0]
+        for name, value in (("--vm", args.vm), ("--params", args.params or ""),
+                            *(("--checkout", c) for c, _ in args.pairs), *(("--upstream", u) for _, u in args.pairs)):
             if any(ord(c) < 32 or ord(c) == 127 for c in value):
                 raise Stop(f"{name} holds a control character, such as a line break")
         if not FULL_ID.fullmatch(args.commit):
             raise Stop("--commit must be a full commit id of 40 hexadecimal digits")
-        if not os.path.isabs(args.checkout):
+        if not all(os.path.isabs(c) for c, _ in args.pairs):
             raise Stop("--checkout must be an absolute path")
         names = steps()
     except Stop as e:
@@ -149,7 +164,9 @@ def main(argv):
             return 1
         token_stored = True
         print(f"Stored the Claude token in this machine, in {TOKEN_FILE}, mode 600.", flush=True)
-    step_args = ["--vm", args.vm, "--commit", args.commit, "--checkout", args.checkout, "--upstream", args.upstream]
+    step_args = ["--vm", args.vm, "--commit", args.commit]
+    for checkout, upstream in args.pairs:
+        step_args += ["--checkout", checkout, "--upstream", upstream]
     if args.params:
         step_args += ["--params", args.params]
     if args.claude_token_stdin:

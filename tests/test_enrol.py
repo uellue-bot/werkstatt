@@ -370,6 +370,75 @@ class Enrol(unittest.TestCase):
                     "https://github.com.example.org/egg-bot/project"):
             self.assertIsNone(machine.github_address(url), url)
 
+    # Several repositories (change w2-several-repositories, requirement "The enrolment works per
+    # repository")
+
+    def second_repository(self, name="lib"):
+        upstream = os.path.join(self.tmp, "upstreams", name)
+        os.makedirs(upstream)
+        git(upstream, "init", "-q", "-b", "main")
+        git(upstream, "commit", "-q", "--allow-empty", "-m", f"first of {name}")
+        checkout = os.path.join(self.home, name)
+        git(self.tmp, "clone", "-q", upstream, checkout)
+        return checkout, upstream
+
+    def test_the_record_with_two_repositories(self):
+        lib, lib_up = self.second_repository()
+        status, out = self.enrol(extra=["--checkout", lib, "--upstream", lib_up])
+        self.assertEqual(status, 0, out)
+        rec = self.record()
+        self.assertEqual((rec["checkout"], rec["upstream"], rec["fork"], rec["upstream_is_bot_fork"]),
+                         (self.checkout, self.upstream, "https://github.com/egg-bot/upstream", "no"))
+        self.assertEqual((rec["checkout_2"], rec["upstream_2"], rec["fork_2"], rec["upstream_is_bot_fork_2"]),
+                         (lib, lib_up, "https://github.com/egg-bot/lib", "no"))
+        self.assertNotIn("checkout_3", rec)
+        with open(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")) as f:
+            keys = [line.split("=", 1)[0] for line in f]
+        self.assertEqual(keys.count("vm"), 1)
+        self.assertEqual(keys.count("enrolled"), 1)
+        for repo, fork, up in ((self.checkout, "https://github.com/egg-bot/upstream", self.upstream),
+                               (lib, "https://github.com/egg-bot/lib", lib_up)):
+            self.assertEqual(self.config("remote.origin.url", repo), fork)
+            self.assertEqual(self.config("remote.upstream.url", repo), up)
+            self.assertEqual(self.config("remote.origin.gh-resolved", repo), "base")
+            self.assertTrue(git(repo, "rev-parse", "--verify", "refs/remotes/upstream/main"))
+        # Every later step gets every pair, in the order given
+        pairs = f"--checkout {self.checkout} --upstream {self.upstream} --checkout {lib} --upstream {lib_up} "
+        self.assertIn(f"30-claudes-home --vm egg-1 --commit {COMMIT} {pairs}--params {self.params}\n", self.calls())
+
+    def test_one_repository_writes_the_record_of_w1(self):
+        status, out = self.enrol()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(sorted(self.record()), sorted(["vm", "commit", "upstream", "fork", "checkout",
+                                                       "upstream_is_bot_fork", "bot_login", "enrolled"]))
+
+    def test_two_repositories_of_one_name_are_refused(self):
+        other_up = os.path.join(self.tmp, "elsewhere", "upstream")
+        os.makedirs(other_up)
+        for extra in (["--checkout", os.path.join(self.home, "Upstream"), "--upstream", other_up],
+                      ["--checkout", os.path.join(self.home, "other"), "--upstream", other_up],
+                      ["--checkout", self.checkout, "--upstream", "https://github.com/someone/else"]):
+            status, out = self.enrol(extra=extra)
+            self.assertNotEqual(status, 0, extra)
+            self.assertIn("upstream", out)
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")), extra)
+            self.assertEqual(self.calls(), "")
+
+    def test_a_checkout_without_its_upstream_is_refused(self):
+        status, out = self.enrol(extra=["--checkout", os.path.join(self.home, "lib")])
+        self.assertEqual(status, 2, out)
+        self.assertIn("pair", out)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "root", "etc", "werkstatt", "enrolment")))
+
+    def test_a_second_checkout_not_cloned_yet(self):
+        _, lib_up = self.second_repository()
+        missing = os.path.join(self.home, "crawler")
+        status, out = self.enrol(extra=["--checkout", missing, "--upstream", lib_up.replace("lib", "crawler")])
+        self.assertEqual(status, 3, out)
+        self.assertEqual(self.config("remote.origin.url", self.checkout), "https://github.com/egg-bot/upstream")
+        self.assertIn(missing, out)
+        self.assertEqual(self.record()["checkout_2"], missing)
+
     def test_the_stand_in_sudo_refuses_a_step_outside_the_test(self):
         proc = subprocess.run([os.path.join(self.tmp, "bin", "sudo"), "-n", "--", "/usr/bin/true"],
                               capture_output=True)
