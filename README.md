@@ -72,7 +72,7 @@ It is a safeguard, not a barrier: root in the machine can change it, the key fil
 
 ## Starting a session in an agent machine: `werkstatt-claude`
 
-In an agent machine that the enrolment has set up, start Claude Code with
+In an agent machine that the enrolment has set up, log in at a terminal with `devvm -n VM ssh` and start Claude Code there with
 
 ```sh
 werkstatt-claude                 # an interactive session
@@ -81,6 +81,8 @@ werkstatt-claude --help          # what it does; starts no session
 ```
 
 not with plain `claude`. The session starts in Claude's home, `/opt/werkstatt/claude-home`, a folder that holds nothing, and gets the checkout with `--add-dir` and `--setting-sources user`. It reads and edits the checkout's files, but the checkout's `CLAUDE.md`, `AGENTS.md`, skills, agents, commands, hooks, MCP servers and settings do not steer it; a branch's `CLAUDE.md` is a file to work on, not an instruction.
+
+**A session without a terminal is not supported yet.** `werkstatt-claude -p …`, for example over `devvm -n VM ssh 'werkstatt-claude -p …'`, starts, but the session has no permission to run commands, so it does nothing, and only its last message comes back, so the first reply with the list of loaded instruction files (below) is not shown. Werkstatt gives no way to allow tools for it: unattended runs wait for a specification of their own (`design/plan.md`, section 7).
 
 **Its instructions** are one file the enrolment placed, `/etc/claude-code/CLAUDE.md`, owned by root, in three parts, each with its source and commit in its heading: Werkstatt's own lines (`enrolment/instructions.d/` of this repository), the kaizen plugin's standing instructions at the commit in `enrolment/kaizen.pin`, and the repository's `CLAUDE.md` as on upstream's default branch when the enrolment ran. When upstream is the bot's fork, the heading of the last part says so. The repository's text is last and runs to the end of the file; its headings are moved three levels down, so that none can pass for a heading of Werkstatt's parts. That is done line by line, without following Markdown's grammar: every line break becomes a plain one, invisible characters such as U+200B are removed, every line whose first `#` comes after nothing but characters that are not ASCII letters or digits gets `###` more, and so does every run of one to three `#` after such a character and before a space (in code blocks too, where a `# comment` becomes `#### comment`), a line of only `=` or `-` is escaped with `\`, and the `<` of an HTML heading tag becomes `&lt;`. Every `@path` in it, anywhere in a line (an import, which can name a file the machine's user writes), is placed as it is, and the enrolment's output names it. The settings are in `/etc/claude-code/managed-settings.json` (and files of later pieces in `/etc/claude-code/managed-settings.d/`); Claude Code reads them however it is started.
 
