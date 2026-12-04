@@ -278,7 +278,10 @@ class Enrol(unittest.TestCase):
         status, out = self.enrol(token=TOKEN)
         tail = out.strip().splitlines()[-3:]
         self.assertIn("GitHub token", " ".join(tail))
-        self.assertIn("step 4", " ".join(tail))
+        # The walk of 2026-12-04, issue 21, point 6: the README's step; the runbook for the reasons
+        self.assertIn("step 2 of \"Each machine\" in Werkstatt's README", " ".join(tail))
+        self.assertNotIn("runbook's step 4", out)
+        self.assertIn("Stored the Claude token in this machine, in ", out)
         self.assertIn("one exception", " ".join(tail))
         self.assertIn("werkstatt-done", tail[-1])
         self.assertIn("in no key list", out)

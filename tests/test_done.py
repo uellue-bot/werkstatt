@@ -195,6 +195,9 @@ class Done(unittest.TestCase):
     def test_the_reach_of_the_token_e55(self):
         status, out = self.run_cmd()
         self.assertIn("refused", self.line(out, "a push to upstream"))
+        # The walk of 2026-12-04, issue 21, point 5: GitHub's own line that made it count
+        self.assertIn("GitHub said: remote: Permission to principal/project.git denied to egg-bot.",
+                      self.line(out, "a push to upstream"))
         with open(os.path.join(self.stubs, "push-calls")) as f:
             calls = f.read()
         self.assertIn(UPSTREAM, calls)
@@ -254,6 +257,7 @@ class Done(unittest.TestCase):
             line = self.line(out, "a push to upstream")
             self.assertTrue(line.startswith("passed"), line)
             self.assertIn("no write access granted to this token", line)
+            self.assertIn("GitHub said: remote: Write access to repository not granted.", line)
         self.answers(upstream="denied", fork="ok")
         _, out = self.run_cmd()
         self.assertIn("permission denied to the token's account", self.line(out, "a push to upstream"))
@@ -271,6 +275,9 @@ class Done(unittest.TestCase):
         for item in ("a push to upstream", "a push to the fork"):
             self.assertTrue(self.line(out, item).startswith("FAILED"))
             self.assertIn("no GitHub token yet", self.line(out, item))
+            # The walk of 2026-12-04, issue 21, point 6: the README's step, not the runbook's
+            self.assertIn("step 2 of \"Each machine\" in Werkstatt's README", self.line(out, item))
+            self.assertNotIn("runbook's step 4", self.line(out, item))
         self.assertFalse(os.path.exists(os.path.join(self.stubs, "push-calls")))
 
     def test_upstream_is_the_bots_fork(self):

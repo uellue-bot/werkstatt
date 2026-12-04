@@ -668,6 +668,11 @@ class Starter(Scratch):
         self.cmd.RECORD = self.at("etc/werkstatt/claude-home")
         self.cmd.TOKEN_FILE = self.token_file
         self.cmd.START_DIR = self.at("opt/werkstatt/claude-home")
+        self.cmd.CLAUDE = os.path.join(self.home, ".local", "bin", "claude")
+        os.makedirs(os.path.dirname(self.cmd.CLAUDE))
+        with open(self.cmd.CLAUDE, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(self.cmd.CLAUDE, 0o755)
         self.execs = []
         self.chdirs = []
 
@@ -695,11 +700,38 @@ class Starter(Scratch):
         status, _, err = self.run_main(["-p", "hello"])
         self.assertEqual(status, 0, err)
         path, args, env = self.execs[0]
-        self.assertEqual(path, "claude")
+        self.assertEqual(path, self.cmd.CLAUDE)
         self.assertEqual(args, ["claude", "--setting-sources", "user", "--add-dir", self.checkout, "-p", "hello"])
         self.assertEqual(env["CLAUDE_CODE_OAUTH_TOKEN"], "sk-test-token")
         self.assertEqual(self.chdirs, [self.at("opt/werkstatt/claude-home")])
         self.assertEqual(err, "")  # upstream unchanged: no line
+
+    def test_the_installed_claude_is_started_whatever_path_holds(self):
+        # The walk of 2026-12-04, issue 21, point 1: over devvm ssh, ~/.local/bin is not on PATH;
+        # and a claude in a folder earlier on PATH is not the one started.
+        planted = os.path.join(self.tmp, "planted")
+        os.mkdir(planted)
+        with open(os.path.join(planted, "claude"), "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(os.path.join(planted, "claude"), 0o755)
+        for path in ("/usr/bin:/bin", planted + ":/usr/bin:/bin"):
+            old = os.environ["PATH"]
+            os.environ["PATH"] = path
+            try:
+                self.execs = []
+                status, _, err = self.run_main([])
+            finally:
+                os.environ["PATH"] = old
+            self.assertEqual(status, 0, err)
+            self.assertEqual(self.execs[0][0], self.cmd.CLAUDE, path)
+
+    def test_without_the_installed_claude_no_session(self):
+        os.unlink(self.cmd.CLAUDE)
+        status, _, err = self.run_main([])
+        self.assertEqual(status, 1)
+        self.assertEqual(self.execs, [])
+        self.assertIn(self.cmd.CLAUDE, err)
+        self.assertIn("devvm -n VM setup-dev", err)
 
     def test_the_variable_is_set_in_the_shell(self):
         # Scenario "The variable is set in the shell" (round 99).

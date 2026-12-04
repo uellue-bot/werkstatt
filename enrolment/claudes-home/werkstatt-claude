@@ -14,8 +14,10 @@ enrolment placed in /etc/claude-code/CLAUDE.md: Werkstatt's lines, the kaizen pl
 instructions, and the repository's CLAUDE.md as on upstream's default branch at the enrolment.
 Its first reply shows the output of /usr/local/bin/werkstatt-loaded for its session id, the
 instruction files it loaded; any file marked UNEXPECTED there did not come from the enrolment.
-claude is the one on PATH (the machine user's own install, ~/.local/bin/claude); the starter's
-own helper, git, is run as /usr/bin/git.
+claude is run by its path, ~/.local/bin/claude, where the enrolment's install step puts it and
+where werkstatt-done looks for it, whatever PATH holds (over devvm ssh, ~/.local/bin is not on
+PATH; a claude in a folder earlier on PATH is not started). It is the machine user's own install,
+which that user can change. The starter's own helper, git, is run as /usr/bin/git.
 
 Before the session starts:
   - The Claude token is read from ~/.config/werkstatt/claude-oauth-token and given to claude in its
@@ -58,6 +60,8 @@ import tempfile
 RECORD = "/etc/werkstatt/claude-home"
 START_DIR = "/opt/werkstatt/claude-home"
 TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "claude-oauth-token")
+# Where enrolment/place.d/20-installs installs Claude Code; werkstatt-done checks the same path
+CLAUDE = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude")
 COMPARE_SECONDS = 20
 OID = re.compile(r"[0-9a-f]{40}")
 # Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
@@ -156,6 +160,9 @@ def prepare(argv, environ):
     """(argv, environment, lines to print) for the session, or NoSession."""
     record = read_record(RECORD)
     token = read_token(TOKEN_FILE)
+    if not (os.path.isfile(CLAUDE) and os.access(CLAUDE, os.X_OK)):
+        raise NoSession(f"Claude Code is not installed at {CLAUDE}, where the enrolment installs it. Run "
+                        "the enrolment again on the workstation: devvm -n VM setup-dev --claude-token-file FILE")
     lines = []
     line = rules_line(record)
     if line:
@@ -189,9 +196,9 @@ def main(argv):
         print(line, file=sys.stderr)
     os.chdir(START_DIR)
     try:
-        os.execvpe(args[0], args, env)
+        os.execvpe(CLAUDE, args, env)   # a path: no lookup on PATH
     except OSError as e:
-        print(f"werkstatt-claude: could not start claude: {e}", file=sys.stderr)
+        print(f"werkstatt-claude: could not start {CLAUDE}: {e.strerror}", file=sys.stderr)
         return 1
 
 

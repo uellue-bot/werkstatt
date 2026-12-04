@@ -2,7 +2,8 @@
 """Usage: werkstatt-done [--help]
 
 Says whether the enrolment of this machine is complete. Run it in the machine after the bot's
-GitHub token was typed (the runbook's step 4: gh auth login, gh auth setup-git). One line per
+GitHub token was typed (step 2 of "Each machine" in Werkstatt's README: gh auth login, gh auth
+setup-git; the reasons for its permissions are in design/runbooks/agent-account.md). One line per
 item, each passed, FAILED or not checked:
 
   the enrolment record      /etc/werkstatt/enrolment, owned by root, names the machine, the
@@ -56,8 +57,8 @@ GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
 
 
 def refused(url, err):
-    """Which refusal of GitHub's for that repository itself err holds, over HTTPS, in words; None
-    for none. Two count:
+    """Which refusal of GitHub's for that repository itself err holds, over HTTPS: (in words,
+    GitHub's remote: line that made it count); None for none. Two count:
       "remote: Permission to OWNER/REPO.git denied to LOGIN." (seen on 2026-12-03 for a
       fine-grained token that does not cover the repository);
       "remote: Write access to repository not granted." (a token that covers the repository
@@ -70,13 +71,14 @@ def refused(url, err):
     if not m:
         return None
     name = re.escape(f"{m.group(1)}/{m.group(2)}")
-    if re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M):
-        return "permission denied to the token's account"
+    found = re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M)
+    if found:
+        return "permission denied to the token's account", found.group(0)
     base = re.escape(url[:-4] if url.endswith(".git") else url)
-    if (re.search(r"^remote: Write access to repository not granted\.$", err, re.M)
-            and re.search(rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
-                          err, re.M)):
-        return "no write access granted to this token"
+    found = re.search(r"^remote: Write access to repository not granted\.$", err, re.M)
+    if found and re.search(rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
+                           err, re.M):
+        return "no write access granted to this token", found.group(0)
     return None
 
 LIMITS = [
@@ -190,7 +192,8 @@ def pushes(record):
         return [("FAILED", up, why), ("FAILED", fork, why)]
     rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
     if rc != 0:
-        why = "no GitHub token yet: type it as the runbook's step 4 says (gh auth login, gh auth setup-git)"
+        why = ("no GitHub token yet: type it as step 2 of \"Each machine\" in Werkstatt's README says "
+               "(gh auth login, gh auth setup-git)")
         return [("FAILED", up, why), ("FAILED", fork, why)]
     items = []
     if record.get("upstream_is_bot_fork") == "yes":
@@ -204,8 +207,9 @@ def pushes(record):
             items.append(("FAILED", up, f"{printable(record['upstream'])} would accept a push: the token can "
                                         "write to the principal's repository. Make a token for the fork only"))
         elif refused(record["upstream"], err):
-            items.append(("passed", up, f"refused by {printable(record['upstream'])}: "
-                                        f"{refused(record['upstream'], err)} ({first})"))
+            words, said = refused(record["upstream"], err)
+            items.append(("passed", up, f"refused by {printable(record['upstream'])}: {words}; GitHub said: "
+                                        f"{printable(said)}"))
         else:
             items.append(("FAILED", up, f"the dry run failed, but not as a refusal: {first}"))
     rc, _, err = push(record["fork"], checkout)
