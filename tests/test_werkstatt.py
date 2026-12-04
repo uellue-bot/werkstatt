@@ -804,6 +804,15 @@ class Token(Base):
             self.assertNotIn(bad, s.out)
             self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], GOOD)
 
+    def test_what_the_token_check_proves_is_said(self):
+        # Review of w1, finding 4: permissions.push may be the account's role, not the token's grant
+        # (GitHub's documentation of "Get a repository" does not say, read 2026-12-04); the output
+        # says so and names werkstatt-done's push to the fork as the check of the grant.
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("may be the bot's role on the fork, not what the token grants", s.out)
+        self.assertIn("werkstatt-done", s.out[:s.out.index("[machine]")])
+
     def test_an_empty_line_stops(self):
         s = self.create({"token": ""})
         self.assertEqual(s.status, 1, s.out)

@@ -705,6 +705,11 @@ class Create:
                 break
             say(f"[token] {why}; nothing was sent. Paste another one.")
         self.token = token
+        # permissions.push in GitHub's answer for the fork may be the account's role rather than the
+        # token's grant: the documentation of "Get a repository" does not say (read 2026-12-04)
+        say(f"[token] Checked: a fine-grained token of {self.bot}, and GitHub reports push on {self.fork_full}; "
+            "that may be the bot's role on the fork, not what the token grants. werkstatt-done's dry-run push to "
+            "the fork, at the end, checks the grant.")
         if self.token_end:
             say(f"[token] The token ends on {shown(self.token_end)}.")
             try:
@@ -729,7 +734,7 @@ class Create:
             return f"This is not a token of {self.bot}, but of account number {shown(data.get('id'))}"
         status, _, repo = gh_api("token", f"repos/{self.fork_full}", token=token)
         if status != 200 or not ((repo or {}).get("permissions") or {}).get("push"):
-            return f"This token has no write access to {self.fork_full}"
+            return f"GitHub reports no write access to {self.fork_full} for this token"
         self.token_end = headers.get("github-authentication-token-expiration")
         return None
 
