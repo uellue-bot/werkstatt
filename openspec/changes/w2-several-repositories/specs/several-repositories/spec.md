@@ -1,31 +1,36 @@
 ## ADDED Requirements
 
-### Requirement: create takes several upstreams
+### Requirement: create takes a primary repository and added ones
 
-`werkstatt create` SHALL take `--from` one or more times and run w1's parameters and steps on GitHub per repository, in the order given, each question naming its repository; the first `--from` SHALL be the remote of devvm's `create --agent --from` and the others SHALL be added with `devvm add-work` (review: "Command to add another upstream and fork to a VM"; line comment: "We should allow multiple `--from`"; answer 3; decisions 1 and 3 of `design.md`). It replaces w1's scenario "Two upstreams". `egg-bot` (number 222) stands for the bot and `me` (number 111) for the principal, as in w1.
+`werkstatt create` SHALL take the primary repository with `--from` once and each added repository with `--add-repo`, and run w1's parameters and steps on GitHub per repository, the primary first, each question naming its repository; the primary SHALL be the remote of devvm's `create --agent --from` and the added ones SHALL be cloned with `devvm add-work` (review: "Command to add another upstream and fork to a VM"; answer 3; question 3: "a separate parameter name for additional repos vs primary repo"; decisions 1 and 3 of `design.md`). It replaces w1's scenario "Two upstreams". `egg-bot` (number 222) stands for the bot and `me` (number 111) for the principal, as in w1.
 
-#### Scenario: Two upstreams (answer 3)
+#### Scenario: Two repositories (answer 3)
 
-- **WHEN** `werkstatt create -n agent-1 --from https://github.com/me/project --from https://github.com/me/lib` runs and every question is answered `y`
+- **WHEN** `werkstatt create -n agent-1 --from https://github.com/me/project --add-repo https://github.com/me/lib` runs and every question is answered `y`
 - **THEN** both forks exist with w1's settings, the token link names both forks to select, `devvm -n agent-1 create --agent --from https://github.com/me/project` and then `devvm -n agent-1 add-work https://github.com/me/lib` ran, the enrolment ran once with both, and `werkstatt-done` ended with status 0
 
-#### Scenario: Only the first definition runs (question 3; security)
+#### Scenario: A second --from (question 3)
+
+- **WHEN** `--from` is given twice
+- **THEN** `create` stops before it asks anything and says that `--from` names the primary repository, whose `.devvm/` defines the machine, and `--add-repo` each further one
+
+#### Scenario: Only the primary definition runs (question 3; security)
 
 - **WHEN** `me/lib` has a `.devvm/` folder
 - **THEN** devvm's trust question names `me/project` only, and nothing of `me/lib`'s `.devvm/` is read or run on the workstation or in the machine
 
 #### Scenario: The same name twice (question 5; security)
 
-- **WHEN** `--from https://github.com/me/utils --from https://github.com/other/utils` is given
-- **THEN** `create` stops before it asks for a step, names both, and says that their fork and checkout would both be `utils`
+- **WHEN** `--from https://github.com/me/utils --add-repo https://github.com/other/utils` is given
+- **THEN** `create` stops before it asks for a step, names both, says that their fork and checkout would both be `utils`, and that two machines, each with its own name, can work on them
 
 ### Requirement: add brings a repository into an existing machine
 
-`werkstatt add -n NAME --from URL` (one or more `--from`) SHALL stop unless devvm knows an agent machine `NAME` enrolled by Werkstatt; SHALL refuse an upstream the machine already has and a name it already holds; and SHALL then ask, in this order: the steps on GitHub per new repository, `token` when needed (next requirement), `add-work` per repository, `enrol` (the enrolment again with all repositories, at the Werkstatt commit devvm stored for the machine), and run `werkstatt-done` (review; decision 2). A stop leaves what was made and names the same command; nothing is deleted (w1 decision 10).
+`werkstatt add -n NAME --add-repo URL` (one or more `--add-repo`) SHALL stop unless devvm knows an agent machine `NAME` enrolled by Werkstatt; SHALL refuse an upstream the machine already has and a name it already holds; and SHALL then ask, in this order: the steps on GitHub per new repository, `token` when needed (next requirement), `add-work` per repository, `enrol` (the enrolment again with all repositories, at the Werkstatt commit devvm stored for the machine), and run `werkstatt-done` (review; decision 2). A stop leaves what was made and names the same command; nothing is deleted (w1 decision 10).
 
 #### Scenario: A fix somewhere else (review: "discover that the work requires also fixes somewhereelse")
 
-- **WHEN** `werkstatt add -n agent-1 --from https://github.com/me/lib` runs for a machine made from `me/project`, and the token reaches `egg-bot/lib`
+- **WHEN** `werkstatt add -n agent-1 --add-repo https://github.com/me/lib` runs for a machine made from `me/project`, and the token reaches `egg-bot/lib`
 - **THEN** `add` asks nothing at `token`, `devvm -n agent-1 status` lists both checkouts, the instruction file holds a part for each, and `werkstatt-done` reports a pair of pushes for each
 
 #### Scenario: add started again (E56)
@@ -68,7 +73,7 @@ The enrolment SHALL take one `--checkout`/`--upstream` pair per repository (row 
 
 ### Requirement: werkstatt-incoming judges by the checkout it runs in
 
-`werkstatt-incoming` SHALL use the entry whose checkout holds the working directory, the deepest when one checkout lies inside another, and count a commit as from upstream only when a remote-tracking ref of that entry's upstream reaches it (decision 7).
+`werkstatt-incoming` SHALL use the entry whose checkout is the top folder of the git repository it runs in, and count a commit as from upstream only when a remote-tracking ref of that entry's upstream reaches it (decision 7).
 
 #### Scenario: A commit of another upstream (the harmless input)
 
@@ -77,12 +82,12 @@ The enrolment SHALL take one `--checkout`/`--upstream` pair per repository (row 
 
 #### Scenario: Outside every checkout (assumed)
 
-- **WHEN** it runs in a folder that is no checkout of the record
+- **WHEN** it runs in a folder that is no checkout of the record, or in a submodule's folder such as `~/project/crawler`
 - **THEN** it ends with status 2 and names the checkouts
 
 ### Requirement: werkstatt-done and werkstatt-claude cover every checkout
 
-`werkstatt-done` SHALL report the pair of pushes per repository, each line naming its checkout; `werkstatt-claude` SHALL add every checkout that lies in no other with `--add-dir` and print its line "the placed rules are behind" per repository (decisions 8 and 12).
+`werkstatt-done` SHALL report the pair of pushes per repository, each line naming its checkout; `werkstatt-claude` SHALL add every checkout with `--add-dir` and print its line "the placed rules are behind" per repository (decisions 8 and 12).
 
 #### Scenario: A pair of pushes per checkout (E55)
 
@@ -91,7 +96,7 @@ The enrolment SHALL take one `--checkout`/`--upstream` pair per repository (row 
 
 ### Requirement: The instruction file holds a part per repository
 
-The placing step SHALL write a part per repository after the part of the what-is-what list, in the record's order, each under a heading that names the upstream, its commit and the checkout and says that the part holds for work in that checkout; it SHALL place a repository's `CLAUDE.md`, demoted, only when the parameter file holds `rules_<n>=<upstream> yes`, and otherwise say in one sentence that the repository has a `CLAUDE.md` that is material and not rules; without any `rules_<n>` line it SHALL place the first repository's rules and not the others' (decisions 9 and 10; question 2).
+The placing step SHALL write a part per repository after the kaizen plugin's part, in the record's order, each under a heading that names the upstream, its commit and the checkout and says that the part holds for work in that checkout; it SHALL place a repository's `CLAUDE.md`, demoted, only when the parameter file holds `rules_<n>=<upstream> yes`, and otherwise say in one sentence that the repository has a `CLAUDE.md` that is material and not rules; without any `rules_<n>` line it SHALL place the first repository's rules and not the others' (decisions 9 and 10; question 2, which the principal's answer of 2026-12-04 did not cover: the lean).
 
 #### Scenario: A part cannot open another (security)
 
@@ -100,19 +105,29 @@ The placing step SHALL write a part per repository after the part of the what-is
 
 #### Scenario: A stranger's rules are asked for (question 2)
 
-- **WHEN** `create --from https://github.com/me/project --from https://github.com/someone/lib` runs
+- **WHEN** `create --from https://github.com/me/project --add-repo https://github.com/someone/lib` runs
 - **THEN** `[rules someone/lib]` defaults to no and `[rules me/project]` to yes; at those defaults `someone/lib`'s `CLAUDE.md` is not in the instruction file and its part says so
 
-### Requirement: A submodule the work changes is a repository of the machine
+### Requirement: Submodules stay as recorded, and a changed one points at the machine's checkout
 
-`create` and `add` SHALL read `.gitmodules` of each upstream's default branch through GitHub's API, without following includes, offer each submodule whose path and resolved address pass the checks of `design.md`, "Security", at `[submodule]` with the default no, and treat a submodule taken as a repository of the machine whose checkout is its folder in the superproject's checkout, initialised by `devvm add-work --path` (question 1 of w1: "Modama is already spread over submodules"; decision 11; this change's question 1).
+The enrolment SHALL initialise, in each checkout, every submodule not initialised yet, over HTTPS only, and SHALL not move a submodule that is initialised. When an added repository's upstream is the address of a submodule of another checkout, compared in the one form after a relative address is resolved against that checkout's upstream, it SHALL give the submodule's folder a remote `local` whose address is the added repository's checkout, and say so in its output. It SHALL do nothing else to a submodule: fetching `local`, checking out a commit, and moving the outer repository's submodule after upstream took the change are the session's or the person's (question 1: "we add that project the normal way with fork etc like any other adjacent project, and let the submodule then point at whatever we are changing locally while working in the VM"; question 1 of w1: "Modama is already spread over submodules"; decision 11).
 
-#### Scenario: A submodule is chosen (question 1)
+#### Scenario: A submodule whose project is added (question 1)
 
-- **WHEN** `me/project` has a submodule `crawler` at `https://github.com/me/crawler` and the principal answers `y` at `[submodule crawler]`
-- **THEN** `egg-bot/crawler` is made and selected for the token, `devvm -n agent-1 add-work https://github.com/me/crawler --path project/crawler` ran, the record has an entry for `~/project/crawler`, and `werkstatt-incoming` run there judges by `me/crawler`
+- **WHEN** `me/project` has a submodule `crawler` at `../crawler`, and `create -n agent-1 --from https://github.com/me/project --add-repo https://github.com/me/crawler` ran
+- **THEN** `~/project/crawler` holds the commit `me/project` records, `~/crawler` is a repository of the machine with its fork and record entry, and `git -C ~/project/crawler remote get-url local` prints the path of `~/crawler`
 
-#### Scenario: A hostile submodule (assumed; security)
+#### Scenario: A submodule nobody changes (question 1: "by default a submodule is checked out as specified")
 
-- **WHEN** `.gitmodules` names a path `../../.ssh`, `-x` or `a/.git/hooks`, a URL `ext::sh -c touch% x`, `file:///etc` or `https://github.com/me/x;id`, or an `[include]` section
-- **THEN** that submodule is named as not offered with its reason, nothing of it reaches a command, and no file `x` exists
+- **WHEN** `me/project` has a submodule `docs` at `https://github.com/me/docs` that is no repository of the machine
+- **THEN** `~/project/docs` holds the recorded commit, has no remote `local`, and no fork of `me/docs` is made
+
+#### Scenario: A second enrolment leaves a submodule alone (assumed)
+
+- **WHEN** the session checked out a commit of `local` in `~/project/crawler`, and `werkstatt add` runs the enrolment again
+- **THEN** `~/project/crawler` is still at that commit
+
+#### Scenario: A hostile submodule address (assumed; security)
+
+- **WHEN** `.gitmodules` names `ext::sh -c touch% x`, `file:///etc`, `git@github.com:me/x` or `/home/dev/.ssh`
+- **THEN** git refuses to fetch it, the submodule stays uninitialised, the enrolment's output names it, and no file `x` exists

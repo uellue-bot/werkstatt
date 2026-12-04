@@ -2,27 +2,25 @@
 
 ## For people
 
-**Built:** `werkstatt create` takes `--from` several times, and `werkstatt add -n NAME --from URL` adds a repository to an existing machine. Each repository gets its own fork, its own checkout in the machine and its own upstream; the machine's one GitHub token reaches all of the machine's forks and nothing else. The commands in the machine (`werkstatt-incoming`, `werkstatt-done`, `werkstatt-claude`) and the placed instruction file work per checkout.
+**Built:** `werkstatt create -n NAME --from URL --add-repo URL …` makes a machine with a primary repository, whose `.devvm/` defines the machine, and further repositories, named like Claude Code's `--add-dir`. `werkstatt add -n NAME --add-repo URL` adds one to an existing machine. Each repository gets its own fork, checkout and upstream; the machine's one GitHub token reaches all of the machine's forks and nothing else. The commands in the machine (`werkstatt-incoming`, `werkstatt-done`, `werkstatt-claude`) and the placed instruction file work per checkout.
 
-**Changes for you:** one machine for work that spans repositories (Werkstatt's three, a project and its upstream library, Modama). On GitHub's token form you select every fork `create` names. When `add` finds that the machine's token does not reach the new fork, you make a new token from the same pre-filled link for all the machine's forks and paste it once; the old one is named with the page where you delete it.
+**Submodules:** checked out as the outer repository records them. To change one, add its project with `--add-repo` like any other; in the machine the submodule's folder gets a remote `local` that points at that checkout, so the session can try its commits in the outer repository. The change goes to the submodule's upstream; then the outer repository's submodule is moved to the new commit.
+
+**Changes for you:** one machine for work that spans repositories (Werkstatt's three, Modama). On GitHub's token form you select every fork `create` names. When `add` finds that the machine's token does not reach the new fork, you make a new token from the same pre-filled link for all the machine's forks and paste it once; the old one is named with the page where you delete it.
 
 **What gets weaker:** a machine that is turned reaches every fork it works on, not one. That replaces "one token per VM limits a turned VM to one fork" (`design/plan.md`, section 9), as your answer 3 on issue 27 asks.
 
 **Testing:** after this piece is built, w1 and w2 are tested together: the hallway test, the impatient probe, the counts and your field test (your answer to question 1 of w1).
 
+**Decided by you (2026-12-04):** submodules as above (1); `--from` for the primary repository and `--add-repo` for the others, documented (3); a new token for all forks when one is missing, "do the needful" (4); two repositories of one name in a machine refused, several machines per upstream and fork allowed, each with its own name (5); devvm's `add-work` and one pair per repository (6); the field test with at least one submodule and at least two repositories (7). The what-is-what list is dropped from w1 and here.
+
 **To decide:**
 
-- **1** A repository with submodules: a submodule the work changes is chosen at `create` or `add` (`[submodule]`, default no) and becomes a repository of the machine in the submodule's folder of the superproject's checkout, with its own fork, remotes and checks. Others stay as git leaves them (not fetched by devvm today), read-only. Lean: yes. The build can start on everything else; the submodule part waits for your answer.
-- **2** Whose `CLAUDE.md` goes into the instruction file: each repository's, as a part of its own in the order given, each saying it holds for its checkout only. For an upstream that is not yours (a library you fix), its `CLAUDE.md` is a stranger's text: `create` asks `[rules]`, default no; at no, the part says the file exists and is material, not rules. Lean: yes. The build can start.
-- **3** The machine's definition (devvm's trust question, `.devvm/`) comes from the first `--from` only; the others' `.devvm/` is never run. Lean: yes. The build can start.
-- **4** When the token does not reach a new fork: a new token from the link for all the machine's forks, replacing the old one. Editing the old token's repositories on GitHub may work, but GitHub's documentation does not describe it; a trial first. Lean: yes. The build can start.
-- **5** Two repositories with the same name in one machine (`me/utils` and `other/utils`) are refused: the fork `egg-bot/utils` and the checkout `~/utils` would collide. Lean: yes. The build can start.
-- **6** devvm gets `devvm -n NAME add-work REMOTE [--path P]` (clone a further repository, or initialise a submodule, and remember it) and calls the enrolment with one `--checkout`/`--upstream` pair per repository (row I3). Lean: yes. devvm's part cannot start without it.
-- **7** Your field test uses a repository with submodules, Modama's, with one submodule chosen. Lean: yes. Nothing waits on it.
+- **2** Whose `CLAUDE.md` goes into the instruction file: each repository's, as a part of its own in the order given, each saying it holds for its checkout only. For an upstream that is not yours (a library you fix), its `CLAUDE.md` is a stranger's text: `create` asks `[rules]`, default no; at no, the part says the file exists and is material, not rules. Your answer of 2026-12-04 did not cover this; the build goes on the lean.
 
 ## For agents
 
-Not reviewed by a person. Written 2026-12-04 by an agent (Claude Code, Opus 5.5). Code in Werkstatt; two requirements on devvm. `Refs uellue-bot/werkstatt#27`, `Refs uellue-bot/devvm#7`.
+Not reviewed by a person. Written 2026-12-04 by an agent (Claude Code, Opus 5.5), and updated the same day for the principal's answers to its seven questions, quoted in `design.md`. Code in Werkstatt; two requirements on devvm. `Refs uellue-bot/werkstatt#27`, `Refs uellue-bot/devvm#7`.
 
 **Persona.** The manager (`design/stakeholders.md`), working on a project spread over repositories.
 
@@ -30,16 +28,16 @@ Not reviewed by a person. Written 2026-12-04 by an agent (Claude Code, Opus 5.5)
 
 **Builds on** the change `w1-werkstatt-commands` (its decisions are cited as "w1 decision n"), the change `6-enrolment-machine-half`, the change `3-claudes-home` and the interface `d7-6-enrolment-interface`.
 
-**What changes towards the user.** Several `--from` at `create`; the command `werkstatt add`; `devvm add-work`; `devvm status` lists every checkout; in the machine, every command works in each checkout, and the instruction file holds a part per repository.
+**What changes towards the user.** `--add-repo` at `create`; the command `werkstatt add`; `devvm add-work`; `devvm status` lists every checkout; in the machine, every command works in each checkout, submodules are initialised, a submodule whose project is a repository of the machine has a remote `local`, and the instruction file holds a part per repository.
 
 **Premises nobody confirmed** (an agent's proposal unless marked):
 
-- The names `werkstatt add`, `devvm add-work`, `[submodule]`, `[rules]`; the record's format.
+- The names `--add-repo` (the principal asked for a separate name, "See `--add-dir` of Claude"), `werkstatt add`, `devvm add-work`, the remote `local`, `[rules]`; the record's format.
 - A fine-grained token can select every fork a machine needs: GitHub's page names a limit of 50 tokens per account and no limit of repositories per token (read 2026-12-04; absence is not proof).
 - GitHub keeps a fine-grained token's value when its repositories are edited (not described on the page; trial 2.1).
 - `GET /repos/{owner}/{repo}` with the machine's token reports `permissions.push` for a selected fork and not for another (w1, trial 2.3).
 - A second `devvm setup-dev` without `--claude-token-file` keeps the stored Claude token (change `6-enrolment-machine-half` says it is replaced when given; trial 2.2).
-- `git config --file F --no-includes` reads `.gitmodules` without following includes or running anything (git's manual: includes are followed by `--includes`, which `--file` leaves off by default; trial 2.3).
+- `git -c protocol.allow=never -c protocol.https.allow=always submodule update --init --recursive -- PATH…` fetches a submodule only over HTTPS and refuses `ext::`, `file://` and SSH addresses (from memory of git's `protocol.allow`; trial 2.3).
 
 **Must-examples.** E53 (the token pasted once) holds for a replaced token too: the scenario "A new token for all forks". E55 (the last step is `werkstatt-done`): "A pair of pushes per checkout". E56 (a second start goes on): "`add` started again".
 
