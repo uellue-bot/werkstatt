@@ -928,6 +928,79 @@ class Machine(Base):
                 self.assertNotIn(var, r["env"])
 
 
+class Mutants(Base):
+    """Tests for mutants that survived the review of w1."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_the_principals_gh_gets_no_gh_config_dir_of_the_environment(self):
+        s = self.create(env_extra={"GH_CONFIG_DIR": os.path.join(self.tmp, "elsewhere")})
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.calls("gh"):
+            if r["env"].get("GH_TOKEN") != GOOD:   # not the token's checks, which have a scratch folder
+                self.assertIn(r["env"].get("GH_CONFIG_DIR"), (None, os.path.join(self.conf, "gh")), r["args"])
+
+    def test_what_comes_back_at_token_in_is_printable(self):
+        self.change_state(lambda st: st.update(token_in_output="from the machine \x1b]0;title\x07\x1b[2J\n"))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("from the machine ?]0;title??[2J", s.out)
+        self.assertNotIn("\x1b", s.out)
+
+    def test_a_claude_token_file_others_can_read_is_asked_again(self):
+        f = os.path.join(self.tmp, "claude-token")
+        with open(f, "w") as fh:
+            fh.write("sk-ant-x\n")
+        for mode in (0o640, 0o604, 0o644):
+            self.set_state(base_state())
+            os.chmod(f, mode)
+            s = self.create({"claude-token": [f, ""]})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertEqual(s.asked.count("claude-token"), 2, oct(mode))
+            self.assertIn("chmod 600", s.out)
+            self.assertNotIn("--claude-token-file", self.state()["vms"]["agent-1"]["enrolled"])
+
+    def test_the_scratch_folder_of_the_token_check_is_removed(self):
+        scratch = os.path.join(self.tmp, "scratch")
+        os.mkdir(scratch)
+        s = self.create(env_extra={"TMPDIR": scratch})
+        self.assertEqual(s.status, 0, s.out)
+        used = {r["env"]["GH_CONFIG_DIR"] for r in self.calls("gh") if r["env"].get("GH_TOKEN") == GOOD}
+        self.assertTrue(used and all(u.startswith(scratch) for u in used), used)
+        self.assertEqual(os.listdir(scratch), [])
+
+    def test_the_wait_for_the_fork_ends(self):
+        # In this process, with the wait shortened: GitHub never reports the fork
+        import contextlib
+        import importlib.machinery
+        import importlib.util
+        import io
+        loader = importlib.machinery.SourceFileLoader("werkstatt_wait", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_wait", loader)
+        m = importlib.util.module_from_spec(spec)
+        loader.exec_module(m)
+        self.assertEqual(m.FORK_WAIT, 300)   # five minutes
+        m.FORK_WAIT, m.FORK_POLL = 0.3, 0.05
+        calls = []
+
+        def gh_api(who, path, method="GET", fields=(), token=None):
+            calls.append((method, path))
+            return (202, {}, {}) if method == "POST" else (404, {}, {"message": "Not Found"})
+        m.gh_api = gh_api
+        m.confirm = lambda name, text: None
+        c = m.Create({"WERKSTATT_BOT_LOGIN": "egg-bot", "WERKSTATT_BOT_ID": "222",
+                      "WERKSTATT_PRINCIPAL_LOGIN": "me", "WERKSTATT_PRINCIPAL_ID": "111"})
+        c.own, c.fork, c.up_full, c.fork_full, c.up_id = False, None, "me/project", "egg-bot/project", 1000
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(m.Stop) as stop:
+                c.step_fork()
+        self.assertIn("within", str(stop.exception))
+        self.assertGreater(len(calls), 2)
+        self.assertLess(len(calls), 40)
+
+
 class Done(Base):
 
     def setUp(self):

@@ -275,6 +275,7 @@ def devvm(state, args, stdin):
         if "gh auth login" in command:
             vms[vm]["gh_token"] = stdin.strip()
             save(state)
+            sys.stdout.write(state.get("token_in_output", ""))
             return 0
         if command == "werkstatt-done":
             for line in state.get("done_lines", ["passed  a push to upstream is refused",
