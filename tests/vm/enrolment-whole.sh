@@ -92,6 +92,10 @@ check "gh auth login --with-token, gh auth setup-git" -- "$devvm" -n "$vm" ssh \
     'gh auth login --hostname github.com --git-protocol https --with-token && gh auth setup-git' < "$bot_token"
 step "4. werkstatt-done (E55)"
 check "werkstatt-done" -- "$devvm" -n "$vm" ssh werkstatt-done < /dev/null
+# devvm ssh COMMAND runs a shell that is not a login shell, without ~/.local/bin on its PATH: the
+# starter must find the installed claude all the same (the walk of 2026-12-04, issue 21, point 1)
+step "4b. werkstatt-claude finds the installed claude from a shell that is not a login shell"
+check "werkstatt-claude --version" -- "$devvm" -n "$vm" ssh 'werkstatt-claude --version' < /dev/null
 
 step "5. the harmless input: egg: foreign commit on a branch of the sandbox's fork"
 egg=p6-egg-$(date -u +%Y%m%d%H%M%S)

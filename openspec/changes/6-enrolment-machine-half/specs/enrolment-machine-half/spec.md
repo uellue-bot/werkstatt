@@ -94,7 +94,7 @@ The machine half SHALL read the Claude token only from standard input when `--cl
 #### Scenario: The one typed secret is named (answer 31 E)
 
 - **WHEN** the enrolment ends
-- **THEN** its last lines say that the bot's GitHub token is typed in the machine by the runbook's step 4 until the host half exists, that this is the one exception, and that `werkstatt-done` follows
+- **THEN** its last lines say that the bot's GitHub token is typed in the machine as step 2 of "Each machine" in Werkstatt's README says (the reasons for its permissions in `design/runbooks/agent-account.md`; the walk of 2026-12-04, issue 21) until the host half exists, that this is the one exception, and that `werkstatt-done` follows
 
 ### Requirement: A check of incoming commits, as a command
 
@@ -114,6 +114,11 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 
 - **WHEN** every commit of `HEAD..REF` is reachable from upstream or signed with the machine's key
 - **THEN** the command ends with status 0 and says how many commits of each kind it saw
+
+#### Scenario: The checkout already holds REF (the walk of 2026-12-04, issue 21)
+
+- **WHEN** `HEAD` already reaches the tip of `REF`, as when the checkout is on the branch a session worked on
+- **THEN** the sorting is as always (`HEAD..REF`, so no commit), the command ends with status 0, and its first lines say in plain words that the checkout already holds that branch, so nothing is compared, and to check out the branch one would merge into, such as the default branch, and run it again
 
 #### Scenario: The principal accepts a branch tip once (D 97: 250, "or on my command e.g. via chat"; answer 57 P: "No unnecessary noise, please!")
 
@@ -168,6 +173,7 @@ The enrolment SHALL place `werkstatt-done`. It SHALL report one line per item, e
 
 - **WHEN** `werkstatt-done` runs after the GitHub token was typed
 - **THEN** it reports the refused dry-run push to upstream and the accepted dry-run push to the fork; an accepted push to upstream or a refused push to the fork fails the check
+- **AND** a refusal counts when GitHub answers "remote: Permission to OWNER/REPO denied to LOGIN." for the upstream, or "remote: Write access to repository not granted." together with git's "fatal: unable to access 'URL': The requested URL returned error: 403" for the upstream's address (a token that covers the repository read-only; the principal, 2026-12-04: "We should not signal failed if the system behaved as intended regarding outcome (no write access)."); the item says in words which of the two it saw and shows GitHub's `remote:` line that made it count, as printable ASCII (the walk of 2026-12-04, issue 21); a bare 403, or that line for another address, does not count
 
 #### Scenario: The reach of the token when upstream is the bot's fork (answer 78 P; the outcome is an agent's proposal)
 

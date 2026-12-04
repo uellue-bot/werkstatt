@@ -1,0 +1,1368 @@
+"""Tests of bin/werkstatt (init and create) against stand-ins for gh, devvm and git.
+
+Scenarios cited are those of openspec/changes/w1-werkstatt-commands/specs/werkstatt-commands/spec.md.
+Each test has its own HOME; the stand-ins (tests/werkstatt_fake.py) keep a small GitHub, the VMs
+and the remotes in a JSON file and record every call with its arguments, environment and standard
+input. The command is driven like a person at the terminal: each question carries its name in
+brackets, and the driver answers by name. No test reads or writes the gh configuration of the
+machine it runs on, and none reaches a network.
+"""
+import datetime
+import json
+import os
+import pty
+import resource
+import re
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.parse
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(REPO, "bin", "werkstatt")
+FAKE = os.path.join(REPO, "tests", "werkstatt_fake.py")
+
+ADMIN = "ghp_STUBADMINTOKEN0123456789abcdef"   # the bot's administrative token, a classic one
+ME_TOKEN = "ghp_PRINCIPALSTOKEN0123456789abcdef"
+GOOD = "github_pat_11GOOD_machine_token_0123456789"
+STABLE = "a" * 40
+_NOW = datetime.datetime.now(datetime.timezone.utc)
+ENDS = (_NOW + datetime.timedelta(days=29)).strftime("%Y-%m-%d %H:%M:%S UTC")
+ENDS_LATE = (_NOW + datetime.timedelta(days=60)).strftime("%Y-%m-%d %H:%M:%S UTC")
+# A question carries its name, and for a step of one repository the repository: [fork egg-bot/lib]
+PROMPT = re.compile(r"\[([a-z-]+)(?: ([A-Za-z0-9._/-]+))?\][^\n]*(?:\[y/N\] |: )$")
+
+SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BOT_NAME='Egg Bot'\n"
+            "WERKSTATT_BOT_EMAIL='222+egg-bot@users.noreply.github.com'\nWERKSTATT_PRINCIPAL_LOGIN='me'\n"
+            "WERKSTATT_PRINCIPAL_ID='111'\nWERKSTATT_ENROL_SOURCE='https://github.com/uellue/werkstatt@stable'\n")
+
+ALL_YES = {"name": "", "from": "", "werkstatt": "", "claude-token": "", "rules": "", "fork": "y", "issues": "y",
+           "invite": "y", "accept": "y", "limit": "y", "label": "y", "token": GOOD, "machine": "y",
+           "add-work": "y", "enrol": "y", "token-in": "y"}
+# [rules] is asked per repository since change w2-several-repositories (decision 10)
+CREATE_ORDER = ["name", "from", "werkstatt", "claude-token", "rules", "fork", "issues", "invite", "accept", "limit",
+                "label", "token", "machine", "enrol", "token-in"]
+STEPS_FROM = CREATE_ORDER.index("fork")
+
+
+def base_state():
+    return {
+        "users": {"egg-bot": {"id": 222, "name": "Egg Bot", "email": None}, "me": {"id": 111, "name": "Me"},
+                  "someone": {"id": 333}},
+        "repos": {"me/project": {"id": 1000, "owner": "me", "name": "project", "private": False,
+                                 "has_issues": True, "description": "The crawler"}},
+        "tokens": {ADMIN: {"login": "egg-bot", "scopes": "repo"},
+                   ME_TOKEN: {"login": "me", "scopes": "repo"},
+                   "ghp_DELETE0123456789abcdef": {"login": "egg-bot", "scopes": "delete_repo, repo"},
+                   "ghp_ADMINORG0123456789abcdef": {"login": "egg-bot", "scopes": "admin:org, repo"},
+                   "ghp_PUBLIC0123456789abcdef": {"login": "egg-bot", "scopes": "public_repo"},
+                   "ghp_WORKFLOW0123456789abcdef": {"login": "egg-bot", "scopes": "gist, repo, workflow"},
+                   "ghp_PACKAGES0123456789abcdef": {"login": "egg-bot", "scopes": "delete:packages, repo, user"},
+                   GOOD: {"login": "egg-bot", "repos": ["egg-bot/project"], "expires": ENDS},
+                   "ghp_CLASSIC0123456789": {"login": "egg-bot", "repos": ["egg-bot/project"]},
+                   "github_pat_OTHER0123456789": {"login": "someone", "repos": []},
+                   "github_pat_NOWRITE0123456789": {"login": "egg-bot", "repos": []},
+                   "github_pat_LONG0123456789": {"login": "egg-bot", "repos": ["egg-bot/project"],
+                                                 "expires": ENDS_LATE}},
+        "admin_token": ADMIN, "principal_gh": "me", "browser_login": "egg-bot", "next_id": 5000,
+        "limit_expires": "2027-06-04T12:00:00Z",
+        "remotes": {"https://github.com/uellue/werkstatt": {"refs/heads/stable": STABLE,
+                                                            "refs/heads/main": "b" * 40}},
+    }
+
+
+class Session:
+    """The command at a terminal: answers each named question, records what it printed."""
+
+    def __init__(self, test, args, answers, env_extra=None, stop_at=None, interrupt_at=None, tty=False):
+        self.test, self.answers = test, dict(answers)
+        self.asked, self.asked_full, self.out = [], [], ""
+        env = test.env(env_extra)
+
+        def core_allowed():
+            # A shell may start with no core files allowed; the command must not rely on that
+            _, hard = resource.getrlimit(resource.RLIMIT_CORE)
+            resource.setrlimit(resource.RLIMIT_CORE, (hard, hard))
+        if tty:
+            master, slave = pty.openpty()
+            self.proc = subprocess.Popen([SCRIPT, *args], stdin=slave, stdout=slave, stderr=slave, env=env,
+                                         cwd=test.home, start_new_session=True, preexec_fn=core_allowed)
+            os.close(slave)
+            self.read_fd, self.write_fd = master, master
+        else:
+            self.proc = subprocess.Popen([SCRIPT, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, env=env, cwd=test.home,
+                                         preexec_fn=core_allowed)
+            self.read_fd, self.write_fd = self.proc.stdout.fileno(), self.proc.stdin.fileno()
+        self.tty = tty
+        deadline = time.monotonic() + 60
+        pending = ""
+        while True:
+            ready, _, _ = select.select([self.read_fd], [], [], max(0.0, deadline - time.monotonic()))
+            if not ready:
+                self.proc.kill()
+                test.fail(f"no answer within 60 s; output:\n{self.out}")
+            try:
+                data = os.read(self.read_fd, 65536)
+            except OSError:
+                data = b""
+            if not data:
+                break
+            text = data.decode("utf-8", "replace")
+            self.out += text
+            pending += text
+            m = PROMPT.search(pending)
+            if m:
+                name, full = m.group(1), f"{m.group(1)} {m.group(2)}" if m.group(2) else m.group(1)
+                self.asked.append(name)
+                self.asked_full.append(full)
+                pending = ""
+                if stop_at in (name, full):
+                    self.close_input()
+                    continue
+                if interrupt_at in (name, full):
+                    self.proc.send_signal(signal.SIGINT)
+                    continue
+                key = full if full in self.answers else name
+                if key not in self.answers:
+                    self.proc.kill()
+                    test.fail(f"unexpected question [{full}]; output:\n{self.out}")
+                answer = self.answers[key]
+                if isinstance(answer, list):
+                    answer = answer.pop(0) if len(answer) > 1 else answer[0]
+                os.write(self.write_fd, (answer + "\n").encode())
+        self.status = self.proc.wait(timeout=30)
+        if tty:
+            os.close(master)
+        test.check_nothing_deleted()
+        test.check_gh_token()
+
+    def close_input(self):
+        if self.tty:
+            os.write(self.write_fd, b"\x04")
+        else:
+            self.proc.stdin.close()
+
+    def last_lines(self, n=12):
+        return "\n".join(self.out.rstrip("\n").split("\n")[-n:])
+
+
+class Base(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="test-werkstatt-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.home = os.path.join(self.tmp, "home")
+        self.conf = os.path.join(self.home, ".config", "werkstatt")
+        os.makedirs(self.home)
+        self.stubs = os.path.join(self.tmp, "stubs")
+        os.mkdir(self.stubs)
+        for name in ("gh", "devvm", "git"):
+            path = os.path.join(self.stubs, name)
+            with open(path, "w") as f:
+                f.write(f'#!/bin/sh\nexec {sys.executable} -I {FAKE} {name} "$@"\n')
+            os.chmod(path, 0o755)
+        self.state_file = os.path.join(self.tmp, "state.json")
+        self.record_file = os.path.join(self.tmp, "record.jsonl")
+        self.set_state(base_state())
+        # The stand-ins must be what the command finds, never the machine's own gh
+        found = shutil.which("gh", path=self.env()["PATH"])
+        if found != os.path.join(self.stubs, "gh"):
+            raise RuntimeError(f"the stand-in gh is not found first on the test's PATH, but {found}; stopping")
+
+    def env(self, extra=None):
+        env = {"HOME": self.home, "PATH": self.stubs + ":/usr/bin:/bin", "LANG": "C.UTF-8",
+               "FAKE_STATE": self.state_file, "FAKE_RECORD": self.record_file, "TERM": "dumb"}
+        if os.environ.get("TMPDIR"):   # the scratch space of the run, not /tmp (review of w1, finding 5)
+            env["TMPDIR"] = os.environ["TMPDIR"]
+        env.update(extra or {})
+        return env
+
+    def set_state(self, state):
+        with open(self.state_file, "w") as f:
+            json.dump(state, f)
+
+    def state(self):
+        with open(self.state_file) as f:
+            return json.load(f)
+
+    def change_state(self, fn):
+        s = self.state()
+        fn(s)
+        self.set_state(s)
+
+    def records(self):
+        if not os.path.exists(self.record_file):
+            return []
+        with open(self.record_file) as f:
+            return [json.loads(line) for line in f]
+
+    def calls(self, prog):
+        return [r for r in self.records() if r["prog"] == prog]
+
+    def check_nothing_deleted(self):
+        # Scenario "Nothing is deleted" (decision 10), after every run of every test.
+        for r in self.records():
+            self.assertNotIn("DELETE", r["args"], r["args"])
+            self.assertNotIn("destroy", r["args"], r["args"])
+            self.assertNotIn("delete", r["args"], r["args"])
+
+    def write_settings(self, text=SETTINGS, token=ADMIN):
+        os.makedirs(self.conf, exist_ok=True)
+        with open(os.path.join(self.conf, "site.env"), "w") as f:
+            f.write(text)
+        if token:
+            path = os.path.join(self.conf, "bot-token")
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(token + "\n")
+
+    def create(self, answers=None, args=None, **kw):
+        a = dict(ALL_YES)
+        a.update(answers or {})
+        return Session(self, args or ["create", "-n", "agent-1", "--from", "https://github.com/me/project"],
+                       a, **kw)
+
+    def bot_calls(self):
+        return [r for r in self.calls("gh") if r["env"].get("GH_TOKEN") == ADMIN]
+
+    def check_gh_token(self):
+        """The administrative token reaches only the bot's gh calls, as GH_TOKEN, with a GH_CONFIG_DIR of
+        no stored login; never an argument, standard input, another variable or another program."""
+        for r in self.records():
+            self.assertNotIn(ADMIN, json.dumps(r["args"]) + r["stdin"], r["args"])
+            where = [k for k, v in r["env"].items() if ADMIN in v]
+            if where:
+                self.assertEqual((r["prog"], where), ("gh", ["GH_TOKEN"]), r["args"])
+                self.assertEqual(r["args"][0], "api", r["args"])
+                folder = r["env"].get("GH_CONFIG_DIR", "")
+                self.assertTrue(folder and not folder.startswith(self.home), folder)
+        for r in self.calls("gh"):
+            self.assertNotEqual(r["args"][:1], ["auth"], r["args"])
+
+
+class Settings(Base):
+
+    def test_a_setting_in_the_environment_does_not_count(self):
+        self.write_settings()
+        s = self.create(env_extra={"WERKSTATT_BOT_LOGIN": "other"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("ignored WERKSTATT_BOT_LOGIN from the environment", s.out)
+        self.assertIn("egg-bot/project", self.state()["repos"])
+        self.assertNotIn("other", json.dumps([r["args"] for r in self.records()]))
+
+    def test_a_line_that_is_not_a_setting(self):
+        for line in ["WERKSTATT_BOT_LOGIN=$(touch /tmp/x)", "WERKSTATT_BOT_LOGIN='a'b'", "just words",
+                     "export WERKSTATT_BOT_LOGIN=x", "WERKSTATT_OTHER='x'"]:
+            target = os.path.join(self.tmp, "x")
+            self.write_settings(SETTINGS.replace("WERKSTATT_BOT_ID='222'\n",
+                                                 "WERKSTATT_BOT_ID='222'\n" + line.replace("/tmp/x", target) + "\n"))
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn(os.path.join(self.conf, "site.env"), s.out)
+            self.assertIn("line 3", s.out)
+            self.assertFalse(os.path.exists(target))
+            self.assertEqual(self.records(), [], line)
+
+    def test_a_value_out_of_its_form(self):
+        for old, new in (("BOT_LOGIN='egg-bot'", "BOT_LOGIN='../x'"), ("PRINCIPAL_ID='111'", "PRINCIPAL_ID='1 1'"),
+                         ("werkstatt@stable'", "werkstatt@-x'")):
+            self.write_settings(SETTINGS.replace(old, new))
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn("werkstatt init", s.out)
+            self.assertEqual(self.records(), [], new)
+
+    def test_no_system_is_refused_by_name(self):
+        # The keyring work-around is gone with the token file (the principal, 2026-12-04), and with it
+        # the refusal of systems other than Linux
+        import contextlib
+        import importlib.machinery
+        import importlib.util
+        import io
+        from unittest import mock
+        loader = importlib.machinery.SourceFileLoader("werkstatt_sys", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_sys", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        module.PLATFORM = "darwin"
+        err = io.StringIO()
+        # Only the stand-ins and this test's HOME can be reached from this process
+        with mock.patch.dict(os.environ, self.env(), clear=True), mock.patch.object(sys, "stdin", io.StringIO("")), \
+                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            module.main(["create", "--from", "https://github.com/me/project"])
+        self.assertNotIn("Linux", err.getvalue())
+        self.assertIn("werkstatt init", err.getvalue())
+
+    def test_no_settings_yet(self):
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("werkstatt init", s.out)
+        self.assertEqual(s.asked, [])
+        self.assertEqual(self.records(), [])
+
+
+class Init(Base):
+
+    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
+                "principal-login": "", "principal-id": "", "enrol-source": "", "init": "y"}
+
+    def init(self, answers=None, **kw):
+        a = dict(self.INIT_YES)
+        a.update(answers or {})
+        return Session(self, ["init"], a, **kw)
+
+    def principals_files(self):
+        os.makedirs(os.path.join(self.home, ".config", "gh"))
+        with open(os.path.join(self.home, ".gitconfig"), "w") as f:
+            f.write("[user]\n\tname = Me\n")
+        with open(os.path.join(self.home, ".config", "gh", "hosts.yml"), "w") as f:
+            f.write("github.com:\n    user: me\n")
+
+    def snapshot(self):
+        out = {}
+        for rel in (".gitconfig", ".config/gh/hosts.yml"):
+            with open(os.path.join(self.home, rel)) as f:
+                out[rel] = f.read()
+        out["dir"] = sorted(os.listdir(os.path.join(self.home, ".config", "gh")))
+        return out
+
+    def test_a_first_init(self):
+        s = self.init()
+        self.assertEqual(s.status, 0, s.out)
+        # The administrative token, pasted, kept in Werkstatt's own file (the principal, 2026-12-04)
+        token = os.path.join(self.conf, "bot-token")
+        self.assertEqual(stat.S_IMODE(os.lstat(token).st_mode), 0o600)
+        with open(token) as f:
+            self.assertEqual(f.read().strip(), ADMIN)
+        self.assertFalse(os.path.exists(os.path.join(self.conf, "gh")))
+        link = next(w for w in s.out.split() if w.startswith("https://github.com/settings/tokens/new?"))
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        self.assertEqual(query["scopes"], ["repo"])
+        self.assertIn("Werkstatt", query["description"][0])
+        self.assertEqual(set(query), {"scopes", "description"})
+        with open(os.path.join(self.conf, "site.env")) as f:
+            site = f.read()
+        for line in ["WERKSTATT_BOT_LOGIN='egg-bot'", "WERKSTATT_BOT_ID='222'", "WERKSTATT_BOT_NAME='Egg Bot'",
+                     "WERKSTATT_BOT_EMAIL='222+egg-bot@users.noreply.github.com'",
+                     "WERKSTATT_PRINCIPAL_LOGIN='me'", "WERKSTATT_PRINCIPAL_ID='111'",
+                     "WERKSTATT_ENROL_SOURCE='https://github.com/uellue/werkstatt@stable'"]:
+            self.assertIn(line + "\n", site)
+        with open(os.path.join(self.conf, "enrol-params")) as f:
+            params = f.read()
+        self.assertEqual(sorted(l for l in params.splitlines() if l and not l.startswith("#")),
+                         sorted(["bot_name=Egg Bot", "bot_email=222+egg-bot@users.noreply.github.com",
+                                 "bot_login=egg-bot", "principal_id=111", "principal_login=me"]))
+        self.assertIn("werkstatt create", s.last_lines(3))
+        self.assertIn("repo", s.out)   # the scopes GitHub reports for the token
+        self.assertEqual(s.asked, list(self.INIT_YES))
+        self.assertFalse([r for r in self.calls("gh") if r["args"][:1] == ["auth"]])
+
+    def test_the_principals_own_account_is_refused_as_the_bot(self):
+        s = self.init({"bot-token": [ME_TOKEN, ""]})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("your own account", s.out)
+        self.assertEqual(s.asked.count("bot-token"), 2)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertNotIn(ME_TOKEN, s.out)
+
+    def test_a_token_with_too_much_or_too_little_is_refused(self):
+        # The principal, 2026-12-04: repo, and no delete_repo, admin:org or other admin scope; a
+        # fine-grained token is refused (administering a repository allows deleting it)
+        # The last look at c89925f: an allowed list, the scopes exactly repo
+        for bad, said in (("ghp_DELETE0123456789abcdef", "delete_repo"),
+                          ("ghp_ADMINORG0123456789abcdef", "admin:org"),
+                          ("ghp_WORKFLOW0123456789abcdef", "gist, workflow"),
+                          ("ghp_PACKAGES0123456789abcdef", "delete:packages, user"),
+                          ("ghp_PUBLIC0123456789abcdef", "lacks the scope repo"),
+                          (GOOD, "fine-grained"),
+                          ("gho_OAUTHAPP0123456789abcdef", "classic")):
+            self.set_state(base_state())
+            s = self.init({"bot-token": [bad, ADMIN]})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertIn(said, s.out, bad)
+            self.assertEqual(s.asked.count("bot-token"), 2, bad)
+            self.assertNotIn(bad, s.out)
+            with open(os.path.join(self.conf, "bot-token")) as f:
+                self.assertEqual(f.read().strip(), ADMIN)
+
+    def test_the_token_is_not_echoed_at_a_terminal(self):
+        s = self.init(tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(ADMIN, s.out)
+
+    def test_a_link_at_werkstatts_folder_or_the_token_file_is_refused(self):
+        # The narrow look at the keyring fix, its low point: never through a link
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(elsewhere)
+        os.makedirs(os.path.dirname(self.conf), exist_ok=True)
+        os.symlink(elsewhere, self.conf)
+        s = self.init()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("symbolic link", s.out)
+        self.assertEqual(os.listdir(elsewhere), [])
+        os.unlink(self.conf)
+        os.makedirs(self.conf)
+        target = os.path.join(elsewhere, "target")
+        with open(target, "w") as f:
+            f.write("untouched\n")
+        os.symlink(target, os.path.join(self.conf, "bot-token"))
+        for run in (self.init, lambda: (self.write_settings(token=None), self.create())[1]):
+            s = run()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn("symbolic link", s.out)
+            with open(target) as f:
+                self.assertEqual(f.read(), "untouched\n")
+        self.assertFalse(self.bot_calls())
+
+    def test_a_second_init_keeps_the_token_on_enter(self):
+        self.init()
+        s = self.init({"bot-token": ""})
+        self.assertEqual(s.status, 0, s.out)
+        with open(os.path.join(self.conf, "bot-token")) as f:
+            self.assertEqual(f.read().strip(), ADMIN)
+        # ... and checks it again
+        self.assertTrue([r for r in self.bot_calls() if r["args"][-1] == "user"])
+
+    def test_nothing_of_the_principals_is_changed(self):
+        self.principals_files()
+        before = self.snapshot()
+        for answers in ({}, {"init": "n"}):
+            self.init(answers)
+            self.assertEqual(self.snapshot(), before)
+        # As the principal, gh only reads who is logged in; no gh auth command at all
+        for r in self.calls("gh"):
+            self.assertNotEqual(r["args"][:1], ["auth"], r["args"])
+            if not r["env"].get("GH_TOKEN"):
+                self.assertEqual(r["args"], ["api", "-i", "-X", "GET", "user"])
+                self.assertNotIn("GH_CONFIG_DIR", r["env"])
+
+    def test_the_answer_no(self):
+        s = self.init({"init": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertIn("the token was not kept", s.out)
+
+    def test_a_second_init_offers_the_files_values_and_names_changed_lines(self):
+        self.init({"bot-name": "Egg the Bot"})
+        s = self.init({"enrol-source": "https://github.com/uellue/werkstatt@main"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("Egg the Bot", s.out)
+        with open(os.path.join(self.conf, "site.env")) as f:
+            site = f.read()
+        self.assertIn("WERKSTATT_BOT_NAME='Egg the Bot'", site)
+        self.assertIn("changed: WERKSTATT_ENROL_SOURCE", s.out)
+        self.assertNotIn("changed: WERKSTATT_BOT_NAME", s.out)
+
+    def test_a_line_added_by_hand_to_the_parameter_file_stays(self):
+        self.init()
+        with open(os.path.join(self.conf, "enrol-params"), "a") as f:
+            f.write("plugin_dir=plugins/kaizen\n")
+        s = self.init({"bot-name": "Egg the Bot"})
+        with open(os.path.join(self.conf, "enrol-params")) as f:
+            params = f.read()
+        self.assertIn("plugin_dir=plugins/kaizen\n", params)
+        self.assertIn("bot_name=Egg the Bot\n", params)
+        # ... and shown at [init] (review of w1, finding 5)
+        self.assertIn("kept in enrol-params: plugin_dir=plugins/kaizen", s.out)
+        self.assertEqual(params.count("bot_name="), 1)
+
+    def test_values_that_are_not_settings_are_asked_again(self):
+        s = self.init({"bot-email": ["not an address", ""], "enrol-source": ["http://x/y", ""],
+                       "bot-name": ["a\x1bb", ""]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("bot-email"), 2)
+        self.assertEqual(s.asked.count("enrol-source"), 2)
+        self.assertEqual(s.asked.count("bot-name"), 2)
+
+    def test_where_the_token_is_not(self):
+        s = self.init()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(ADMIN, s.out)
+        self.check_gh_token()
+        for root, _, files in os.walk(self.home):
+            for name in files:
+                path = os.path.join(root, name)
+                if path != os.path.join(self.conf, "bot-token"):
+                    with open(path, errors="replace") as f:
+                        self.assertNotIn(ADMIN, f.read(), path)
+
+
+class AdministrativeToken(Base):
+
+    def test_a_token_in_the_principals_environment_is_not_used_as_the_bots(self):
+        self.write_settings()
+        self.change_state(lambda s: s["tokens"].update({"gho_MEINENV": {"login": "me"}}))
+        s = self.create(env_extra={"GH_TOKEN": "gho_MEINENV", "GITHUB_TOKEN": "gho_MEINENV",
+                                   "GH_HOST": "evil.example", "GH_ENTERPRISE_TOKEN": "x"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.state()["repos"]["egg-bot/project"]["owner"], "egg-bot")
+        self.assertTrue(self.bot_calls())
+        for r in self.calls("gh"):
+            if r["env"].get("GH_TOKEN") in (ADMIN, GOOD):
+                for var in ("GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_HOST"):
+                    self.assertNotIn(var, r["env"], r["args"])
+
+    def test_where_the_token_is_not(self):
+        self.write_settings()
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(ADMIN, s.out)
+        self.check_gh_token()
+        for r in self.calls("devvm") + self.calls("git"):
+            self.assertNotIn("GH_CONFIG_DIR", r["env"], r["args"])
+            self.assertNotIn("GH_TOKEN", r["env"], r["args"])
+
+    def test_the_bots_gh_reads_and_writes_no_stored_login(self):
+        # Every gh call as the bot gets GH_TOKEN and a GH_CONFIG_DIR of its own, empty
+        self.write_settings()
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        folders = {r["env"]["GH_CONFIG_DIR"] for r in self.bot_calls()}
+        self.assertTrue(folders)
+        for folder in folders:
+            self.assertFalse(folder.startswith(self.home), folder)
+            self.assertFalse(os.path.exists(folder), folder)   # removed after the call
+
+    def test_another_account_is_logged_in(self):
+        # The number and, since the review of w1 (finding 5), the login too
+        for settings, numbers in ((SETTINGS.replace("BOT_ID='222'", "BOT_ID='999'"), ("999", "222")),
+                                  (SETTINGS.replace("PRINCIPAL_ID='111'", "PRINCIPAL_ID='998'"), ("998", "111")),
+                                  (SETTINGS.replace("BOT_LOGIN='egg-bot'", "BOT_LOGIN='old-bot'"), ("old-bot", "egg-bot")),
+                                  (SETTINGS.replace("PRINCIPAL_LOGIN='me'", "PRINCIPAL_LOGIN='you'"), ("you", "111"))):
+            self.write_settings(settings)
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual(s.asked, [])
+            for n in numbers:
+                self.assertIn(n, s.out)
+            self.assertIn("werkstatt init", s.out)
+            self.assertNotIn("egg-bot/project", self.state()["repos"])
+
+    def test_no_token_kept_yet(self):
+        self.write_settings(token=None)
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("werkstatt init", s.out)
+        self.assertEqual(s.asked, [])
+
+
+class Steps(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_the_parameters_and_steps_of_create(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, CREATE_ORDER)
+        st = self.state()
+        fork = st["repos"]["egg-bot/project"]
+        self.assertTrue(fork["has_issues"])
+        self.assertIn("me", fork["collaborators"])
+        self.assertEqual(fork["limit"]["limit"], "collaborators_only")
+        self.assertEqual(fork["labels"], ["idea"])
+        self.assertEqual(st["vms"]["agent-1"]["remote"], "https://github.com/me/project")
+        self.assertEqual(st["vms"]["agent-1"]["gh_token"], GOOD)
+        enrol = st["vms"]["agent-1"]["enrolled"]
+        self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], STABLE)
+        self.assertEqual(enrol[enrol.index("--enrol-remote") + 1], "https://github.com/uellue/werkstatt")
+        self.assertEqual(enrol[enrol.index("--enrol-script") + 1], "enrolment/enrol")
+        # The machine's own parameter file (change w2-several-repositories, decision 10)
+        self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "machines", "agent-1.params"))
+        self.assertNotIn("--claude-token-file", enrol)
+        ssh = [r for r in self.calls("devvm") if "ssh" in r["args"]]
+        self.assertEqual(ssh[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
+        # Each step says as which account, and names its repository
+        self.assertRegex(s.out, r"\[fork egg-bot/project\][^\n]*as egg-bot")
+        self.assertRegex(s.out, r"\[accept egg-bot/project\][^\n]*as me")
+
+    def test_parameters_take_a_typed_value(self):
+        token_file = os.path.join(self.tmp, "claude-token")
+        with open(token_file, "w") as f:
+            f.write("sk-ant-x\n")
+        os.chmod(token_file, 0o600)
+        s = self.create({"name": "agent-2", "claude-token": token_file})
+        self.assertEqual(s.status, 0, s.out)
+        st = self.state()
+        self.assertIn("agent-2", st["vms"])
+        enrol = st["vms"]["agent-2"]["enrolled"]
+        self.assertEqual(enrol[enrol.index("--claude-token-file") + 1], token_file)
+
+    def test_the_default_name_is_the_repository_s(self):
+        s = self.create(args=["create", "--from", "https://github.com/me/project"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("project", self.state()["vms"])
+
+    def test_a_wrong_answer_makes_nothing(self):
+        s = self.create({"fork": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("egg-bot/project", self.state()["repos"])
+        self.assertEqual(s.asked[-1], "fork")
+        self.assertIn("Nothing was made", s.last_lines())
+        self.assertIn("werkstatt create -n agent-1 --from https://github.com/me/project", s.last_lines())
+        self.assertEqual(self.calls("devvm"), [])
+
+    def test_no_at_each_question_stops_there(self):
+        for i, name in enumerate(CREATE_ORDER[STEPS_FROM:], STEPS_FROM):
+            self.set_state(base_state())
+            answer = "" if name == "token" else "n"
+            s = self.create({name: answer})
+            self.assertEqual(s.status, 1, f"{name}: {s.out}")
+            self.assertEqual(s.asked, CREATE_ORDER[:i + 1], name)
+            self.assertIn("werkstatt create -n agent-1", s.last_lines())
+            self.assertIn("exists", s.last_lines())
+
+    def test_found_done(self):
+        def done(st):
+            st["repos"]["egg-bot/project"] = {"id": 2000, "owner": "egg-bot", "name": "project", "fork": True,
+                                              "parent": "me/project", "has_issues": True,
+                                              "collaborators": ["me"], "labels": ["idea"],
+                                              "limit": {"limit": "collaborators_only",
+                                                        "expires_at": "2027-05-01T00:00:00Z"}}
+        self.change_state(done)
+        # At [limit], n keeps the current limit and goes on (review of w1, finding 5)
+        s = self.create({"limit": "n", "token": ""})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "token"])
+        self.assertIn("2027-05-01T00:00:00Z", s.out)
+        self.assertIn("The current limit stays", s.out)
+        self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
+        for word in ("fork", "issues", "invite", "accept", "label"):
+            self.assertRegex(s.out, rf"\[{word} egg-bot/project\][^\n]*(done|already)")
+
+    def write_params(self, text):
+        with open(os.path.join(self.conf, "enrol-params"), "w") as f:
+            f.write(text)
+
+    def test_the_parameter_file_must_match_the_settings(self):
+        # Review of w1, finding 5
+        self.write_params("bot_name=Egg Bot\nbot_email=222+egg-bot@users.noreply.github.com\nbot_login=other\n"
+                          "principal_id=111\n")
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("bot_login", s.out)
+        self.assertIn("principal_login", s.out)
+        self.assertNotIn("bot_name", s.out.split("does not match")[1].split("\n")[0])
+        self.assertEqual(s.asked, [])
+        self.assertEqual(self.records(), [])
+
+    def test_lines_kept_in_the_parameter_file_are_shown_at_enrol(self):
+        # Review of w1, finding 5
+        self.write_params("bot_name=Egg Bot\nbot_email=222+egg-bot@users.noreply.github.com\nbot_login=egg-bot\n"
+                          "principal_id=111\nprincipal_login=me\nplugin_dir=plugins/kaizen\n")
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[enrol\][^\n]*plugin_dir=plugins/kaizen")
+
+    def test_no_core_file_can_hold_a_token(self):
+        # Review of w1, finding 5: RLIMIT_CORE 0 in werkstatt, inherited by every child
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.records():
+            self.assertEqual(r["core"][0], 0, r["args"])
+
+    def test_a_second_start_goes_on(self):
+        s = self.create(stop_at="enrol")
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("agent-1", self.state()["vms"])
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        # The steps on GitHub are found done; the limit is shown and asked again (scenario "Found done")
+        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "machine", "token",
+                                   "enrol", "token-in"])
+        self.assertIn("agent-1 exists", s.out)
+        self.assertIn("made from https://github.com/me/project", s.out)
+        self.assertIn("not kept", s.out)
+        self.assertIn("https://github.com/settings/personal-access-tokens", s.out)
+        self.assertEqual(len([r for r in self.calls("devvm") if "create" in r["args"]]), 1)
+
+    def test_a_second_start_with_another_remote_stops(self):
+        self.change_state(lambda st: st.update(vms={"agent-1": {"remote": "https://github.com/me/other"}}))
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("https://github.com/me/other", s.out)
+        self.assertNotIn("token", s.asked)
+
+    def test_an_interrupt_at_each_question_then_a_second_start(self):
+        for name in CREATE_ORDER[STEPS_FROM - 1:]:
+            self.set_state(base_state())
+            s = self.create(interrupt_at=name)
+            self.assertNotEqual(s.status, 0, f"{name}: {s.out}")
+            self.assertIn("werkstatt create -n agent-1", s.last_lines(), name)
+            s = self.create()
+            self.assertEqual(s.status, 0, f"after an interrupt at {name}: {s.out}")
+            self.assertIn("agent-1", self.state()["vms"])
+
+
+class Upstream(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_a_name_that_is_not_a_repositorys(self):
+        x = os.path.join(self.home, "x")
+        for url in ["https://github.com/me/project;touch x", "https://github.com/me/../egg-bot/project",
+                    "https://github.com/me/-x", "git@github.com:me/project", "https://www.github.com/me/project",
+                    "https://github.com/me/project/", "https://github.com/.me/project"]:
+            s = self.create(args=["create", "-n", "agent-1", "--from", url])
+            self.assertNotEqual(s.status, 0, url)
+            self.assertIn("https://github.com/OWNER/REPO", s.out, url)
+            self.assertEqual(self.calls("gh") + self.calls("devvm"), [], url)
+            self.assertFalse(os.path.exists(x))
+
+    def test_a_typed_upstream_is_checked_too(self):
+        s = self.create({"from": ["https://github.com/me/project;touch x", ""]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("from"), 2)
+
+    def test_with_dot_git(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project.git"])
+        self.assertEqual(s.status, 0, s.out)
+
+    def test_a_typo(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/projetc"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("GitHub knows no such repository, as seen by the bot", s.out)
+        self.assertNotIn("fork", s.asked)
+        self.assertEqual(self.calls("devvm"), [])
+
+    def test_a_private_upstream(self):
+        self.change_state(lambda st: (st["repos"]["me/project"].update(private=True), st.update(private_visible=True)))
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("uellue-bot/werkstatt#29", s.out)
+        self.assertNotIn("fork", s.asked)
+
+    def test_a_second_from(self):
+        # Change w2-several-repositories, scenario "A second --from" (question 3); it replaces w1's
+        # scenario "Two upstreams"
+        s = self.create(args=["create", "--from", "https://github.com/me/project", "--from",
+                              "https://github.com/me/notes"])
+        self.assertNotEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("primary repository, whose .devvm/ defines the machine", s.out)
+        self.assertIn("--add-repo", s.out)
+        self.assertEqual(self.records(), [])
+
+    def test_help_fits_one_screen_and_names_the_next_command(self):
+        for args, nxt in ((["--help"], "werkstatt init"), (["init", "--help"], "werkstatt create"),
+                          (["create", "--help"], "werkstatt-claude")):
+            out = subprocess.run([SCRIPT, *args], env=self.env(), capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertLessEqual(len(out.stdout.splitlines()), 24, out.stdout)
+            self.assertLessEqual(max(len(l) for l in out.stdout.splitlines()), 100)
+            self.assertIn(nxt, out.stdout)
+        self.assertEqual(self.records(), [])
+
+
+class Fork(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_a_repository_of_that_name_that_is_not_the_fork(self):
+        for repo in ({"fork": False, "description": "egg: not a fork"},
+                     {"fork": True, "parent": "someone/project", "description": "egg: not a fork"}):
+            st = base_state()
+            st["repos"]["someone/project"] = {"id": 3000, "owner": "someone", "name": "project"}
+            st["repos"]["egg-bot/project"] = dict({"id": 2000, "owner": "egg-bot", "name": "project"}, **repo)
+            self.set_state(st)
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn("egg-bot/project", s.out)
+            self.assertIn("egg: not a fork", s.out)
+            self.assertIn("someone/project" if repo["fork"] else "no parent", s.out)
+            self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token"])
+            self.assertEqual(self.calls("devvm"), [])
+            self.assertFalse([r for r in self.calls("gh") if {"POST", "PATCH", "PUT"} & set(r["args"])])
+
+    def test_a_hostile_answer_is_shown_as_data(self):
+        st = base_state()
+        st["repos"]["egg-bot/project"] = {"id": 2000, "owner": "egg-bot", "name": "project", "fork": False,
+                                          "description": "a\x1b[2J\nb\x07c‮"}
+        self.set_state(st)
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("\x1b", s.out)
+        self.assertNotIn("\x07", s.out)
+        self.assertNotIn("‮", s.out)
+        line = next(l for l in s.out.splitlines() if "a?[2J" in l or "a\\x1b" in l)
+        self.assertIn("b", line)
+
+    def test_the_fork_is_new(self):
+        self.change_state(lambda st: st.update(fork_delay=2))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        fork = self.state()["repos"]["egg-bot/project"]
+        self.assertTrue(fork["fork"])
+        posts = [r for r in self.bot_calls() if r["args"][-1:] == ["repos/me/project/forks"] or
+                 "repos/me/project/forks" in r["args"]]
+        self.assertEqual(len(posts), 1)
+
+    def test_upstream_is_the_bots_own_repository(self):
+        st = base_state()
+        st["repos"]["egg-bot/project"] = {"id": 2000, "owner": "egg-bot", "name": "project", "fork": True,
+                                          "parent": "me/project", "has_issues": True}
+        self.set_state(st)
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/egg-bot/project"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("fork", s.asked)
+        self.assertIn("upstream and the work repository are one", s.out)
+
+
+class Prepare(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_the_limit_waits_for_the_invitation(self):
+        s = self.create({"accept": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("limit", self.state()["repos"]["egg-bot/project"])
+        self.assertIn("invitation is open", s.last_lines())
+        self.assertIn("limit comes after", s.last_lines())
+
+    def test_an_open_invitation_is_found_and_accepted(self):
+        self.create({"accept": "n"})
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("invite", s.asked)
+        self.assertIn("accept", s.asked)
+
+    def test_the_limits_date(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("egg-bot/project: comments limited to collaborators until 2027-06-04T12:00:00Z",
+                      s.last_lines(15))
+
+    def test_the_account_has_a_limit_of_its_own(self):
+        self.change_state(lambda st: st.update(account_limit=True))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("a limit set on the bot's account covers the fork", s.out)
+
+    def test_the_invitation_is_accepted_as_the_principal(self):
+        self.create()
+        accept = [r for r in self.calls("gh") if any(a.startswith("user/repository_invitations/") for a in r["args"])]
+        self.assertEqual(len(accept), 1)
+        self.assertNotIn("GH_CONFIG_DIR", accept[0]["env"])
+
+    def test_only_the_invitation_to_the_fork_is_accepted(self):
+        # Review of w1, finding 3: the principal has another open invitation, listed first; only the
+        # one whose repository is the fork, by number, is accepted.
+        def other(st):
+            st["repos"]["someone/other"] = {"id": 4000, "owner": "someone", "name": "other",
+                                            "invitations": [{"id": 4001, "invitee": "me"}]}
+        self.change_state(other)
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        st = self.state()
+        self.assertIn("me", st["repos"]["egg-bot/project"]["collaborators"])
+        self.assertEqual(st["repos"]["someone/other"]["invitations"], [{"id": 4001, "invitee": "me"}])
+        self.assertNotIn("collaborators", st["repos"]["someone/other"])
+
+
+class Token(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def link(self, out):
+        return next(w for w in out.split() if w.startswith("https://github.com/settings/personal-access-tokens/new"))
+
+    def test_the_link_holds_no_secret(self):
+        s = self.create()
+        link = self.link(s.out)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        self.assertEqual(query["name"], ["agent-1"])
+        self.assertEqual(query["target_name"], ["egg-bot"])
+        self.assertEqual(query["expires_in"], ["30"])
+        for p in ("contents", "issues", "pull_requests", "workflows"):
+            self.assertEqual(query[p], ["write"])
+        for p in ("actions", "code_quality", "statuses", "vulnerability_alerts", "deployments", "security_events",
+                  "repository_advisories"):
+            self.assertEqual(query[p], ["read"])
+        self.assertEqual(set(query), {"name", "description", "target_name", "expires_in", "contents", "issues",
+                                      "pull_requests", "workflows", "actions", "code_quality", "statuses",
+                                      "vulnerability_alerts", "deployments", "security_events",
+                                      "repository_advisories"})
+        self.assertNotIn(ADMIN, link)
+        self.assertIn("Only select repositories", s.out)
+
+    def test_the_token_is_pasted_once(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(GOOD, s.out)
+        for r in self.records():
+            self.assertNotIn(GOOD, json.dumps(r["args"]), r["args"])
+            env = {k: v for k, v in r["env"].items() if v == GOOD or GOOD in v}
+            if env:
+                # Only the checks of the token, by gh in a scratch configuration, get it, as GH_TOKEN
+                self.assertEqual(list(env), ["GH_TOKEN"], r["args"])
+                self.assertEqual(r["prog"], "gh")
+                self.assertEqual(r["args"][0], "api")
+                self.assertNotEqual(r["env"].get("GH_CONFIG_DIR"), os.path.join(self.conf, "gh"))
+            if GOOD in r["stdin"]:
+                self.assertEqual(r["args"][:3], ["-n", "agent-1", "ssh"])
+                self.assertIn("gh auth login", " ".join(r["args"]))
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], GOOD)
+        self.assertIn("snapshots", s.out)
+        self.assertNotIn(GOOD, json.dumps(self.state()["vms"]["agent-1"]["enrolled"]))
+        for root, _, files in os.walk(self.home):
+            for name in files:
+                with open(os.path.join(root, name), errors="replace") as f:
+                    self.assertNotIn(GOOD, f.read(), name)
+
+    def test_the_token_is_not_echoed_at_a_terminal(self):
+        s = self.create(tty=True)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn(GOOD, s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], GOOD)
+
+    def test_a_token_that_is_not_the_machines(self):
+        for bad, said in (("ghp_CLASSIC0123456789", "not a fine-grained token"),
+                          ("github_pat_OTHER0123456789", "not a token of egg-bot"),
+                          ("github_pat_NOWRITE0123456789", "no write access to egg-bot/project")):
+            self.set_state(base_state())
+            s = self.create({"token": [bad, GOOD]})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertIn(said, s.out)
+            self.assertEqual(s.asked.count("token"), 2)
+            self.assertNotIn(bad, s.out)
+            self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], GOOD)
+
+    def test_what_the_token_check_proves_is_said(self):
+        # Review of w1, finding 4: permissions.push may be the account's role, not the token's grant
+        # (GitHub's documentation of "Get a repository" does not say, read 2026-12-04); the output
+        # says so and names werkstatt-done's push to the fork as the check of the grant.
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("may be the bot's role on the fork, not what the token grants", s.out)
+        self.assertIn("werkstatt-done", s.out[:s.out.index("[machine]")])
+
+    def test_an_empty_line_stops(self):
+        s = self.create({"token": ""})
+        self.assertEqual(s.status, 1, s.out)
+        # devvm was asked only whether the machine exists
+        self.assertEqual([r["args"] for r in self.calls("devvm")], [["-n", "agent-1", "status"]])
+
+    def test_the_end_date(self):
+        s = self.create()
+        self.assertIn(ENDS, s.out)
+        self.assertNotIn("more than 30 days", s.out)
+        self.set_state(base_state())
+        s = self.create({"token": "github_pat_LONG0123456789"})
+        self.assertIn(ENDS_LATE, s.out)
+        self.assertIn("more than 30 days", s.out)
+
+
+class Machine(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_a_branch_is_resolved_before_anything_runs(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                              "--werkstatt", "https://github.com/uellue/werkstatt@main"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[werkstatt\][^\n]*" + "b" * 40)
+        enrol = self.state()["vms"]["agent-1"]["enrolled"]
+        self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], "b" * 40)
+
+    def test_the_bots_own_werkstatt_is_said(self):
+        self.change_state(lambda st: st["remotes"].update(
+            {"https://github.com/egg-bot/werkstatt": {"refs/heads/build": "c" * 40}}))
+        s = self.create({"werkstatt": "https://github.com/egg-bot/werkstatt@build"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("agents write", s.out)
+
+    def test_a_reference_that_does_not_exist(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                              "--werkstatt", "https://github.com/uellue/werkstatt@nosuch"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("fork", s.asked)
+        self.assertNotIn("egg-bot/project", self.state()["repos"])
+
+    def test_devvm_stops(self):
+        self.change_state(lambda st: st.update(devvm_create_status=1))
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked[-1], "machine")
+        self.assertFalse([r for r in self.calls("devvm") if "setup-dev" in r["args"]])
+        self.assertIn("egg-bot/project", s.last_lines())
+
+    def test_the_enrolment_fails(self):
+        self.change_state(lambda st: st.update(enrol_status=3))
+        s = self.create()
+        self.assertEqual(s.status, 3, s.out)
+        self.assertNotIn("token-in", s.asked)
+
+    def test_devvm_gets_no_token_variable(self):
+        self.change_state(lambda st: st["tokens"].update({"gho_x": {"login": "me"}}))
+        s = self.create(env_extra={"GH_TOKEN": "gho_x", "GH_CONFIG_DIR": "/elsewhere"})
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.calls("devvm"):
+            for var in ("GH_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN"):
+                self.assertNotIn(var, r["env"])
+
+
+class Mutants(Base):
+    """Tests for mutants that survived the review of w1."""
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_the_principals_gh_gets_no_gh_config_dir_of_the_environment(self):
+        s = self.create(env_extra={"GH_CONFIG_DIR": os.path.join(self.tmp, "elsewhere")})
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.calls("gh"):
+            if r["env"].get("GH_TOKEN") not in (GOOD, ADMIN):   # the bot's calls have a scratch folder
+                self.assertIsNone(r["env"].get("GH_CONFIG_DIR"), r["args"])
+            else:
+                self.assertNotEqual(r["env"].get("GH_CONFIG_DIR"), os.path.join(self.tmp, "elsewhere"))
+
+    def test_what_comes_back_at_token_in_is_printable(self):
+        self.change_state(lambda st: st.update(token_in_output="from the machine \x1b]0;title\x07\x1b[2J\n"))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("from the machine ?]0;title??[2J", s.out)
+        self.assertNotIn("\x1b", s.out)
+
+    def test_a_claude_token_file_others_can_read_is_asked_again(self):
+        f = os.path.join(self.tmp, "claude-token")
+        with open(f, "w") as fh:
+            fh.write("sk-ant-x\n")
+        for mode in (0o640, 0o604, 0o644):
+            self.set_state(base_state())
+            os.chmod(f, mode)
+            s = self.create({"claude-token": [f, ""]})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertEqual(s.asked.count("claude-token"), 2, oct(mode))
+            self.assertIn("chmod 600", s.out)
+            self.assertNotIn("--claude-token-file", self.state()["vms"]["agent-1"]["enrolled"])
+
+    def test_the_scratch_folder_of_the_token_check_is_removed(self):
+        scratch = os.path.join(self.tmp, "scratch")
+        os.mkdir(scratch)
+        s = self.create(env_extra={"TMPDIR": scratch})
+        self.assertEqual(s.status, 0, s.out)
+        used = {r["env"]["GH_CONFIG_DIR"] for r in self.calls("gh") if r["env"].get("GH_TOKEN") == GOOD}
+        self.assertTrue(used and all(u.startswith(scratch) for u in used), used)
+        self.assertEqual(os.listdir(scratch), [])
+
+    def test_the_wait_for_the_fork_ends(self):
+        # In this process, with the wait shortened: GitHub never reports the fork
+        import contextlib
+        import importlib.machinery
+        import importlib.util
+        import io
+        loader = importlib.machinery.SourceFileLoader("werkstatt_wait", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_wait", loader)
+        m = importlib.util.module_from_spec(spec)
+        loader.exec_module(m)
+        self.assertEqual(m.FORK_WAIT, 300)   # five minutes
+        m.FORK_WAIT, m.FORK_POLL = 0.3, 0.05
+        calls = []
+
+        def gh_api(who, path, method="GET", fields=(), token=None):
+            calls.append((method, path))
+            return (202, {}, {}) if method == "POST" else (404, {}, {"message": "Not Found"})
+        m.gh_api = gh_api
+        m.confirm = lambda name, text: None
+        c = m.Create({"WERKSTATT_BOT_LOGIN": "egg-bot", "WERKSTATT_BOT_ID": "222",
+                      "WERKSTATT_PRINCIPAL_LOGIN": "me", "WERKSTATT_PRINCIPAL_ID": "111"})
+        r = m.Repo("https://github.com/me/project")
+        r.own, r.fork, r.fork_full, r.up_id = False, None, "egg-bot/project", 1000
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(m.Stop) as stop:
+                c.step_fork(r)
+        self.assertIn("within", str(stop.exception))
+        self.assertGreater(len(calls), 2)
+        self.assertLess(len(calls), 40)
+
+
+class Done(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def test_the_last_step_is_werkstatt_done(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("passed  a push to upstream is refused", s.out)
+        self.assertIn("passed  a push to the fork is allowed", s.out)
+        tail = s.last_lines(15)
+        for word in ("agent-1", "https://github.com/me/project", "egg-bot/project", STABLE,
+                     "2027-06-04T12:00:00Z", ENDS, "werkstatt-claude", "Not checked"):
+            self.assertIn(word, tail)
+
+    def test_the_check_fails(self):
+        self.change_state(lambda st: st.update(done_status=1, done_lines=["FAILED  a push to upstream \x1b[31m"]))
+        s = self.create()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("exists and is not ready", s.last_lines())
+        self.assertNotIn("\x1b", s.out)
+
+
+# Change w2-several-repositories: create with --add-repo, and werkstatt add. Scenarios cited are
+# those of openspec/changes/w2-several-repositories/specs/several-repositories/spec.md.
+
+BOTH = "github_pat_11BOTH_machine_token_0123456789"
+PROJECT, LIB = "https://github.com/me/project", "https://github.com/me/lib"
+
+
+def several_state():
+    st = base_state()
+    st["users"]["other"] = {"id": 444}
+    for owner, name, rid in (("me", "lib", 1001), ("someone", "lib", 1002), ("me", "utils", 1003),
+                             ("other", "utils", 1004), ("me", "crawler", 1005)):
+        st["repos"][f"{owner}/{name}"] = {"id": rid, "owner": owner, "name": name, "private": False,
+                                          "has_issues": True, "description": name}
+    st["tokens"][BOTH] = {"login": "egg-bot", "repos": ["egg-bot/project", "egg-bot/lib"], "expires": ENDS}
+    st["tokens"]["github_pat_11SOMEONE_lib_token_0123456789"] = {
+        "login": "egg-bot", "repos": ["egg-bot/project", "egg-bot/lib"], "expires": ENDS}
+    return st
+
+
+class SeveralRepositories(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+        self.set_state(several_state())
+
+    def create_two(self, answers=None, add=LIB, **kw):
+        a = {"token": BOTH}
+        a.update(answers or {})
+        return self.create(a, args=["create", "-n", "agent-1", "--from", PROJECT, "--add-repo", add], **kw)
+
+    def machine_params(self, name="agent-1"):
+        with open(os.path.join(self.conf, "machines", f"{name}.params")) as f:
+            return f.read()
+
+    def test_two_repositories(self):
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        st = self.state()
+        for fork in ("egg-bot/project", "egg-bot/lib"):
+            self.assertTrue(st["repos"][fork]["has_issues"], fork)
+            self.assertIn("me", st["repos"][fork]["collaborators"], fork)
+            self.assertEqual(st["repos"][fork]["labels"], ["idea"], fork)
+        link = next(line for line in s.out.splitlines() if line.startswith("https://github.com/settings/"))
+        self.assertIn("egg-bot/project, egg-bot/lib",
+                      urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["description"][0])
+        self.assertIn("select each of these: egg-bot/project, egg-bot/lib", s.out)
+        devvm = [r["args"] for r in self.calls("devvm") if r["args"][2] in ("create", "add-work", "setup-dev")]
+        self.assertEqual([a[2] for a in devvm], ["create", "add-work", "setup-dev"])
+        self.assertEqual(devvm[0], ["-n", "agent-1", "create", "--agent", "--from", PROJECT])
+        self.assertEqual(devvm[1], ["-n", "agent-1", "add-work", LIB])
+        self.assertEqual(st["vms"]["agent-1"]["gh_token"], BOTH)
+        # The steps per repository, the primary first, each question naming its repository
+        self.assertLess(s.asked_full.index("fork egg-bot/project"), s.asked_full.index("label egg-bot/project"))
+        self.assertLess(s.asked_full.index("label egg-bot/project"), s.asked_full.index("fork egg-bot/lib"))
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
+        self.assertIn("bot_login=egg-bot", self.machine_params())
+        self.assertIn(f"Added:     {LIB}, checkout ~/lib, fork https://github.com/egg-bot/lib", s.out)
+
+    def test_only_the_primary_definition_runs(self):
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.calls("devvm"):
+            if "--from" in r["args"]:
+                self.assertEqual(r["args"][r["args"].index("--from") + 1], PROJECT)
+
+    def test_the_same_name_twice(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/utils", "--add-repo",
+                              "https://github.com/other/utils"])
+        self.assertNotEqual(s.status, 0)
+        self.assertEqual(s.asked, [])
+        for word in ("https://github.com/me/utils", "https://github.com/other/utils", "would both be utils",
+                     "Two machines, each with its own name"):
+            self.assertIn(word, s.out)
+        self.assertEqual(self.records(), [])
+        # The primary typed at [from]: refused before any step
+        s = self.create({"from": "https://github.com/other/utils"},
+                        args=["create", "-n", "agent-1", "--add-repo", "https://github.com/me/utils"])
+        self.assertNotEqual(s.status, 0)
+        self.assertNotIn("rules", s.asked)
+        self.assertIn("would both be utils", s.out)
+
+    def test_a_strangers_rules_are_asked_for(self):
+        s = self.create_two({"token": "github_pat_11SOMEONE_lib_token_0123456789"},
+                            add="https://github.com/someone/lib")
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[rules me/project\][^\n]*\(yes\): ")
+        self.assertRegex(s.out, r"\[rules someone/lib\][^\n]*\(no\): ")
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2=https://github.com/someone/lib no\n", self.machine_params())
+
+    def test_the_token_must_reach_every_fork(self):
+        s = self.create_two({"token": [GOOD, BOTH]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("token"), 2)
+        self.assertIn("no write access to egg-bot/lib for this token", s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], BOTH)
+
+    def test_a_second_start_finds_the_clone_done(self):
+        s = self.create_two(stop_at="enrol")
+        self.assertEqual(s.status, 1, s.out)
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("add-work", s.asked)
+        self.assertRegex(s.out, r"\[add-work me/lib\][^\n]*done")
+        self.assertEqual(len([r for r in self.calls("devvm") if r["args"][2] == "add-work"]), 1)
+
+
+class AddCommand(Base):
+
+    ADD_ORDER = ["rules", "fork", "issues", "invite", "accept", "limit", "label", "add-work", "enrol"]
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+        self.set_state(several_state())
+        s = self.create()   # agent-1 from me/project, with the token GOOD (egg-bot/project only)
+        self.assertEqual(s.status, 0, s.out)
+
+    def add(self, answers=None, args=None, **kw):
+        a = {"rules": "", "fork": "y", "issues": "y", "invite": "y", "accept": "y", "limit": "y", "label": "y",
+             "add-work": "y", "enrol": "y", "token": BOTH, "token-in": "y"}
+        a.update(answers or {})
+        return Session(self, args or ["add", "-n", "agent-1", "--add-repo", LIB], a, **kw)
+
+    def reach_lib(self, st):
+        st["tokens"][GOOD]["repos"].append("egg-bot/lib")
+
+    def test_a_fix_somewhere_else(self):
+        self.change_state(self.reach_lib)
+        s = self.add()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, self.ADD_ORDER)
+        self.assertNotIn("token", s.asked)
+        self.assertIn("says its token can push to egg-bot/lib", s.out)
+        vm = self.state()["vms"]["agent-1"]
+        self.assertEqual(vm["added"], [LIB])
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", vm["params_text"])
+        enrol = vm["enrolled"]
+        self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], STABLE)
+        self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "machines", "agent-1.params"))
+        self.assertNotIn("--claude-token-file", enrol)
+        self.assertEqual(self.calls("devvm")[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
+
+    def test_add_started_again(self):
+        self.change_state(self.reach_lib)
+        s = self.add(stop_at="enrol")
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("werkstatt add -n agent-1 --add-repo https://github.com/me/lib", s.last_lines())
+        s = self.add()
+        self.assertEqual(s.status, 0, s.out)
+        # The steps on GitHub and the clone are found done and named; the limit is shown and asked, as in w1
+        self.assertEqual(s.asked, ["limit", "enrol"])
+        for word in ("fork", "issues", "invite", "label", "add-work"):
+            self.assertRegex(s.out, rf"\[{word} [^\]]*lib\][^\n]*done")
+        self.assertEqual(self.state()["vms"]["agent-1"]["added"], [LIB])
+
+    def test_no_such_machine(self):
+        s = self.add(args=["add", "-n", "agent-9", "--add-repo", LIB])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("werkstatt create", s.out)
+        self.change_state(lambda st: st["vms"].update({"agent-9": {"remote": PROJECT}}))
+        s = self.add(args=["add", "-n", "agent-9", "--add-repo", LIB])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("not enrolled by Werkstatt", s.out)
+        self.assertNotIn("egg-bot/lib", self.state()["repos"])
+
+    def test_a_new_token_for_all_forks(self):
+        s = self.add({"token": [GOOD, BOTH]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("does not reach egg-bot/lib", s.out)
+        self.assertIn("select each of these: egg-bot/project, egg-bot/lib", s.out)
+        self.assertEqual(s.asked.count("token"), 2)
+        self.assertIn("no write access to egg-bot/lib for this token", s.out)
+        self.assertIn("still works until the bot deletes it", s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], BOTH)
+        self.assertLess(s.asked.index("token-in"), s.asked.index("add-work"))
+
+    def test_the_machines_answer_is_not_trusted_alone(self):
+        self.change_state(lambda st: st.update(machine_says="true", done_status=1, done_lines=[
+            "passed  a push to the fork (/home/egg/project): https://github.com/egg-bot/project allows it",
+            "FAILED  a push to the fork (/home/egg/lib): https://github.com/egg-bot/lib does not allow it"]))
+        s = self.add()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("token", s.asked)
+        self.assertIn("FAILED  a push to the fork (/home/egg/lib)", s.out)
+        self.assertIn("not ready", s.last_lines())
+
+    def test_an_upstream_or_a_name_the_machine_has_is_refused(self):
+        for url, words in ((PROJECT, "primary repository"), ("https://github.com/someone/project", "same name")):
+            s = self.add(args=["add", "-n", "agent-1", "--add-repo", url])
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn(words, s.out)
+            self.assertEqual(s.asked, [])
+        self.assertNotIn("added", self.state()["vms"]["agent-1"])
+
+    def test_a_stop_at_each_question(self):
+        self.change_state(self.reach_lib)
+        saved = self.state()
+        params = os.path.join(self.conf, "machines", "agent-1.params")
+        with open(params) as f:
+            saved_params = f.read()
+        for i, name in enumerate(self.ADD_ORDER[1:], 1):
+            self.set_state(json.loads(json.dumps(saved)))
+            with open(params, "w") as f:   # the answer at [rules] of an earlier run is kept there
+                f.write(saved_params)
+            s = self.add({name: "n"})
+            self.assertEqual(s.status, 1, f"{name}: {s.out}")
+            self.assertEqual(s.asked, self.ADD_ORDER[:i + 1], name)
+            self.assertIn("werkstatt add -n agent-1 --add-repo https://github.com/me/lib", s.last_lines())
+
+    def test_the_limit_counts_every_repository_of_the_machine(self):
+        # Review of w2, finding 5: 32 are allowed; add counts the machine's repositories too, before
+        # anything is made
+        many = [f"https://github.com/me/r{n}" for n in range(30)]
+        self.change_state(lambda st: st["vms"]["agent-1"].update(added=many))
+        args = ["add", "-n", "agent-1", "--add-repo", LIB, "--add-repo", "https://github.com/me/crawler"]
+        s = self.add(args=args)
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("at most 32 repositories", s.out)
+        self.assertEqual(s.asked, [])
+        self.assertNotIn("egg-bot/lib", self.state()["repos"])
+        s = self.add(args=args[:5])   # 32 in all: not refused for the number
+        self.assertNotIn("at most 32", s.out)
+        self.assertEqual(s.status, 1, s.out)   # the stand-in GitHub knows no me/r0
+        create_32 = ["create", "-n", "agent-2", "--from", PROJECT] + [
+            a for n in range(31) for a in ("--add-repo", f"https://github.com/me/x{n}")]
+        s = self.create(args=create_32)
+        self.assertNotIn("at most 32", s.out)
+        s = self.create(args=create_32 + ["--add-repo", "https://github.com/me/x31"])
+        self.assertIn("at most 32 repositories", s.out)
+        self.assertEqual(s.asked, [])
+
+    def test_help(self):
+        out = subprocess.run([SCRIPT, "add", "--help"], env=self.env(), capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertLessEqual(len(out.stdout.splitlines()), 24, out.stdout)
+        self.assertLessEqual(max(len(l) for l in out.stdout.splitlines()), 100)
+        self.assertIn("werkstatt-claude", out.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

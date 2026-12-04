@@ -1,0 +1,305 @@
+#!/usr/bin/python3 -I
+"""50-submodules --vm NAME --commit ID --checkout PATH --upstream URL [--checkout PATH --upstream URL ...]
+              [--params FILE] [--claude-token-stdin]
+
+The enrolment's step for submodules (change w2-several-repositories, decision 11). Run as root by
+the machine half with sudo, with the values of row I3; it acts as the machine's user (SUDO_USER).
+It is the last step, so that a stop here leaves everything else placed. For each checkout that
+exists, in the order of the pairs:
+
+  1. Every submodule whose folder holds no repository yet (devvm clones without submodules) is
+     initialised as the outer repository records it: its address in .gitmodules, a relative one
+     resolved against the checkout's upstream (not against origin, the bot's fork), is set as
+     submodule.<name>.url, then
+       git -c protocol.allow=never -c protocol.https.allow=always submodule update --init --recursive -- PATH...
+     so git fetches over HTTPS alone and refuses ext::, file://, SSH and a local path. A submodule
+     that git did not fetch stays uninitialised, and the step names it. An initialised submodule
+     is not moved, except by 2.
+  2. When another repository of the machine is the project behind a submodule (its upstream is the
+     submodule's address, compared in one form: GitHub addresses as https://github.com/OWNER/REPO
+     without case and .git), and the submodule's folder has no remote "local" yet, the step adds a
+     remote local whose address is that checkout, fetches it and checks out the checkout's current
+     commit, detached. The outer repository then shows the submodule as changed, which is intended.
+     Undo: git -C <outer checkout> submodule update -- <path>; the remote local stays, so no later
+     enrolment points it again. A folder with uncommitted changes (also untracked files, and
+     ignored files the commit would overwrite: checkout --no-overwrite-ignore), or on commits that
+     no branch, tag or remote-tracking ref holds (other than the recorded one), is left as it is: the step names it, says to commit or stash there and run the enrolment again, and ends
+     with status 1. Nothing is discarded.
+
+Paths are those git reports for the outer repository's gitlinks, used only after -- or as a folder
+inside the checkout: printable ASCII, at most 255 characters, relative, no . or .. part. What git
+says is shown as printable ASCII, bounded. It reads nothing from standard input.
+
+Exit status 0 when done (also when a submodule could not be fetched); 1 when a submodule could not
+be pointed for uncommitted changes, or the step stopped; 2 on wrong arguments.
+"""
+import argparse
+import os
+import pwd
+import re
+import subprocess
+import sys
+
+STEP = "enrolment/place.d/50-submodules"
+GIT = "/usr/bin/git"
+SECONDS = 600
+MAX_SAID = 2000
+MAX_PATH = 255
+# What git may fetch a submodule over (trial 2.3 of the change): HTTPS alone
+FETCH_PROTOCOLS = ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always"]
+# Nothing of a repository's or the user's configuration runs a program here
+QUIET = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+_OWNER, _REPO = r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))", r"([A-Za-z0-9._-]+?)(?:\.git)?"
+GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}/?"),
+                re.compile(rf"git@github\.com:{_OWNER}/{_REPO}/?"),
+                re.compile(rf"ssh://git@github\.com/{_OWNER}/{_REPO}/?")]
+
+
+class Refused(Exception):
+    pass
+
+
+def printable(text, limit=MAX_SAID):
+    out = "".join(c if " " <= c <= "~" else f"\\x{ord(c):02x}" if ord(c) < 256 else "?" for c in text)
+    return out if len(out) <= limit else out[:limit] + "..."
+
+
+def user_home(user):
+    return pwd.getpwnam(user).pw_dir
+
+
+def as_user_prefix(user, home):
+    """The machine's user, with a clean environment."""
+    return ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env", "-i", f"HOME={home}", f"USER={user}",
+            f"LOGNAME={user}", "PATH=/usr/local/bin:/usr/bin:/bin", "LC_ALL=C.UTF-8", "GIT_TERMINAL_PROMPT=0"]
+
+
+class Machine:
+    def __init__(self, user, home):
+        self.user, self.home = user, home
+
+    def git(self, repo, *args, check=True):
+        """(status, output, error) of git in repo as the machine's user."""
+        try:
+            proc = subprocess.run([*as_user_prefix(self.user, self.home), GIT, "-C", repo, *QUIET, *args],
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS)
+        except subprocess.TimeoutExpired:
+            raise Refused(f"git {args[0]} in {printable(repo)} did not finish within {SECONDS} seconds")
+        out, err = proc.stdout.decode("utf-8", "replace"), proc.stderr.decode("utf-8", "replace")
+        if check and proc.returncode != 0:
+            raise Refused(f"git {args[0]} in {printable(repo)} failed: {printable(err.strip(), 400)}")
+        return proc.returncode, out, err
+
+
+def one_form(url):
+    """The address in one form: GitHub's as https://github.com/owner/repo in lower case; any other
+    without a trailing / or .git."""
+    for form in GITHUB_FORMS:
+        m = form.fullmatch(url)
+        if m:
+            return f"https://github.com/{m.group(1)}/{m.group(2)}".lower()
+    url = url.rstrip("/")
+    return url[:-4] if url.endswith(".git") else url
+
+
+def same_project(a, b):
+    return one_form(a) == one_form(b)
+
+
+def resolved(url, base):
+    """A submodule's address; a relative one (./ or ../) against base, the outer checkout's upstream,
+    as git resolves it against a superproject's remote."""
+    if not (url.startswith("./") or url.startswith("../")):
+        return url
+    base = base.rstrip("/")
+    base = base[:-4] if base.endswith(".git") else base
+    while True:
+        if url.startswith("./"):
+            url = url[2:]
+        elif url.startswith("../"):
+            url = url[3:]
+            cut = max(base.rfind("/"), base.rfind(":"))
+            base = base[:cut] if cut > 0 else base
+        else:
+            break
+    return f"{base}/{url}" if url else base
+
+
+def safe_path(checkout, path):
+    """The folder of a submodule's path inside checkout, or None for a path out of bounds."""
+    if not path or len(path) > MAX_PATH or any(not (" " <= c <= "~") for c in path) or path.startswith("/"):
+        return None
+    if any(part in ("", ".", "..") for part in path.split("/")):
+        return None
+    folder = os.path.join(checkout, path)
+    real, top = os.path.realpath(folder), os.path.realpath(checkout)
+    if os.path.commonpath([real, top]) != top or real == top:
+        return None
+    return folder
+
+
+def gitlinks(m, checkout):
+    """{path: (name, address, recorded commit)} of the outer repository's submodules: the gitlinks of
+    its index, with name and address from .gitmodules, read with git config --file (no shell)."""
+    _, out, _ = m.git(checkout, "ls-files", "--stage", "-z")
+    recorded = {e.split("\t", 1)[1]: e.split()[1] for e in out.split("\0") if e.startswith("160000 ") and "\t" in e}
+    names = {}
+    if os.path.isfile(os.path.join(checkout, ".gitmodules")):
+        rc, out, _ = m.git(checkout, "config", "--file", ".gitmodules", "-z", "--get-regexp",
+                           r"^submodule\..*\.(path|url)$", check=False)
+        found = {}
+        for entry in out.split("\0") if rc == 0 else []:
+            key, _, value = entry.partition("\n")
+            if key.startswith("submodule.") and key.count(".") >= 2:
+                name, field = key[len("submodule."):].rsplit(".", 1)
+                found.setdefault(name, {})[field] = value
+        for name, fields in found.items():
+            if "path" in fields:
+                names[fields["path"]] = (name, fields.get("url", ""))
+    return {p: (*names.get(p, ("", "")), sha) for p, sha in recorded.items()}
+
+
+def initialise(m, checkout, upstream, links, out):
+    """Step 1: the submodules whose folder holds no repository yet."""
+    todo = []
+    for path, (name, url, _) in links.items():
+        folder = safe_path(checkout, path)
+        if folder is None:
+            out.append(f"Not used, a submodule path out of bounds in {printable(checkout)}: {printable(path, 100)}")
+            continue
+        if os.path.lexists(os.path.join(folder, ".git")):
+            continue
+        if not name or not url or len(name) > MAX_PATH or any(not (" " <= c <= "~") for c in name + url):
+            out.append(f"Not initialised: {printable(folder)}, its .gitmodules entry names no address in printable "
+                       "characters.")
+            continue
+        m.git(checkout, "config", f"submodule.{name}.url", resolved(url, upstream))
+        todo.append((path, folder, resolved(url, upstream)))
+    if not todo:
+        return
+    rc, _, err = m.git(checkout, *FETCH_PROTOCOLS, "submodule", "update", "--init", "--recursive", "--",
+                       *[p for p, _, _ in todo], check=False)
+    for path, folder, url in todo:
+        if os.path.lexists(os.path.join(folder, ".git")):
+            out.append(f"Initialised the submodule {printable(folder)} as recorded, from {printable(url)}.")
+        else:
+            out.append(f"Not initialised: the submodule {printable(folder)}, from {printable(url, 300)}; git fetches "
+                       "submodules over HTTPS only.")
+    if rc != 0:
+        out.append(f"git said: {printable(' '.join(err.split()), 600)}")
+
+
+def point(m, checkout, links, repos, out):
+    """Step 2: a submodule whose project is another repository of the machine. Returns False when one
+    was left for uncommitted changes."""
+    ok = True
+    for path, (_, url, recorded) in links.items():
+        folder = safe_path(checkout, path)
+        if folder is None or not url:
+            continue
+        upstream = dict(repos)[checkout]
+        target = next((c for c, u in repos if c != checkout and same_project(resolved(url, upstream), u)), None)
+        if target is None:
+            continue
+        if not os.path.lexists(os.path.join(folder, ".git")):
+            out.append(f"Not pointed: the submodule {printable(folder)} is not initialised, so it cannot be pointed "
+                       f"at {printable(target)}.")
+            continue
+        if not os.path.isdir(os.path.join(target, ".git")):
+            out.append(f"Not pointed yet: {printable(target)} is not cloned.")
+            continue
+        _, remotes, _ = m.git(folder, "remote")
+        if "local" in remotes.split():
+            continue
+        _, status, _ = m.git(folder, "status", "--porcelain", "--untracked-files=normal")
+        if status.strip():
+            out.append(f"Not pointed: the submodule {printable(folder)} holds uncommitted changes; nothing in it was "
+                       "changed or discarded. Commit or stash them there, then run the enrolment again (the same "
+                       "werkstatt add, or devvm -n VM setup-dev on the workstation); it finds the rest done.")
+            ok = False
+            continue
+        # Commits on a detached HEAD that no ref holds would be left in the reflog only (review of w2,
+        # finding 2)
+        head = m.git(folder, "rev-parse", "--verify", "HEAD^{commit}")[1].strip()
+        if head != recorded and not m.git(folder, "for-each-ref", "--contains", head, "--format=%(refname)")[1].strip():
+            _, log, _ = m.git(folder, "log", "--format=%H %s", "--max-count=20", head, "--not", "--branches", "--tags",
+                               "--remotes")
+            out.append(f"Not pointed: the submodule {printable(folder)} is on commits that no branch holds; nothing "
+                       f"in it was changed. Keep them with a branch there (git -C {printable(folder)} branch NAME), "
+                       "then run the enrolment again (the same werkstatt add, or devvm -n VM setup-dev on the "
+                       "workstation). The commits: " + "; ".join(printable(line, 120) for line in log.splitlines()))
+            ok = False
+            continue
+        commit = m.git(target, "rev-parse", "--verify", "HEAD^{commit}")[1].strip()
+        m.git(folder, "fetch", "--quiet", "--no-write-fetch-head", target, commit)
+        # status does not list ignored files: an ignored file of the folder that the commit tracks is
+        # kept, and the checkout stops (review of w2, finding 1)
+        rc, _, err = m.git(folder, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", commit, check=False)
+        if rc != 0:
+            out.append(f"Not pointed: in the submodule {printable(folder)}, the commit of {printable(target)} would "
+                       f"overwrite files that are not committed there (ignored ones too); nothing in it was changed "
+                       f"or discarded. git said: {printable(' '.join(err.split()), 400)} Commit, move or remove them "
+                       "there, then run the enrolment again (the same werkstatt add, or devvm -n VM setup-dev on the "
+                       "workstation).")
+            ok = False
+            continue
+        m.git(folder, "remote", "add", "local", target)
+        m.git(folder, "fetch", "--quiet", "local")
+        out.append(f"Pointed the submodule {printable(folder)} at {printable(target)} (remote local, commit {commit}); "
+                   f"the outer repository shows {printable(path)} as changed. Undo: git -C {printable(checkout)} "
+                   f"submodule update -- {printable(path)}")
+    return ok
+
+
+def place(*, pairs, user, home):
+    m = Machine(user, home)
+    out, ok = [], True
+    repos = [(c, u) for c, u in pairs]
+    for checkout, upstream in repos:
+        if not os.path.isdir(os.path.join(checkout, ".git")):
+            continue
+        links = gitlinks(m, checkout)
+        if not links:
+            continue
+        initialise(m, checkout, upstream, links, out)
+        ok = point(m, checkout, links, repos, out) and ok
+    if not out:
+        out.append("No submodule to initialise or point.")
+    return (0 if ok else 1), out
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="50-submodules")
+    parser.add_argument("--vm", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--checkout", required=True, action="append")
+    parser.add_argument("--upstream", required=True, action="append")
+    parser.add_argument("--params")
+    parser.add_argument("--claude-token-stdin", action="store_true", help="not read by this step")
+    args = parser.parse_args(argv)
+    order = [a for a in argv if a in ("--checkout", "--upstream")]
+    if order != ["--checkout", "--upstream"] * (len(order) // 2) or len(order) % 2:
+        print(f"{STEP}: --checkout and --upstream come in pairs; nothing done.", file=sys.stderr)
+        return 2
+    pairs = list(zip(args.checkout, args.upstream))
+    if not all(os.path.isabs(c) for c, _ in pairs):
+        print(f"{STEP}: --checkout must be an absolute path; nothing done.", file=sys.stderr)
+        return 2
+    user = os.environ.get("SUDO_USER", "")
+    if os.geteuid() != 0:
+        print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing done.", file=sys.stderr)
+        return 1
+    if not user or user == "root":
+        print(f"{STEP}: SUDO_USER names no user other than root; run it through the machine half.", file=sys.stderr)
+        return 1
+    try:
+        status, lines = place(pairs=pairs, user=user, home=user_home(user))
+    except (Refused, OSError, KeyError) as e:
+        print(f"{STEP}: {printable(str(e))}; stopped.", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

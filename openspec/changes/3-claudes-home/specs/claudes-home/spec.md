@@ -85,6 +85,11 @@ The step SHALL assemble the instruction text from three parts, each under a head
 - **WHEN** the token file is missing
 - **THEN** `werkstatt-claude` starts no session and no login, and names `devvm setup-dev --claude-token-file FILE` on the workstation
 
+#### Scenario: The installed claude, whatever PATH holds (the walk of 2026-12-04, issue 21)
+
+- **WHEN** `werkstatt-claude` runs in a shell whose `PATH` lacks `~/.local/bin`, as over `devvm ssh 'werkstatt-claude …'`, or holds another `claude` in a folder before it
+- **THEN** it starts `~/.local/bin/claude` by its path, where the enrolment installs Claude Code and `werkstatt-done` looks for it; when that file is missing it starts nothing, names that path and says to run the enrolment again
+
 #### Scenario: A machine that develops a plugin (D 31: 95; answer 61 P)
 
 - **WHEN** the parameter file names `plugin_dir`, a folder of the checkout

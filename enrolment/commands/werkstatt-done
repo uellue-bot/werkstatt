@@ -2,7 +2,8 @@
 """Usage: werkstatt-done [--help]
 
 Says whether the enrolment of this machine is complete. Run it in the machine after the bot's
-GitHub token was typed (the runbook's step 4: gh auth login, gh auth setup-git). One line per
+GitHub token was typed (step 2 of "Each machine" in Werkstatt's README: gh auth login, gh auth
+setup-git; the reasons for its permissions are in design/runbooks/agent-account.md). One line per
 item, each passed, FAILED or not checked:
 
   the enrolment record      /etc/werkstatt/enrolment, owned by root, names the machine, the
@@ -16,7 +17,10 @@ item, each passed, FAILED or not checked:
   a push to upstream        refused, as a dry run (git push --dry-run, with gh's token)
   a push to the fork        allowed, as a dry run
 
-When the enrolment recorded that upstream is the bot's fork, "a push to upstream" is not checked:
+The two pushes are checked per repository of the record, in its order, each line naming the
+checkout; the other items once.
+
+When the enrolment recorded that an upstream is the bot's fork, its "a push to upstream" is not checked:
 this machine then cannot show that its token is kept out of the principal's repository. That
 item alone does not fail the check. The last lines say what the check does not prove.
 
@@ -56,14 +60,29 @@ GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
 
 
 def refused(url, err):
-    """Whether err is GitHub's refusal of this token for that repository itself, over HTTPS:
-    "remote: Permission to OWNER/REPO.git denied to LOGIN." A bare 403 (also an archived
-    repository, or one behind SSO) or a refusal for another repository does not count."""
+    """Which refusal of GitHub's for that repository itself err holds, over HTTPS: (in words,
+    GitHub's remote: line that made it count); None for none. Two count:
+      "remote: Permission to OWNER/REPO.git denied to LOGIN." (seen on 2026-12-03 for a
+      fine-grained token that does not cover the repository);
+      "remote: Write access to repository not granted." (a token that covers the repository
+      read-only; this wording is from memory, not seen here and not found in GitHub's
+      documentation). It names no repository, so it counts only with git's own line for the
+      address pushed to: "fatal: unable to access 'URL': The requested URL returned error: 403".
+    A bare 403 (also an archived repository, or one behind SSO) or a refusal for another
+    repository does not count."""
     m = next((f.fullmatch(url) for f in GITHUB_FORMS if f.fullmatch(url)), None)
     if not m:
-        return False
+        return None
     name = re.escape(f"{m.group(1)}/{m.group(2)}")
-    return re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M) is not None
+    found = re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M)
+    if found:
+        return "permission denied to the token's account", found.group(0)
+    base = re.escape(url[:-4] if url.endswith(".git") else url)
+    found = re.search(r"^remote: Write access to repository not granted\.$", err, re.M)
+    if found and re.search(rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
+                           err, re.M):
+        return "no write access granted to this token", found.group(0)
+    return None
 
 LIMITS = [
     "What this check does not prove, while the key list and the host half do not exist:",
@@ -166,17 +185,45 @@ def push(url, checkout):
                 "push", "--dry-run", "--no-verify", url, f"HEAD:{PROBE_BRANCH}"], cwd=checkout, own_config=False)
 
 
+def entries(record):
+    """The record's entries, one per repository, in its order: the first without a suffix, the n-th
+    with _n (change w2-several-repositories, decision 6)."""
+    out, n = [], 1
+    while record:
+        suffix = "" if n == 1 else f"_{n}"
+        if not any(record.get(k + suffix) for k in ("checkout", "upstream", "fork")):
+            break
+        out.append({k: record.get(k + suffix, "") for k in ("checkout", "upstream", "fork", "upstream_is_bot_fork")})
+        n += 1
+    return out
+
+
 def pushes(record):
-    up, fork = "a push to upstream", "a push to the fork"
-    if record is None or not record.get("upstream") or not record.get("fork"):
-        return [("FAILED", up, "no enrolment record"), ("FAILED", fork, "no enrolment record")]
+    """The pair of pushes per repository of the record, each item naming its checkout."""
+    listed = entries(record)
+    if not listed:
+        return [("FAILED", "a push to upstream", "no enrolment record"),
+                ("FAILED", "a push to the fork", "no enrolment record")]
+    rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
+    token = rc == 0
+    items = []
+    for entry in listed:
+        items += pushes_of(entry, token)
+    return items
+
+
+def pushes_of(record, token):
     checkout = record.get("checkout", "")
+    up, fork = f"a push to upstream ({printable(checkout)})", f"a push to the fork ({printable(checkout)})"
+    if not record.get("upstream") or not record.get("fork"):
+        return [("FAILED", up, "the enrolment record names no upstream or fork"),
+                ("FAILED", fork, "the enrolment record names no upstream or fork")]
     if not os.path.isdir(os.path.join(checkout, ".git")):
         why = f"no checkout at {printable(checkout)}"
         return [("FAILED", up, why), ("FAILED", fork, why)]
-    rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
-    if rc != 0:
-        why = "no GitHub token yet: type it as the runbook's step 4 says (gh auth login, gh auth setup-git)"
+    if not token:
+        why = ("no GitHub token yet: type it as step 2 of \"Each machine\" in Werkstatt's README says "
+               "(gh auth login, gh auth setup-git)")
         return [("FAILED", up, why), ("FAILED", fork, why)]
     items = []
     if record.get("upstream_is_bot_fork") == "yes":
@@ -190,7 +237,9 @@ def pushes(record):
             items.append(("FAILED", up, f"{printable(record['upstream'])} would accept a push: the token can "
                                         "write to the principal's repository. Make a token for the fork only"))
         elif refused(record["upstream"], err):
-            items.append(("passed", up, f"refused by {printable(record['upstream'])} ({first})"))
+            words, said = refused(record["upstream"], err)
+            items.append(("passed", up, f"refused by {printable(record['upstream'])}: {words}; GitHub said: "
+                                        f"{printable(said)}"))
         else:
             items.append(("FAILED", up, f"the dry run failed, but not as a refusal: {first}"))
     rc, _, err = push(record["fork"], checkout)
