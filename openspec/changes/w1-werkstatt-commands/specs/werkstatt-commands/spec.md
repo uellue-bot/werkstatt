@@ -23,7 +23,7 @@
 
 ### Requirement: `werkstatt init` takes the bot's administrative token and writes the settings
 
-`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) hold `repo` and neither `delete_repo` nor a scope starting with `admin:`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, number, name and address from the token's account, the principal's login and number from the principal's own `gh` login, and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
+`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) are exactly `repo`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, number, name and address from the token's account, the principal's login and number from the principal's own `gh` login, and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
 
 #### Scenario: A first init (review; the principal, 2026-12-04)
 
@@ -35,10 +35,10 @@
 - **WHEN** the pasted token is one of `me`, the account the principal's own `gh` is logged in with
 - **THEN** `init` says that this is a token of the principal's own account, keeps nothing and asks again; an empty line stops it with nothing written
 
-#### Scenario: A token with too much or too little (the directing session's brief, 2026-12-04; security)
+#### Scenario: A token with too much or too little (the directing session's brief, 2026-12-04; the allowed list: the last look at the change, the same day; security)
 
-- **WHEN** the pasted token has the scope `delete_repo` or a scope starting with `admin:`, lacks `repo`, is a fine-grained token, or is no classic token at all
-- **THEN** `init` names the scope to remove or what is wrong, keeps nothing, and asks again
+- **WHEN** the pasted token has any scope besides `repo` (such as `delete_repo`, `admin:org`, `workflow`, `gist`, `delete:packages` or `user`), lacks `repo`, is a fine-grained token, or is no classic token at all
+- **THEN** `init` names the extra scopes or what is wrong, says to make a new token with `repo` only, keeps nothing, and asks again
 
 #### Scenario: A link at Werkstatt's folder or the token file (the narrow look at the keyring fix)
 

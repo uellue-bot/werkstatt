@@ -59,6 +59,8 @@ def base_state():
                    "ghp_DELETE0123456789abcdef": {"login": "egg-bot", "scopes": "delete_repo, repo"},
                    "ghp_ADMINORG0123456789abcdef": {"login": "egg-bot", "scopes": "admin:org, repo"},
                    "ghp_PUBLIC0123456789abcdef": {"login": "egg-bot", "scopes": "public_repo"},
+                   "ghp_WORKFLOW0123456789abcdef": {"login": "egg-bot", "scopes": "gist, repo, workflow"},
+                   "ghp_PACKAGES0123456789abcdef": {"login": "egg-bot", "scopes": "delete:packages, repo, user"},
                    GOOD: {"login": "egg-bot", "repos": ["egg-bot/project"], "expires": ENDS},
                    "ghp_CLASSIC0123456789": {"login": "egg-bot", "repos": ["egg-bot/project"]},
                    "github_pat_OTHER0123456789": {"login": "someone", "repos": []},
@@ -369,8 +371,11 @@ class Init(Base):
     def test_a_token_with_too_much_or_too_little_is_refused(self):
         # The principal, 2026-12-04: repo, and no delete_repo, admin:org or other admin scope; a
         # fine-grained token is refused (administering a repository allows deleting it)
+        # The last look at c89925f: an allowed list, the scopes exactly repo
         for bad, said in (("ghp_DELETE0123456789abcdef", "delete_repo"),
                           ("ghp_ADMINORG0123456789abcdef", "admin:org"),
+                          ("ghp_WORKFLOW0123456789abcdef", "gist, workflow"),
+                          ("ghp_PACKAGES0123456789abcdef", "delete:packages, user"),
                           ("ghp_PUBLIC0123456789abcdef", "lacks the scope repo"),
                           (GOOD, "fine-grained"),
                           ("gho_OAUTHAPP0123456789abcdef", "classic")):

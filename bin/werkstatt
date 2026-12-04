@@ -34,7 +34,7 @@ HELP_INIT = """werkstatt init
 Takes the bot's administrative token and writes Werkstatt's settings. [bot-token]: it prints
 a link to GitHub's form for a classic token with the scope repo; open it in the browser
 profile logged in as the bot, make the token and paste it (not shown). The token must be the
-bot's, have repo, and have neither delete_repo nor an admin: scope; fine-grained is refused.
+bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
 Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
 your login and number (from your own gh login), and the Werkstatt version to enrol
 (https://github.com/OWNER/REPO@REF). At [init] y it writes ~/.config/werkstatt/bot-token
@@ -431,10 +431,16 @@ def admin_token_why(token, me):
         return (f"This is a token of your own account ({shown(me.get('login'))}), not the bot's; make it logged in "
                 "as the bot"), None, None
     scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
-    refused = [s for s in scopes if scope_refused(s)]
-    if refused:
-        return (f"This token has the scopes {shown(', '.join(refused))}: remove them on the token's page "
-                f"({CLASSIC_TOKENS}) or make a new one with the link"), None, None
+    # An allowed list: exactly repo (GitHub reports a scope's sub-scopes under it, so a token made with
+    # repo alone reports "repo"); the five acts need nothing more on the bot's own repositories
+    extra = [s for s in scopes if s != "repo"]
+    if "repo" not in scopes:
+        return f"This token lacks the scope repo (it has: {shown(', '.join(scopes) or 'none')})", None, None
+    if extra:
+        refused = [s for s in extra if scope_refused(s)]
+        return (f"This token has more scopes than repo: {shown(', '.join(extra))}"
+                + (f" (among them {shown(', '.join(refused))}, which can delete or administer)" if refused else "")
+                + f"; make a new one with the link, with the scope repo only ({CLASSIC_TOKENS})"), None, None
     if "repo" not in scopes:
         return f"This token lacks the scope repo (it has: {shown(', '.join(scopes) or 'none')})", None, None
     return None, data, scopes
