@@ -1,0 +1,1041 @@
+#!/usr/bin/env -S python3 -I
+"""werkstatt init | werkstatt create -n NAME --from https://github.com/OWNER/REPO
+
+Sets up agent machines for Werkstatt from the workstation.
+
+  werkstatt init      log in once as the bot (gh's browser login, kept apart from yours in
+                      ~/.config/werkstatt/gh/) and write the settings,
+                      ~/.config/werkstatt/site.env and enrol-params
+  werkstatt create    prepare the bot's fork of a public repository, make the agent machine
+                      with devvm, enrol it, put its GitHub token in, run werkstatt-done
+
+Every parameter shows its default (Enter keeps it); every step says what it does and as
+which account, and asks [y/N]: only y goes on. Nothing is deleted; after a stop, run the
+same command again and it goes on.
+
+  werkstatt init --help, werkstatt create --help: what each does.
+First: werkstatt init
+"""
+import datetime
+import json
+import os
+import re
+import resource
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+
+HELP_INIT = """werkstatt init
+
+Takes the bot's administrative token and writes Werkstatt's settings. [bot-token]: it prints
+a link to GitHub's form for a classic token with the scope repo; open it in the browser
+profile logged in as the bot, make the token and paste it (not shown). The token must be the
+bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
+Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
+your login and number (from your own gh login), and the Werkstatt version to enrol
+(https://github.com/OWNER/REPO@REF). At [init] y it writes ~/.config/werkstatt/bot-token
+(mode 600), site.env and enrol-params; any other answer writes nothing. Your own gh login,
+its files and ~/.gitconfig are not changed. A second run offers the file's values (Enter at
+[bot-token] keeps the token) and says which lines changed.
+
+Undo: rm ~/.config/werkstatt/bot-token, and as the bot delete the token on GitHub.
+Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
+"""
+
+HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO
+                 [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE]
+
+For an existing public repository (upstream): asks the parameters [name] [from] [werkstatt]
+[claude-token], then, each step asked [y/N]: as the bot [fork] it to BOT/REPO, [issues] on,
+[invite] you with write access, as you [accept] it, as the bot [limit] comments to
+collaborators for six months and make the label [label] idea; [token]: a link to GitHub's
+form for the machine's token (open it as the bot, choose "Only select repositories" and the
+fork), then paste the token (not shown); [machine] devvm create --agent --from, [enrol]
+devvm setup-dev with the enrolment at the resolved commit, [token-in] the token into the
+machine on standard input; then werkstatt-done runs in the machine.
+A step found done is said and not asked. A repository BOT/REPO that is not the fork of
+upstream stops it before any step. Nothing is deleted: run the same command again to go on.
+Not checked: the token's reach beyond the fork (set on GitHub's form).
+
+Next: devvm -n NAME ssh, then werkstatt-claude
+"""
+
+NAMES = ("WERKSTATT_BOT_LOGIN", "WERKSTATT_BOT_ID", "WERKSTATT_BOT_NAME", "WERKSTATT_BOT_EMAIL",
+         "WERKSTATT_PRINCIPAL_LOGIN", "WERKSTATT_PRINCIPAL_ID", "WERKSTATT_ENROL_SOURCE")
+SETTING_LINE = re.compile(r"(WERKSTATT_[A-Z_]+)=(?:'([^'\n]*)'|([A-Za-z0-9._@:/+-]*))")
+OWNER_REPO = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
+# REPO is matched lazily, so that a trailing .git is not part of it
+UPSTREAM = re.compile(rf"https://github\.com/({OWNER_REPO})/([A-Za-z0-9_][A-Za-z0-9._-]*?)(?:\.git)?")
+SOURCE = re.compile(rf"(https://github\.com/({OWNER_REPO})/{OWNER_REPO})@([A-Za-z0-9_][A-Za-z0-9._/-]*)")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+EMAIL = re.compile(r"[^@\s'\\]+@[^@\s'\\]+\.[^@\s'\\]+")
+VM_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
+FULL_ID = re.compile(r"[0-9a-f]{40}")
+TOKEN_CHARS = re.compile(r"[A-Za-z0-9_]{20,255}")
+# Variables that would make gh act with another token or host than Werkstatt's own login
+GH_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
+                "GH_CONFIG_DIR")
+DEFAULT_SOURCE = "https://github.com/uellue/werkstatt@stable"
+TOKENS_PAGE = "https://github.com/settings/personal-access-tokens"
+LABEL = "idea"
+# The permissions of design/runbooks/agent-account.md, step 0
+WRITE = ("contents", "issues", "pull_requests", "workflows")
+READ = ("actions", "code_quality", "statuses", "vulnerability_alerts", "deployments", "security_events",
+        "repository_advisories")
+API_TIMEOUT = 60
+FORK_WAIT, FORK_POLL = 300, 2
+MAX_OUTPUT = 1024 * 1024
+DONE_TIMEOUT = 900
+
+
+class Stop(Exception):
+    def __init__(self, message, status=1):
+        super().__init__(message)
+        self.status = status
+
+
+def shown(text, limit=300):
+    """Text from GitHub, a machine or a file, as printable ASCII on one line."""
+    text = "".join(c if " " <= c <= "~" else "?" for c in str(text))
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
+def say(line=""):
+    print(line, flush=True)
+
+
+def config_dir():
+    base = os.environ.get("XDG_CONFIG_HOME", "")
+    if not os.path.isabs(base):
+        base = os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "werkstatt")
+
+
+def paths():
+    c = config_dir()
+    return {"dir": c, "site": os.path.join(c, "site.env"), "token": os.path.join(c, "bot-token"),
+            "params": os.path.join(c, "enrol-params")}
+
+
+# --- questions ------------------------------------------------------------------------------------
+
+def read_line():
+    line = sys.stdin.readline()
+    if line == "":
+        raise Stop("The input ended.")
+    return line.rstrip("\r\n")
+
+
+def ask(name, text, default=None, check=None):
+    """A parameter: Enter keeps the default, a typed value replaces it; check returns a reason to ask
+    again, or None."""
+    while True:
+        hint = f" ({default})" if default else ""
+        print(f"[{name}] {text}{hint}: ", end="", flush=True)
+        value = read_line().strip() or (default or "")
+        why = check(value) if check else None
+        if why is None:
+            return value
+        say(f"[{name}] {why}")
+
+
+def confirm(name, text):
+    print(f"[{name}] {text} [y/N] ", end="", flush=True)
+    if read_line().strip() != "y":
+        raise Stop(f"Stopped at [{name}].")
+
+
+def read_secret(name, text):
+    """A line from the terminal without echo; without a terminal, a line of standard input. Echo goes
+    off before the prompt is shown, so that nothing pasted at once is echoed."""
+    if not sys.stdin.isatty():
+        print(f"[{name}] {text}: ", end="", flush=True)
+        return read_line().strip()
+    import termios
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    new = termios.tcgetattr(fd)
+    new[3] &= ~termios.ECHO
+    try:
+        termios.tcsetattr(fd, termios.TCSADRAIN, new)
+        print(f"[{name}] {text}: ", end="", flush=True)
+        line = read_line().strip()
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        say()
+    return line
+
+
+# --- settings -------------------------------------------------------------------------------------
+
+def read_settings(path):
+    """The settings of site.env, read as text, never run; a line that is not a setting stops."""
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            m = SETTING_LINE.fullmatch(line)
+            if not m or m.group(1) not in NAMES:
+                raise Stop(f"{path}, line {n}: not a setting WERKSTATT_NAME='value' of {', '.join(NAMES)}; "
+                           f"nothing was run. Correct the line, or run werkstatt init again.")
+            values[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
+    return values
+
+
+def note_environment():
+    for name in sorted(os.environ):
+        if name.startswith("WERKSTATT_"):
+            say(f"werkstatt ignored {name} from the environment: settings count from site.env only.")
+
+
+def write_file(path, text):
+    folder = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".werkstatt-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+PARAMS_OWN = ("bot_name", "bot_email", "bot_login", "principal_id", "principal_login")
+
+
+def params_lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [line for line in f.read().splitlines()
+                if line.strip() and not line.startswith("# The enrolment's parameters")]
+
+
+def kept_params(path):
+    """The lines of the parameter file that init does not write (such as plugin_dir, added by hand)."""
+    return [line for line in params_lines(path) if line.partition("=")[0].strip() not in PARAMS_OWN]
+
+
+def own_params(s):
+    return {"bot_name": s["WERKSTATT_BOT_NAME"], "bot_email": s["WERKSTATT_BOT_EMAIL"],
+            "bot_login": s["WERKSTATT_BOT_LOGIN"], "principal_id": s["WERKSTATT_PRINCIPAL_ID"],
+            "principal_login": s["WERKSTATT_PRINCIPAL_LOGIN"]}
+
+
+def params_differ(s, path):
+    """The names of the five lines whose value in the parameter file is not site.env's."""
+    found = {}
+    for line in params_lines(path):
+        name, _, value = line.partition("=")
+        if name.strip() in PARAMS_OWN:
+            found[name.strip()] = value.strip()
+    return [n for n, v in own_params(s).items() if found.get(n) != v]
+
+
+def params_text(s, path):
+    """The enrolment's parameter file: the five lines from the settings, and the kept lines."""
+    return ("# The enrolment's parameters, written by werkstatt init from site.env; no secret.\n"
+            + "".join(f"{n}={v}\n" for n, v in own_params(s).items())
+            + "".join(line + "\n" for line in kept_params(path)))
+
+
+# --- children -------------------------------------------------------------------------------------
+
+def child_env(drop=GH_VARIABLES, **extra):
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    env.update(extra)
+    return env
+
+
+# The bot's administrative token is Werkstatt's own file, bot-token (the principal, 2026-12-04: "we
+# keep the bot's token ourselves in a file and pass it to gh"). gh gets it as GH_TOKEN, which "takes
+# precedence over previously stored credentials" (gh help environment), with a GH_CONFIG_DIR of its
+# own, empty, so that no stored login is read or written; werkstatt runs no gh auth command for the
+# bot (gh auth login and logout also touch the system keyring, gh v2.46.0, internal/config/config.go).
+BOT_TOKEN = None
+
+
+def refuse_links(p):
+    """Werkstatt's folder and its token file are never followed through a link."""
+    for path in (p["dir"], p["token"]):
+        if os.path.islink(path):
+            raise Stop(f"{path} is a symbolic link; werkstatt does not write or read the bot's token through "
+                       "one. Remove the link and run werkstatt init.")
+
+
+def read_bot_token():
+    """The token in bot-token: a regular file of this user's, mode 600, never through a link."""
+    p = paths()
+    refuse_links(p)
+    try:
+        fd = os.open(p["token"], os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise Stop(f"No bot token yet ({p['token']}): run werkstatt init.")
+    except OSError as e:
+        raise Stop(f"Cannot read {p['token']}: {shown(e.strerror)}. Run werkstatt init.")
+    with os.fdopen(fd, encoding="ascii", errors="replace") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+            raise Stop(f"{p['token']} is not a file of yours that only you can read (mode 600). Run werkstatt init.")
+        token = f.read(1024).strip()
+    if not TOKEN_CHARS.fullmatch(token):
+        raise Stop(f"{p['token']} holds no token. Run werkstatt init.")
+    return token
+
+
+def write_bot_token(token):
+    """bot-token, mode 600, made new beside it (O_EXCL, never through a link) and renamed into place."""
+    p = paths()
+    refuse_links(p)
+    tmp = os.path.join(p["dir"], f".bot-token-{os.getpid()}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            f.write(token + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p["token"])
+    except BaseException:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def bot_token():
+    global BOT_TOKEN
+    if BOT_TOKEN is None:
+        BOT_TOKEN = read_bot_token()
+    return BOT_TOKEN
+
+
+def principal_env():
+    return child_env(drop=("GH_CONFIG_DIR",), GH_PROMPT_DISABLED="1")
+
+
+def run(cmd, env, **kw):
+    try:
+        return subprocess.run(cmd, env=env, **kw)
+    except FileNotFoundError:
+        raise Stop(f"{cmd[0]} is not installed or not on PATH.")
+    except subprocess.TimeoutExpired:
+        raise Stop(f"{cmd[0]} {cmd[1] if len(cmd) > 1 else ''} did not finish in time.")
+
+
+def gh_api(who, path, method="GET", fields=(), token=None):
+    """(status, headers, body) of GitHub's answer through gh. who: "principal" (your own gh), "bot" (the
+    administrative token) or "token" (a pasted token): the last two by GH_TOKEN to a gh with an empty
+    configuration of its own, which is all that gets the token."""
+    cmd = ["gh", "api", "-i", "-X", method, path]
+    for flag, kv in fields:
+        cmd += [flag, kv]
+    scratch = None
+    if who == "principal":
+        env = principal_env()
+    else:
+        token = bot_token() if who == "bot" else token
+        scratch = tempfile.mkdtemp(prefix="werkstatt-gh-")
+        env = child_env(GH_CONFIG_DIR=scratch, GH_TOKEN=token, GH_PROMPT_DISABLED="1")
+    try:
+        proc = run(cmd, env, stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+    finally:
+        if scratch:
+            shutil.rmtree(scratch, ignore_errors=True)
+    out = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace")
+    head, _, body = out.replace("\r\n", "\n").partition("\n\n")
+    first = head.split("\n", 1)[0]
+    m = re.match(r"HTTP/\S+ ([0-9]{3})", first)
+    if not m:
+        err = shown(proc.stderr.decode("utf-8", "replace"))
+        raise Stop(f"gh api {path} ({'as the bot' if who == 'bot' else 'as you' if who == 'principal' else 'with the pasted token'}) "
+                   f"failed: {err or 'no answer'}")
+    headers = {}
+    for line in head.split("\n")[1:]:
+        k, _, v = line.partition(":")
+        headers[k.strip().lower()] = v.strip()
+    try:
+        data = json.loads(body) if body.strip() else None
+    except ValueError:
+        data = None
+    return int(m.group(1)), headers, data
+
+
+def ok(answer, what):
+    status, _, data = answer
+    if status >= 300:
+        message = data.get("message", "") if isinstance(data, dict) else ""
+        raise Stop(f"{what}: GitHub answered {status} {shown(message)}")
+    return data
+
+
+def account(who):
+    """The account of a login, or None when gh has none or GitHub does not answer for it."""
+    try:
+        status, _, data = gh_api(who, "user")
+    except Stop:
+        return None
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+        return None
+    return data
+
+
+def devvm(args, **kw):
+    return run(["devvm", *args], child_env(), **kw)
+
+
+# --- init -----------------------------------------------------------------------------------------
+
+def check_with(pattern, what):
+    return lambda v: None if pattern.fullmatch(v) else f"not {what}; type it again"
+
+
+def check_name(v):
+    if not v or len(v) > 100 or any(ord(c) < 32 or ord(c) == 127 or c == "'" for c in v):
+        return "a name of 1 to 100 characters, no control character and no '; type it again"
+    return None
+
+
+# The form of a classic token, pre-filled. Its parameters scopes and description are not in GitHub's
+# documentation ("Managing your personal access tokens", read 2026-12-04, documents pre-filling for
+# fine-grained tokens only); the form shows what it took, and init checks the token's scopes anyway.
+CLASSIC_TOKENS = "https://github.com/settings/tokens"
+# Scopes the administrative token must not have: deleting repositories and administering anything
+# ("Scopes for OAuth apps", docs.github.com, read 2026-12-04: delete_repo "Grants access to delete
+# adminable repositories"; admin:org, admin:repo_hook, admin:org_hook, admin:public_key, admin:gpg_key)
+def scope_refused(scope):
+    return scope == "delete_repo" or scope.startswith("admin:")
+
+
+def admin_token_why(token, me):
+    """(None, account, scopes) for a token fit to be the administrative token, else (reason, None, None).
+    GitHub names a classic token's scopes in the header X-OAuth-Scopes of every answer ("Scopes for
+    OAuth apps")."""
+    if token.startswith("github_pat_"):
+        return ("This is a fine-grained token: what it may do cannot be read from GitHub's answer, and the "
+                "right to administer a repository allows deleting it. Make a classic token with the link"), None, None
+    if not token.startswith("ghp_"):
+        return "This is not a personal access token (classic), which starts with ghp_", None, None
+    if not TOKEN_CHARS.fullmatch(token):
+        return "This is not a token: it holds other characters than letters, digits and _", None, None
+    status, headers, data = gh_api("token", "user", token=token)
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+        return f"GitHub does not take this token (answer {status})", None, None
+    if data["id"] == me["id"]:
+        return (f"This is a token of your own account ({shown(me.get('login'))}), not the bot's; make it logged in "
+                "as the bot"), None, None
+    scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
+    # An allowed list: exactly repo (GitHub reports a scope's sub-scopes under it, so a token made with
+    # repo alone reports "repo"); the five acts need nothing more on the bot's own repositories
+    extra = [s for s in scopes if s != "repo"]
+    if "repo" not in scopes:
+        return f"This token lacks the scope repo (it has: {shown(', '.join(scopes) or 'none')})", None, None
+    if extra:
+        refused = [s for s in extra if scope_refused(s)]
+        return (f"This token has more scopes than repo: {shown(', '.join(extra))}"
+                + (f" (among them {shown(', '.join(refused))}, which can delete or administer)" if refused else "")
+                + f"; make a new one with the link, with the scope repo only ({CLASSIC_TOKENS})"), None, None
+    if "repo" not in scopes:
+        return f"This token lacks the scope repo (it has: {shown(', '.join(scopes) or 'none')})", None, None
+    return None, data, scopes
+
+
+def admin_token(me, kept):
+    """The administrative token: pasted at the prompt without echo, or Enter for the one kept."""
+    date = datetime.date.today().isoformat()
+    link = f"{CLASSIC_TOKENS}/new?" + urllib.parse.urlencode(
+        [("scopes", "repo"), ("description", f"Werkstatt administrative token, {date}")])
+    say("[bot-token] The bot's administrative token: open this link in the browser profile where you are "
+        "logged in as the bot:")
+    say(link)
+    say("[bot-token] It asks for a classic token with the scope repo and nothing more; choose an expiration, "
+        "Generate token, copy it.")
+    hint = "Enter keeps the one in bot-token" if kept else "an empty line stops"
+    while True:
+        token = read_secret("bot-token", f"Paste the bot's token (it is not shown), or {hint}")
+        if not token and kept:
+            token = kept
+        elif not token:
+            raise Stop("No token was pasted; nothing was written.")
+        why, bot, scopes = admin_token_why(token, me)
+        if why is None:
+            return token, bot, scopes
+        say(f"[bot-token] {why}; it was not kept. Paste another one.")
+
+
+def init(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_INIT, end="")
+        return 0
+    if argv:
+        print(f"werkstatt init takes no arguments, got: {' '.join(argv)}", file=sys.stderr)
+        return 2
+    p = paths()
+    refuse_links(p)
+    old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
+    me = account("principal")
+    if me is None:
+        raise Stop("Your own gh is not logged in (gh api user failed): run gh auth login, then werkstatt init "
+                   "again. Nothing was written.")
+    kept = None
+    if os.path.lexists(p["token"]):
+        try:
+            kept = read_bot_token()
+        except Stop as e:
+            say(f"[bot-token] {e}")
+    token, bot, scopes = admin_token(me, kept)
+    bot_login, bot_id = shown(bot.get("login", "")), str(bot["id"])
+    email = bot.get("email") or f"{bot_id}+{bot_login}@users.noreply.github.com"
+    new = {}
+    new["WERKSTATT_BOT_LOGIN"] = ask("bot-login", "The bot's GitHub login", bot_login,
+                                     check_with(LOGIN, "a GitHub login"))
+    new["WERKSTATT_BOT_ID"] = ask("bot-id", "The bot's account number", bot_id,
+                                  check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    new["WERKSTATT_BOT_NAME"] = ask("bot-name", "The bot's name for git commits",
+                                    old.get("WERKSTATT_BOT_NAME") or shown(bot.get("name") or bot_login), check_name)
+    new["WERKSTATT_BOT_EMAIL"] = ask("bot-email", "The bot's address for git commits",
+                                     old.get("WERKSTATT_BOT_EMAIL") or shown(email),
+                                     check_with(EMAIL, "an address such as egg@example.org"))
+    new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
+                                           shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
+    new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
+                                        check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    new["WERKSTATT_ENROL_SOURCE"] = ask("enrol-source", "The Werkstatt version to enrol, https://github.com/OWNER/REPO@REF",
+                                        old.get("WERKSTATT_ENROL_SOURCE") or DEFAULT_SOURCE,
+                                        check_with(SOURCE, "https://github.com/OWNER/REPO@REF"))
+    say()
+    for name in NAMES:
+        say(f"  {name}='{new[name]}'")
+    say(f"  the bot's token: a classic token of {bot_login} with the scopes {shown(', '.join(scopes))}")
+    for line in kept_params(p["params"]):
+        say(f"  kept in enrol-params: {shown(line)}")
+    try:
+        confirm("init", f"Write these to {p['site']}, {p['params']} and the token to {p['token']}?")
+    except Stop:
+        raise Stop("Nothing was written, and the token was not kept. If it is not needed, the bot deletes it at "
+                   "https://github.com/settings/tokens.")
+    os.makedirs(p["dir"], mode=0o700, exist_ok=True)
+    write_bot_token(token)
+    write_file(p["site"], "# Werkstatt's settings, written by werkstatt init; read as text, no secret.\n"
+               + "".join(f"{name}='{new[name]}'\n" for name in NAMES))
+    write_file(p["params"], params_text(new, p["params"]))
+    if old:
+        changed = [n for n in NAMES if old.get(n) != new[n]]
+        say(f"changed: {', '.join(changed)}" if changed else "No line changed.")
+    say(f"Written: {p['site']}, {p['params']} and {p['token']} (mode 600).")
+    say("Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO")
+    return 0
+
+
+# --- create ---------------------------------------------------------------------------------------
+
+def upstream_why(url):
+    if UPSTREAM.fullmatch(url) and not url.endswith("/.git") and UPSTREAM.fullmatch(url).group(2):
+        return None
+    return ("an upstream is taken only as https://github.com/OWNER/REPO (with or without .git), OWNER and REPO "
+            "in letters, digits, . _ - and not starting with - or .")
+
+
+def resolve(source, bot_login):
+    """(remote, commit) of https://github.com/OWNER/REPO@REF, the commit a full id; git ls-remote on the
+    workstation."""
+    m = SOURCE.fullmatch(source)
+    if not m:
+        raise Stop(f"--werkstatt takes https://github.com/OWNER/REPO@REF: {shown(source)}")
+    remote, owner, ref = m.group(1), m.group(2), m.group(3)
+    if owner.lower() == bot_login.lower():
+        say(f"[werkstatt] {remote} is the bot's own repository: agents write that repository's branches.")
+    if FULL_ID.fullmatch(ref):
+        return remote, ref
+    env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_ASKPASS="/bin/false")
+    proc = run(["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "ls-remote", "--",
+                remote, f"refs/heads/{ref}", f"refs/tags/{ref}"], env, stdin=subprocess.DEVNULL,
+               capture_output=True, timeout=API_TIMEOUT)
+    if proc.returncode != 0:
+        raise Stop(f"git ls-remote {remote} failed: {shown(proc.stderr.decode('utf-8', 'replace'))}")
+    found = {}
+    for line in proc.stdout[:MAX_OUTPUT].decode("ascii", "replace").splitlines():
+        oid, _, name = line.partition("\t")
+        if FULL_ID.fullmatch(oid):
+            found[name] = oid
+    for name in (f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}", f"refs/heads/{ref}"):
+        if name in found:
+            return remote, found[name]
+    raise Stop(f"{remote} has no branch or tag {shown(ref)}; nothing was made. Name a branch, a tag or a full "
+               "commit id after @.")
+
+
+class Create:
+
+    def __init__(self, settings):
+        self.s = settings
+        self.bot, self.me = settings["WERKSTATT_BOT_LOGIN"], settings["WERKSTATT_PRINCIPAL_LOGIN"]
+        self.bot_id, self.me_id = int(settings["WERKSTATT_BOT_ID"]), int(settings["WERKSTATT_PRINCIPAL_ID"])
+        self.exists = []       # what was found or made, for the last lines after a stop
+        self.made = False
+        self.token_pasted = False
+        self.limit_line = None
+        self.token_end = None
+        self.vm_exists = False
+
+    def command(self):
+        cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
+        if self.source != self.s["WERKSTATT_ENROL_SOURCE"]:
+            cmd += ["--werkstatt", self.source]
+        if self.claude_token:
+            cmd += ["--claude-token-file", self.claude_token]
+        return shlex.join(cmd)
+
+    def stopped(self, message, status):
+        say(message)
+        if self.exists:
+            say("What exists: " + "; ".join(self.exists) + ".")
+        if not self.made:
+            say("Nothing was made by this run; what exists on GitHub and here is as before.")
+        if self.token_pasted:
+            say(f"A token pasted in this run was not kept here; if it is not needed, the bot deletes it at {TOKENS_PAGE}.")
+        say(f"To go on, run the same command again: {self.command()}")
+        return status
+
+    def check_accounts(self):
+        bot_token()   # a missing or unfit token file stops here, naming werkstatt init
+        for who, want, login, name in (("bot", self.bot_id, self.bot, "WERKSTATT_BOT"),
+                                       ("principal", self.me_id, self.me, "WERKSTATT_PRINCIPAL")):
+            got = account(who)
+            where = f"the token in {paths()['token']}" if who == "bot" else "your own gh login"
+            if got is None:
+                raise Stop(f"GitHub does not answer for {where}. Run werkstatt init.")
+            if got["id"] != want or str(got.get("login", "")).lower() != login.lower():
+                raise Stop(f"{where} is account number {got['id']} ({shown(got.get('login'))}); site.env names "
+                           f"{name}_ID={want} ({name}_LOGIN={login}). Nothing was made. Run werkstatt init.")
+
+    def parameters(self, name, upstream, source, claude_token):
+        def name_why(v):
+            return None if VM_NAME.fullmatch(v) else "a machine's name: letters, digits, _ . -, starting with a letter or digit"
+
+        def token_file_why(v):
+            if not v:
+                return None
+            if not os.path.isfile(v) or not os.access(v, os.R_OK):
+                return f"cannot read the file {shown(v)}"
+            if os.stat(v).st_mode & 0o077:
+                return f"{shown(v)} can be read by others: chmod 600 it, or give another file"
+            return None
+        default_name = name or (UPSTREAM.fullmatch(upstream).group(2) if upstream and not upstream_why(upstream) else None)
+        if default_name and name_why(default_name):
+            default_name = None
+        self.name = ask("name", "The machine's name", default_name, name_why)
+        self.upstream = ask("from", "The upstream, an existing public repository", upstream, upstream_why)
+        remote, commit = resolve(source, self.bot)
+        self.source = ask("werkstatt", f"The Werkstatt version (= {remote} at {commit})", source,
+                          lambda v: None if SOURCE.fullmatch(v) else "not https://github.com/OWNER/REPO@REF")
+        if self.source != source:
+            remote, commit = resolve(self.source, self.bot)
+            say(f"[werkstatt] {self.source} is {remote} at {commit}")
+        self.remote, self.commit = remote, commit
+        self.claude_token = ask("claude-token", "The Claude token's file (Enter: none; the enrolment says how to hand one over)",
+                                claude_token, token_file_why) or None
+
+    def look_up(self):
+        m = UPSTREAM.fullmatch(self.upstream)
+        owner, repo = m.group(1), m.group(2)
+        status, _, data = gh_api("bot", f"repos/{owner}/{repo}")
+        if status == 404:
+            raise Stop(f"GitHub knows no such repository, as seen by the bot: {owner}/{repo}. Nothing was made.")
+        data = ok((status, None, data), f"repos/{owner}/{repo}")
+        if data.get("private"):
+            raise Stop(f"{owner}/{repo} is private: a private upstream is not supported yet "
+                       "(uellue-bot/werkstatt#29). Nothing was made.")
+        name = data.get("name", "")
+        if not re.fullmatch(OWNER_REPO, name or "") or not isinstance(data.get("id"), int):
+            raise Stop(f"GitHub's answer for {owner}/{repo} names no repository in a form werkstatt takes.")
+        self.up_full, self.up_id = f"{owner}/{repo}", data["id"]
+        self.fork_full = f"{self.bot}/{name}"
+        self.own = (data.get("owner") or {}).get("id") == self.bot_id
+        if self.own:
+            say(f"{self.up_full} is the bot's own repository: upstream and the work repository are one. The "
+                "enrolment records it, the session's rules come from it, and werkstatt-done does not check a push "
+                "to upstream. Nothing is refused.")
+            self.fork = data
+            return
+        status, _, fork = gh_api("bot", f"repos/{self.fork_full}")
+        if status == 404:
+            self.fork = None
+            return
+        fork = ok((status, None, fork), f"repos/{self.fork_full}")
+        if not self.is_the_fork(fork):
+            parent = (fork.get("parent") or {}).get("full_name")
+            what = f"a fork of {shown(parent)}" if fork.get("fork") and parent else "no fork, with no parent"
+            raise Stop(f"{self.fork_full} exists and is not the bot's fork of {self.up_full}: GitHub reports it as "
+                       f"{what}; its description: {shown(fork.get('description') or '')}. Nothing was made, on "
+                       f"GitHub or here. Rename or remove {self.fork_full} as the bot, or choose another upstream.")
+        self.fork = fork
+
+    def is_the_fork(self, fork):
+        return bool(fork.get("fork")) and (fork.get("parent") or {}).get("id") == self.up_id
+
+    def step_fork(self):
+        if self.own:
+            return
+        if self.fork is not None:
+            say(f"[fork] {self.fork_full} is the bot's fork of {self.up_full}: done.")
+            self.exists.append(f"the fork {self.fork_full}")
+            return
+        confirm("fork", f"Fork {self.up_full} as {self.fork_full}, as {self.bot}?")
+        ok(gh_api("bot", f"repos/{self.up_full}/forks", "POST"), "the fork")
+        self.made = True
+        import time
+        deadline = time.monotonic() + FORK_WAIT
+        while True:
+            status, _, fork = gh_api("bot", f"repos/{self.fork_full}")
+            if status == 200 and self.is_the_fork(fork):
+                break
+            if status == 200:
+                raise Stop(f"{self.fork_full} is there and is not the fork of {self.up_full}.")
+            if time.monotonic() > deadline:
+                raise Stop(f"GitHub did not report {self.fork_full} as the fork of {self.up_full} within "
+                           f"{FORK_WAIT // 60} minutes; run the same command again later.")
+            time.sleep(FORK_POLL)
+        self.fork = fork
+        self.exists.append(f"the fork {self.fork_full}")
+        say(f"[fork] {self.fork_full} made.")
+
+    def step_issues(self):
+        fork = ok(gh_api("bot", f"repos/{self.fork_full}"), f"repos/{self.fork_full}")
+        if fork.get("has_issues"):
+            say(f"[issues] Issues are on in {self.fork_full}: done.")
+        else:
+            confirm("issues", f"Switch Issues on in {self.fork_full}, as {self.bot}?")
+            ok(gh_api("bot", f"repos/{self.fork_full}", "PATCH", [("-F", "has_issues=true")]), "Issues on")
+            self.made = True
+        self.exists.append("Issues on")
+
+    def step_invite_accept(self):
+        status, _, _ = gh_api("bot", f"repos/{self.fork_full}/collaborators/{self.me}")
+        if status == 204:
+            say(f"[invite] {self.me} is a collaborator of {self.fork_full}: done.")
+            say("[accept] done.")
+            self.exists.append(f"{self.me} a collaborator")
+            return
+        invitations = ok(gh_api("bot", f"repos/{self.fork_full}/invitations"), "the invitations") or []
+        if any((i.get("invitee") or {}).get("id") == self.me_id for i in invitations):
+            say(f"[invite] {self.me} is invited to {self.fork_full}: done.")
+        else:
+            confirm("invite", f"Invite {self.me} to {self.fork_full} with write access, as {self.bot}?")
+            ok(gh_api("bot", f"repos/{self.fork_full}/collaborators/{self.me}", "PUT", [("-f", "permission=push")]),
+               "the invitation")
+            self.made = True
+        self.exists.append(f"an open invitation of {self.me} to {self.fork_full}")
+        mine = ok(gh_api("principal", "user/repository_invitations"), "your invitations") or []
+        found = [i for i in mine if (i.get("repository") or {}).get("id") == self.fork.get("id")
+                 and isinstance(i.get("id"), int)]
+        if not found:
+            raise Stop(f"GitHub shows you no invitation to {self.fork_full}; accept it in the browser, then run the "
+                       "same command again.")
+        try:
+            confirm("accept", f"Accept the invitation to {self.fork_full}, as {self.me}?")
+        except Stop:
+            raise Stop(f"Stopped at [accept]. The invitation is open; the limit comes after it is accepted (with the "
+                       "limit set and the invitation open, your own comments on the fork would be shut out).")
+        ok(gh_api("principal", f"user/repository_invitations/{found[0]['id']}", "PATCH"), "the acceptance")
+        self.made = True
+        self.exists[-1] = f"{self.me} a collaborator"
+
+    def step_limit(self):
+        current = ok(gh_api("bot", f"repos/{self.fork_full}/interaction-limits"), "the limit") or {}
+        what = f"Limit comments on {self.fork_full} to collaborators for six months, as {self.bot}?"
+        if current.get("limit"):
+            # Review of w1, finding 5: n keeps the current limit and goes on
+            self.limit_line = (f"{self.fork_full}: comments limited ({shown(current.get('limit'))}) until "
+                               f"{shown(current.get('expires_at'))}")
+            say(f"[limit] GitHub reports the limit {shown(current.get('limit'))} on {self.fork_full} until "
+                f"{shown(current.get('expires_at'))}.")
+            print(f"[limit] Set a new limit for six months from now, as {self.bot}? (n keeps this one) [y/N] ",
+                  end="", flush=True)
+            if read_line().strip() != "y":
+                say("[limit] The current limit stays.")
+                self.exists.append("the limit on comments")
+                return
+        else:
+            confirm("limit", what)
+        status, _, data = gh_api("bot", f"repos/{self.fork_full}/interaction-limits", "PUT",
+                                 [("-f", "limit=collaborators_only"), ("-f", "expiry=six_months")])
+        if status == 409:
+            say("[limit] GitHub answered 409: a limit set on the bot's account covers the fork; going on.")
+            self.limit_line = f"{self.fork_full}: comments limited by the limit of the bot's account"
+            return
+        data = ok((status, None, data), "the limit")
+        self.made = True
+        self.limit_line = (f"{self.fork_full}: comments limited to collaborators until "
+                           f"{shown((data or {}).get('expires_at'))}")
+        self.exists.append("the limit on comments")
+        say(f"[limit] {self.limit_line}")
+
+    def step_label(self):
+        status, _, _ = gh_api("bot", f"repos/{self.fork_full}/labels/{LABEL}")
+        if status == 200:
+            say(f"[label] The label {LABEL} exists on {self.fork_full}: done.")
+        else:
+            confirm("label", f"Make the label {LABEL} on {self.fork_full}, as {self.bot}?")
+            status, _, data = gh_api("bot", f"repos/{self.fork_full}/labels", "POST", [("-f", f"name={LABEL}")])
+            if status != 422:
+                ok((status, None, data), "the label")
+            self.made = True
+        self.exists.append(f"the label {LABEL}")
+
+    def machine_found(self):
+        proc = devvm(["-n", self.name, "status"], stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+        if proc.returncode != 0:
+            return
+        text = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace")
+        m = re.search(r"^Definition: \.devvm/ of (\S+) at commit", text, re.M)
+        remote = m.group(1) if m else None
+
+        def norm(u):
+            return re.sub(r"\.git$", "", u or "").lower()
+        if remote is None or norm(remote) != norm(self.upstream):
+            raise Stop(f"An agent machine {self.name} exists, made from {shown(remote or 'a remote devvm does not name')}, "
+                       f"not from {self.upstream}. Choose another name with -n.")
+        say(f"[machine] An agent machine {self.name} exists, made from {shown(remote)} (devvm -n {self.name} status).")
+        confirm("machine", f"Go on with the agent machine {self.name}?")
+        self.vm_exists = True
+        self.exists.append(f"the agent machine {self.name}")
+
+    def token_link(self):
+        q = [("name", self.name), ("description", f"Werkstatt agent machine {self.name}: {self.fork_full}"),
+             ("target_name", self.bot), ("expires_in", "30")]
+        q += [(p, "write") for p in WRITE] + [(p, "read") for p in READ]
+        return f"{TOKENS_PAGE}/new?{urllib.parse.urlencode(q)}"
+
+    def step_token(self):
+        if self.vm_exists:
+            say(f"[token] A token pasted in an earlier run was not kept. If one was made then and is not needed, "
+                f"the bot deletes it at {TOKENS_PAGE}.")
+        say(f"[token] Open this link in the browser profile of {self.bot}:")
+        say(self.token_link())
+        say(f"[token] There, under Repository access, choose \"Only select repositories\" and {self.fork_full} "
+            "(the link cannot fill that in); then Generate token and copy it.")
+        while True:
+            token = read_secret("token", f"Paste the token for {self.name} (it is not shown), or an empty line to stop")
+            if not token:
+                raise Stop("No token was pasted.")
+            self.token_pasted = True
+            why = self.token_why(token)
+            if why is None:
+                break
+            say(f"[token] {why}; nothing was sent. Paste another one.")
+        self.token = token
+        # permissions.push in GitHub's answer for the fork may be the account's role rather than the
+        # token's grant: the documentation of "Get a repository" does not say (read 2026-12-04)
+        say(f"[token] Checked: a fine-grained token of {self.bot}, and GitHub reports push on {self.fork_full}; "
+            "that may be the bot's role on the fork, not what the token grants. werkstatt-done's dry-run push to "
+            "the fork, at the end, checks the grant.")
+        if self.token_end:
+            say(f"[token] The token ends on {shown(self.token_end)}.")
+            try:
+                end = datetime.datetime.strptime(self.token_end[:19], "%Y-%m-%d %H:%M:%S")
+                now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+                if end > now + datetime.timedelta(days=31):
+                    say("[token] That is more than 30 days ahead; the link asks for 30.")
+            except ValueError:
+                pass
+        else:
+            say("[token] GitHub's answer names no end date for this token.")
+
+    def token_why(self, token):
+        if not token.startswith("github_pat_"):
+            return "This is not a fine-grained token (it does not start with github_pat_)"
+        if not TOKEN_CHARS.fullmatch(token):
+            return "This is not a token: it holds other characters than letters, digits and _"
+        status, headers, data = gh_api("token", "user", token=token)
+        if status != 200 or not isinstance(data, dict):
+            return f"GitHub does not take this token (answer {status})"
+        if data.get("id") != self.bot_id:
+            return f"This is not a token of {self.bot}, but of account number {shown(data.get('id'))}"
+        status, _, repo = gh_api("token", f"repos/{self.fork_full}", token=token)
+        if status != 200 or not ((repo or {}).get("permissions") or {}).get("push"):
+            return f"GitHub reports no write access to {self.fork_full} for this token"
+        self.token_end = headers.get("github-authentication-token-expiration")
+        return None
+
+    def step_machine(self):
+        if self.vm_exists:
+            say(f"[machine] going on with the agent machine {self.name}.")
+            return
+        confirm("machine", f"Make the agent machine: devvm -n {self.name} create --agent --from {self.upstream}, "
+                "on this workstation?")
+        proc = devvm(["-n", self.name, "create", "--agent", "--from", self.upstream])
+        if proc.returncode != 0:
+            raise Stop(f"devvm create ended with status {proc.returncode}.", proc.returncode)
+        self.made = True
+        self.exists.append(f"the agent machine {self.name}")
+
+    def step_enrol(self):
+        p = paths()
+        args = ["-n", self.name, "setup-dev", "--enrol-remote", self.remote, "--enrol-commit", self.commit,
+                "--enrol-script", "enrolment/enrol", "--enrol-params", p["params"]]
+        if self.claude_token:
+            args += ["--claude-token-file", self.claude_token]
+        for line in kept_params(p["params"]):
+            say(f"[enrol] {p['params']} also holds: {shown(line)}")
+        confirm("enrol", f"Run the enrolment: devvm {shlex.join(args)}?")
+        if not os.path.exists(p["params"]):   # written by init; made again from site.env when gone
+            write_file(p["params"], params_text(self.s, p["params"]))
+        proc = devvm(args)
+        if proc.returncode != 0:
+            raise Stop(f"devvm setup-dev ended with status {proc.returncode}.", proc.returncode)
+        self.made = True
+
+    def step_token_in(self):
+        confirm("token-in", f"Send the token into {self.name} on standard input, for gh auth login there?")
+        proc = devvm(["-n", self.name, "ssh",
+                      "gh auth login --hostname github.com --with-token && gh auth setup-git --hostname github.com"],
+                     input=(self.token + "\n").encode(), capture_output=True, timeout=API_TIMEOUT * 5)
+        self.token = None
+        for line in (proc.stdout + proc.stderr)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
+            say(shown(line))
+        if proc.returncode != 0:
+            raise Stop(f"gh auth login in {self.name} ended with status {proc.returncode}.")
+        self.made = True
+        self.token_pasted = False
+        self.exists.append(f"the token in {self.name}")
+        say(f"[token-in] The token is in gh's store in {self.name}; the machine's later snapshots hold it. If it "
+            f"leaks, the bot deletes it at {TOKENS_PAGE}.")
+
+    def done(self):
+        say(f"Running werkstatt-done in {self.name}:")
+        proc = devvm(["-n", self.name, "ssh", "werkstatt-done"], stdin=subprocess.DEVNULL, capture_output=True,
+                     timeout=DONE_TIMEOUT)
+        for line in (proc.stdout + proc.stderr)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines():
+            say(shown(line, 1000))
+        say()
+        say(f"Machine:   {self.name}")
+        say(f"Upstream:  {self.upstream}")
+        say(f"Fork:      https://github.com/{self.fork_full}")
+        say(f"Werkstatt: {self.remote} at {self.commit}")
+        if self.limit_line:
+            say(self.limit_line)
+        say(f"Token:     ends {shown(self.token_end or 'on a date GitHub did not name')}")
+        say(f"Start a session: devvm -n {self.name} ssh, then werkstatt-claude")
+        say("Not checked: the token's reach beyond the fork, which was set on GitHub's form; werkstatt-done "
+            "checks only the push to upstream.")
+        if proc.returncode != 0:
+            say(f"werkstatt-done ended with status {proc.returncode}: {self.name} exists and is not ready.")
+        return proc.returncode
+
+    def steps(self):
+        self.check_accounts()
+        self.parameters(*self.given)
+        self.look_up()
+        self.step_fork()
+        self.step_issues()
+        self.step_invite_accept()
+        self.step_limit()
+        self.step_label()
+        self.machine_found()
+        self.step_token()
+        self.step_machine()
+        self.step_enrol()
+        self.step_token_in()
+        return self.done()
+
+
+def create(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_CREATE, end="")
+        return 0
+    name = source = token_file = None
+    froms = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-n", "--from", "--werkstatt", "--claude-token-file") and i + 1 < len(argv):
+            v = argv[i + 1]
+            if a == "-n":
+                name = v
+            elif a == "--from":
+                froms.append(v)
+            elif a == "--werkstatt":
+                source = v
+            else:
+                token_file = v
+            i += 2
+        else:
+            print(f"werkstatt create: unknown or incomplete argument {shown(a)} (see werkstatt create --help)",
+                  file=sys.stderr)
+            return 2
+    if len(froms) > 1:
+        print("werkstatt create takes one --from: a machine with several repositories is not built yet "
+              "(issue 27 of uellue-bot/werkstatt). Nothing was made.", file=sys.stderr)
+        return 2
+    upstream = froms[0] if froms else None
+    if upstream is not None and upstream_why(upstream):
+        print(f"--from {shown(upstream)}: {upstream_why(upstream)}. Nothing was made.", file=sys.stderr)
+        return 2
+    p = paths()
+    if not os.path.exists(p["site"]):
+        raise Stop(f"No settings yet ({p['site']}): run werkstatt init first.")
+    settings = read_settings(p["site"])
+    missing = [n for n in NAMES if not settings.get(n)]
+    if missing:
+        raise Stop(f"{p['site']} names no {', '.join(missing)}: run werkstatt init.")
+    # The values reach API paths and devvm's arguments: each in its form, or a stop
+    forms = {"WERKSTATT_BOT_LOGIN": LOGIN, "WERKSTATT_PRINCIPAL_LOGIN": LOGIN,
+             "WERKSTATT_BOT_ID": re.compile(r"[0-9]{1,15}"), "WERKSTATT_PRINCIPAL_ID": re.compile(r"[0-9]{1,15}"),
+             "WERKSTATT_BOT_EMAIL": EMAIL, "WERKSTATT_ENROL_SOURCE": SOURCE}
+    for n, form in forms.items():
+        if not form.fullmatch(settings[n]):
+            raise Stop(f"{p['site']}: {n} is not in its form; run werkstatt init.")
+    if check_name(settings["WERKSTATT_BOT_NAME"]):
+        raise Stop(f"{p['site']}: WERKSTATT_BOT_NAME is not a name; run werkstatt init.")
+    # The parameter file goes into the machine: its five lines must be site.env's (review of w1, finding 5)
+    differ = params_differ(settings, p["params"]) if os.path.exists(p["params"]) else []
+    if differ:
+        raise Stop(f"{p['params']} does not match {p['site']} in: {', '.join(differ)}. Nothing was made. Run "
+                   "werkstatt init, which writes these lines again and keeps the others.")
+    note_environment()
+    c = Create(settings)
+    c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
+    c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
+    c.source = c.given[2]
+    try:
+        return c.steps()
+    except Stop as e:
+        return c.stopped(str(e), e.status)
+    except KeyboardInterrupt:
+        say()
+        return c.stopped("Interrupted.", 130)
+
+
+def main(argv):
+    # No core file of werkstatt or its children can hold a pasted token (review of w1, finding 5)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__, end="")
+        return 0 if argv else 2
+    try:
+        if argv[0] == "init":
+            return init(argv[1:])
+        if argv[0] == "create":
+            return create(argv[1:])
+    except Stop as e:
+        print(str(e), file=sys.stderr)
+        return e.status
+    except KeyboardInterrupt:
+        print("\nInterrupted.", file=sys.stderr)
+        return 130
+    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init and create (werkstatt --help)",
+          file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

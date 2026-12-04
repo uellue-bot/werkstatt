@@ -11,34 +11,50 @@ On a failure it prints the file, the line and a "What to do" line, and exits non
 
 The enrolment sets up an agent machine that devvm made: the bot's git identity, a signing key of the machine's own, the checkout's remotes, Claude Code with pinned plugins, the Claude token, Claude's home and the commands below. devvm runs it in the machine at `setup-dev`; it is this repository's `enrolment/enrol` at a commit you name.
 
-**Once, on the workstation.** In `~/.config/devvm/site.env` (devvm's README, "setup-dev on an agent machine"):
+Two commands on the workstation do it: `werkstatt init` once, `werkstatt create` per machine. They run where devvm runs, on Linux (macOS was not tried), and need `gh`, `git` and devvm with the options `--enrol-*` of `setup-dev`. Install `werkstatt` beside `werkstatt-update` (see "First install" below):
 
-```
-DEVVM_ENROL_REMOTE=https://github.com/uellue-bot/werkstatt
-DEVVM_ENROL_COMMIT=<the full id of the Werkstatt commit to run>
-DEVVM_ENROL_SCRIPT=enrolment/enrol
-DEVVM_ENROL_PARAMS=/home/me/.config/devvm/enrol-params
+```sh
+ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt
 ```
 
-and the parameter file, lines `name=value`, no secret:
+Every parameter is shown with its default; Enter keeps it, a typed value replaces it. Every step that makes or changes something says what it will do and as which account, and asks `[y/N]`: only `y` goes on, anything else stops the command, which then lists what exists and the command to go on. Each question carries a short name in brackets, such as `[fork]`. A step whose work is found done is said and not asked. Nothing is deleted, on GitHub or here: after a stop or an interrupt, run the same command again and it goes on.
 
-```
-bot_name=Egg Bot              # git's user.name in the machine
-bot_email=egg@example.org     # git's user.email
-bot_login=egg-bot             # the bot's GitHub login; the fork is https://github.com/egg-bot/<repository>
-principal_id=12345678         # the principal's GitHub account number, for werkstatt-read (below)
-principal_login=LOGIN         # the principal's GitHub login
-```
+**Once: `werkstatt init`** takes the bot's administrative token and writes the settings:
 
-The principal is you, the person who directs the agents; `werkstatt-read` marks a text as the principal's only when its author is this account. `gh api users/LOGIN --jq .id` prints the number (for `uellue-bot` it prints `358674508`); it needs `gh` logged in on the workstation. Without a login, open `https://api.github.com/users/LOGIN` in a browser or with `curl` and take the field `id`.
+1. `[bot-token]`: a link to GitHub's form for a classic personal access token, filled in with the scope `repo` and a description naming Werkstatt and the date (`https://github.com/settings/tokens/new?scopes=repo&description=…`; these two parameters are not in GitHub's documentation, which documents pre-filling for fine-grained tokens only, so check the form). Open it in the browser profile where you are logged in as the bot, choose an expiration, make the token, and paste it at the prompt, which does not show it. `init` takes it only when GitHub reports it as the bot's (not your own account) and names among its scopes (the header `X-OAuth-Scopes`) `repo` and neither `delete_repo` nor any `admin:` scope; otherwise it says why and asks again. A fine-grained token is refused: what it may do cannot be read from GitHub's answer, and the right to administer a repository allows deleting it. The token is kept in `~/.config/werkstatt/bot-token` (mode 600; never written or read through a link). Each act as the bot is a `gh` call that gets it as `GH_TOKEN` with an empty `GH_CONFIG_DIR` of its own, so that no stored login is read or written; werkstatt runs no `gh auth` command, and your own gh login, its files and `~/.gitconfig` stay as they are. (Not `gh auth login` as the bot: gh 2.46.0's login and logout change the system keyring whatever `GH_CONFIG_DIR` says, `internal/config/config.go`, and could log your own gh out. Keeping the token in the system keyring instead of a file is `uellue-bot/werkstatt#30`.)
+2. The settings, each asked with a default: `[bot-login]`, `[bot-id]`, `[bot-name]`, `[bot-email]` (from GitHub's answer for the bot), `[principal-login]`, `[principal-id]` (from your own gh login; the principal is you, the person who directs the agents, and `werkstatt-read` marks a text as the principal's only when its author is this account number), and `[enrol-source]`, the Werkstatt version to enrol, `https://github.com/OWNER/REPO@REF` (default `https://github.com/uellue/werkstatt@stable`, the release; see "A release" below).
+3. At `[init]`, which shows them and the token's scopes, `y` writes the token file, `~/.config/werkstatt/site.env` (lines `WERKSTATT_NAME='value'`, read as text and never run; a `WERKSTATT_…` variable of the environment does not count) and the enrolment's parameter file `~/.config/werkstatt/enrol-params` (`bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login`; other lines of it, such as `plugin_dir` below, are kept). Neither of the last two holds a secret; any other answer writes nothing. A second run offers the files' values (Enter at `[bot-token]` keeps the token, which is checked again) and says which lines changed.
 
-`DEVVM_ENROL_COMMIT` takes 40 hexadecimal digits, no branch, tag or short id. It is the commit of the Werkstatt release you want to run (the tip of `stable`, see "A release" below), or, while there is none, the commit you were given. Its id is the first column of `git ls-remote https://github.com/uellue-bot/werkstatt refs/heads/stable` (name another branch in the same way). `devvm create --from` makes an agent machine only with `--agent`, unless `DEVVM_AGENT_DEFAULT=1` is set in the same `site.env`.
+To remove the token: `rm ~/.config/werkstatt/bot-token`. If it leaks: as the bot, Settings, Developer settings, Personal access tokens, Tokens (classic), delete it (`https://github.com/settings/tokens`); then `werkstatt init` again with a new one.
 
-**Each machine.**
+**Each machine: `werkstatt create -n agent-1 --from https://github.com/me/project`** for an existing public repository on GitHub, the upstream, taken only as `https://github.com/OWNER/REPO` (with or without `.git`). A private upstream is not supported yet (`uellue-bot/werkstatt#29`), one that GitHub does not know is refused, and one `--from` only: a machine with several repositories comes later. In this order:
 
-1. On the workstation: `devvm -n agent-1 create --agent --from https://github.com/<principal-login>/project`, then a Claude token for this machine: on the workstation, logged in to the Claude account the machine is to use (it needs a Claude subscription), run `claude setup-token` and keep the token in a file of mode 600; then `devvm -n agent-1 setup-dev --claude-token-file FILE`. The token is valid for a long time, and whoever works in the machine can use that account with it. It reaches the machine on standard input, never as an argument, and is stored in `~/.config/werkstatt/claude-oauth-token` (mode 600). The enrolment asks for nothing. Without `--claude-token-file`, `setup-dev` completes the rest and says how to hand a token over; until one is handed over, `werkstatt-claude` starts no session and names `devvm -n agent-1 setup-dev --claude-token-file FILE`.
-2. You type the bot's GitHub token in the machine (`devvm -n agent-1 ssh`), never into a chat or a file of a repository. You make it in the browser, logged in as the bot: Settings, Developer settings, Personal access tokens, Fine-grained tokens. Resource owner the bot; read and write for Contents, Issues, Pull requests and Workflows, read for the other repository permissions step 0 of the runbook lists, none under account permissions. One token per machine, made when the machine is made: it lasts 30 days and reaches what the machine's work needs, which for one project is the bot's fork of it and no other repository, so that a machine that is turned reaches no other (the principal, 2026-12-04: "30 days sounds about right, scope 'whatever is needed'"; the runbook still describes an earlier token for all of the bot's repositories without an end date). With it, the agent can push to the bot's fork and comment there; the push to upstream is refused. In the machine, run `gh auth login --hostname github.com --git-protocol https` (choose "Paste an authentication token") and `gh auth setup-git`; `gh api user --jq .login` then prints the bot's login. The token stays in plain text in `~/.config/gh/hosts.yml` in the machine. Every permission with its reason is in step 0 and step 4 of `design/runbooks/agent-account.md` in this repository (`uellue-bot/werkstatt`). Until the host half exists, this is the one secret typed in a machine.
-3. In the machine: `werkstatt-done`. It reports, one line each, passed or FAILED: the enrolment record, the bot's identity, a signed test commit, the Claude token, each placed command, and two dry-run pushes: to upstream, which must be refused, and to the fork, which must be allowed. It ends with status 0 only when no item failed. Before the GitHub token, the two pushes fail with "no GitHub token yet".
+| Name | What |
+|---|---|
+| `name` | the machine's name; default `-n`, else the upstream's repository name |
+| `from` | the upstream |
+| `werkstatt` | the Werkstatt version, `--werkstatt` or `WERKSTATT_ENROL_SOURCE`; resolved with `git ls-remote` and shown as its full commit id, which is what runs; said when its owner is the bot, whose branches agents write |
+| `claude-token` | the Claude token's file, `--claude-token-file`; default none (below) |
+| `fork` | as the bot: fork upstream as `BOT/<repository>`, and wait until GitHub reports it as the fork |
+| `issues` | as the bot: switch Issues on in the fork |
+| `invite` | as the bot: invite you to the fork with write access |
+| `accept` | as you, with your own gh login: accept that invitation (before the limit: with the limit set and the invitation open, your own comments on the fork are shut out) |
+| `limit` | as the bot: limit comments on the fork to collaborators for six months; the end date GitHub returns is printed (`egg-bot/project: comments limited to collaborators until …`) |
+| `label` | as the bot: make the label `idea` on the fork |
+| `token` | the machine's GitHub token: a link to GitHub's form, filled in with the machine's name, the bot as owner, 30 days and the permissions of step 0 of `design/runbooks/agent-account.md`; open it as the bot, choose "Only select repositories" and the fork (the link cannot fill that in), make the token and paste it at the prompt, which does not show it |
+| `machine` | `devvm -n agent-1 create --agent --from https://github.com/me/project`; devvm's own question about the definition is yours |
+| `enrol` | `devvm -n agent-1 setup-dev --enrol-remote … --enrol-commit … --enrol-script enrolment/enrol --enrol-params ~/.config/werkstatt/enrol-params [--claude-token-file FILE]`; devvm keeps these values, so a later `devvm -n agent-1 setup-dev` runs the same enrolment |
+| `token-in` | the token into the machine on standard input, for `gh auth login --with-token` and `gh auth setup-git` there |
+
+Then it runs `werkstatt-done` in the machine without asking and ends with its status. The last lines name the machine, upstream, the fork, Werkstatt's commit, the end dates of the limit and the token, and `devvm -n agent-1 ssh`, then `werkstatt-claude`, to start a session.
+
+Before any step, `create` checks that the logins are the accounts of `site.env` (by number) and that a repository `BOT/<repository>` that exists is the bot's fork of this upstream; a repository of that name that is not (another repository, or a fork of something else) stops it, and it names that repository and its parent. When the upstream's owner is the bot, upstream and the work repository are one: `create` says so, skips `fork`, and refuses nothing (see "Upstream is the bot's fork" below). The pasted token is sent on only when it is fine-grained (it starts with `github_pat_`), GitHub reports the bot's account for it and push access to the fork; otherwise `create` says which and asks again (an empty line stops). That push access may be the bot's role on the fork rather than what the token grants (GitHub's documentation does not say); the dry-run push of `werkstatt-done` at the end checks the grant. It is never an argument, never printed and not stored on the workstation; in the machine it lies in plain text in `~/.config/gh/hosts.yml`, and the machine's later snapshots hold it. If it leaks, or one was made in vain, the bot deletes it at `https://github.com/settings/personal-access-tokens`. With it the agent can push to the bot's fork and comment there; the push to upstream is refused.
+
+**Not checked:** the token's reach beyond the fork, which you set on GitHub's form (`werkstatt-done` checks only that the push to upstream is refused), and whether its end date is 30 days (it is printed, with a line when it is further ahead).
+
+**The Claude token** for a machine: on the workstation, logged in to the Claude account the machine is to use (it needs a Claude subscription), run `claude setup-token` and keep the token in a file of mode 600; name it at `[claude-token]`. The token is valid for a long time, and whoever works in the machine can use that account with it. It reaches the machine on standard input, never as an argument, and is stored in `~/.config/werkstatt/claude-oauth-token` (mode 600). Without one, the enrolment completes the rest and says how to hand a token over; until then, `werkstatt-claude` starts no session and names `devvm -n agent-1 setup-dev --claude-token-file FILE`.
+
+**`werkstatt-done`** reports, one line each, passed or FAILED: the enrolment record, the bot's identity, a signed test commit, the Claude token, each placed command, and two dry-run pushes: to upstream, which must be refused, and to the fork, which must be allowed. It ends with status 0 only when no item failed; run it again in the machine at any time.
 
 **What the machine gets.** `/etc/werkstatt/enrolment`, the record: the machine's name, Werkstatt's commit, upstream, the fork, the checkout, the date. In the checkout: `origin` the bot's fork (gh's default repository), `upstream` the remote of `create --from`, fetched. Git signs every commit and tag with `~/.ssh/werkstatt-signing-key` (ed25519, made on the first run, kept after), whose public key is in `/etc/werkstatt/own-key`. What `enrolment/installs` lists, and nothing else: Debian's `xvfb xterm xdotool imagemagick gh`, Claude Code on the `stable` channel, the kaizen plugin at the commit of `enrolment/kaizen.pin` and Matt Pocock's skills at a commit, Node.js 22, OpenSpec. The steps are the files of `enrolment/place.d/`, run as root in the order of their names; a step that fails stops the enrolment, which names it, and `setup-dev` can simply run again (the key is kept, the token replaced).
 
@@ -116,7 +132,7 @@ not with plain `claude`. The session starts in Claude's home, `/opt/werkstatt/cl
 plugin_dir=plugins/kaizen
 ```
 
-to the enrolment's parameter file on the workstation (the file `DEVVM_ENROL_PARAMS` names in `~/.config/devvm/site.env`; the folder is given relative to the checkout) and run the enrolment again. `werkstatt-claude` then adds `--plugin-dir CHECKOUT/plugins/kaizen` and says so in one line before the session starts. That copy takes the place of the pinned plugin of the same name, so the plugin's skills, agents, commands and hooks come from the work branch, which the session itself edits: a skill of that folder that you start by name runs as your request.
+to the enrolment's parameter file on the workstation, `~/.config/werkstatt/enrol-params` (`werkstatt init` keeps the line; the folder is given relative to the checkout) and run the enrolment again (`devvm -n VM setup-dev`). `werkstatt-claude` then adds `--plugin-dir CHECKOUT/plugins/kaizen` and says so in one line before the session starts. That copy takes the place of the pinned plugin of the same name, so the plugin's skills, agents, commands and hooks come from the work branch, which the session itself edits: a skill of that folder that you start by name runs as your request.
 
 **A broken settings file.** A file in `/etc/claude-code/` that is not a JSON object keeps every Claude Code session in the machine from starting. Remove it with `sudo rm` in the machine and run the enrolment again from the workstation.
 
@@ -147,7 +163,7 @@ A comment of the principal's that the principal deleted is named at the top and 
 
 **Versions and first-seen copies.** The first time a text is read on the machine, a copy goes to `~/.local/state/werkstatt/first-seen/`, one file per GitHub id; a later read says `as first seen on this machine on …` or `CHANGED since it was first seen …`. A copy holds the text's hash, and the text itself only when it was printed: a withheld text is not kept. The store is the helper's own and sessions do not read it; the hook and a deny rule refuse reading it, and the output names no path in it. The copies end with the machine, and the machine's user can change them: they show a change, they prove nothing. When a session acts on a text, it names the id and version it read.
 
-**The principal's accounts** are GitHub account numbers, never logins (a login can be renamed and taken over). The enrolment writes them to `/etc/werkstatt/principal-accounts` (one line `<number> <login>`) from two lines of the site's parameter file on the workstation (the file `DEVVM_ENROL_PARAMS` names):
+**The principal's accounts** are GitHub account numbers, never logins (a login can be renamed and taken over). The enrolment writes them to `/etc/werkstatt/principal-accounts` (one line `<number> <login>`) from two lines of the enrolment's parameter file on the workstation, `~/.config/werkstatt/enrol-params`, which `werkstatt init` writes:
 
 ```
 principal_id=12345678          # gh api users/LOGIN --jq .id (gh logged in), or field id of https://api.github.com/users/LOGIN
@@ -218,6 +234,7 @@ git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werks
 git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable
 mkdir -p ~/.local/bin
 ln -sfn ~/.local/share/werkstatt/bin/werkstatt-update ~/.local/bin/werkstatt-update
+ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt
 ```
 
 devvm, where it is not yet a clone under `~/.local/share/devvm`:

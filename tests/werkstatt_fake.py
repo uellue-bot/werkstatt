@@ -1,0 +1,317 @@
+"""Stand-ins for gh, devvm and git in the tests of bin/werkstatt (tests/test_werkstatt.py).
+
+Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm and git
+that the tests put first on PATH. The state of the stand-in GitHub, the VMs and the remotes is the
+JSON file $FAKE_STATE; every call is appended to the JSON lines file $FAKE_RECORD with its
+arguments, its whole environment and its standard input, so that a test can search them.
+
+Nothing here talks to a network. The administrative token is the string in state["admin_token"],
+written into hosts.yml by `gh auth login`; machine tokens are keys of state["tokens"].
+"""
+import json
+import os
+import re
+import resource
+import sys
+
+
+def load():
+    with open(os.environ["FAKE_STATE"]) as f:
+        return json.load(f)
+
+
+def save(state):
+    tmp = os.environ["FAKE_STATE"] + ".new"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=1)
+    os.replace(tmp, os.environ["FAKE_STATE"])
+
+
+def record(name, args, stdin):
+    with open(os.environ["FAKE_RECORD"], "a") as f:
+        f.write(json.dumps({"prog": name, "args": args, "env": dict(os.environ), "stdin": stdin,
+                            "core": resource.getrlimit(resource.RLIMIT_CORE)}) + "\n")
+
+
+# --- gh ---------------------------------------------------------------------------------------
+
+def gh_identity(state):
+    """The login gh acts as: by GH_TOKEN, else by the hosts.yml of GH_CONFIG_DIR, else the principal's
+    own gh."""
+    token = os.environ.get("GH_TOKEN")
+    if token:
+        return state["tokens"].get(token, {}).get("login"), token
+    folder = os.environ.get("GH_CONFIG_DIR")
+    if folder:
+        try:
+            with open(os.path.join(folder, "hosts.yml")) as f:
+                text = f.read()
+        except OSError:
+            return None, None
+        m = re.search(r"user: (\S+)", text)
+        return (m.group(1) if m else None), None
+    return state.get("principal_gh"), None
+
+
+def user(state, login):
+    return state["users"][login]
+
+
+def repo_key(owner, name):
+    return f"{owner}/{name}".lower()
+
+
+def repo_view(state, r, viewer_token=None):
+    view = {k: v for k, v in r.items() if k not in ("collaborators", "invitations", "labels", "limit")}
+    view["owner"] = {"login": r["owner"], "id": user(state, r["owner"])["id"]}
+    view["full_name"] = f"{r['owner']}/{r['name']}"
+    if r.get("parent"):
+        p = state["repos"][r["parent"].lower()]
+        view["parent"] = {"id": p["id"], "full_name": f"{p['owner']}/{p['name']}"}
+    if viewer_token:
+        t = state["tokens"][viewer_token]
+        view["permissions"] = {"push": view["full_name"].lower() in [x.lower() for x in t.get("repos", [])]}
+    return view
+
+
+class Answer(Exception):
+    def __init__(self, status, body=None, headers=None):
+        self.status, self.body, self.headers = status, body, headers or {}
+
+
+def api(state, login, token, method, path, fields):
+    if login is None:
+        raise Answer(401, {"message": "Bad credentials"})
+    m = re.fullmatch(r"repos/([^/]+)/([^/]+)(/.*)?", path)
+    if path == "user" and method == "GET":
+        u = user(state, login)
+        headers = {}
+        if token and state["tokens"][token].get("expires"):
+            headers["github-authentication-token-expiration"] = state["tokens"][token]["expires"]
+        if token and "scopes" in state["tokens"][token]:   # a classic token: GitHub names its scopes
+            headers["X-Oauth-Scopes"] = state["tokens"][token]["scopes"]
+        raise Answer(200, {"login": login, "id": u["id"], "name": u.get("name"), "email": u.get("email")},
+                     headers)
+    if path == "user/repository_invitations" and method == "GET":
+        uid = user(state, login)["id"]
+        out = []
+        for r in state["repos"].values():
+            for inv in r.get("invitations", []):
+                if inv["invitee"] == login:
+                    out.append({"id": inv["id"], "repository": {"id": r["id"], "full_name": f"{r['owner']}/{r['name']}"},
+                                "invitee": {"login": login, "id": uid}})
+        raise Answer(200, out)
+    im = re.fullmatch(r"user/repository_invitations/([0-9]+)", path)
+    if im and method == "PATCH":
+        for r in state["repos"].values():
+            for inv in list(r.get("invitations", [])):
+                if str(inv["id"]) == im.group(1) and inv["invitee"] == login:
+                    r["invitations"].remove(inv)
+                    r.setdefault("collaborators", []).append(login)
+                    raise Answer(204)
+        raise Answer(404, {"message": "Not Found"})
+    if not m:
+        raise Answer(404, {"message": "Not Found"})
+    owner, name, rest = m.group(1), m.group(2), m.group(3) or ""
+    r = state["repos"].get(repo_key(owner, name))
+    if r is not None and r.get("pending"):   # a fork GitHub has not finished making
+        raise Answer(404, {"message": "Not Found"})
+    if r is None or (r.get("private") and login != r["owner"] and not state.get("private_visible")):
+        raise Answer(404, {"message": "Not Found"})
+    if rest == "" and method == "GET":
+        raise Answer(200, repo_view(state, r, token))
+    if rest == "" and method == "PATCH":
+        if login != r["owner"]:
+            raise Answer(403, {"message": "Forbidden"})
+        if "has_issues" in fields:
+            r["has_issues"] = fields["has_issues"] in ("true", True)
+        raise Answer(200, repo_view(state, r))
+    if rest == "/forks" and method == "POST":
+        key = repo_key(login, r["name"])
+        if key not in state["repos"]:
+            state["next_id"] += 1
+            state["repos"][key] = {"id": state["next_id"], "owner": login, "name": r["name"], "fork": True,
+                                   "parent": repo_key(r["owner"], r["name"]), "private": False,
+                                   "has_issues": False, "description": r.get("description", ""),
+                                   "pending": state.get("fork_delay", 0)}
+        raise Answer(202, repo_view(state, state["repos"][key]))
+    cm = re.fullmatch(r"/collaborators/([^/]+)", rest)
+    if cm and method == "GET":
+        raise Answer(204 if cm.group(1) in r.get("collaborators", []) else 404)
+    if cm and method == "PUT":
+        if login != r["owner"]:
+            raise Answer(403, {"message": "Forbidden"})
+        invitee = cm.group(1)
+        if invitee in r.get("collaborators", []):
+            raise Answer(204)
+        state["next_id"] += 1
+        inv = {"id": state["next_id"], "invitee": invitee}
+        r.setdefault("invitations", []).append(inv)
+        raise Answer(201, {"id": inv["id"], "invitee": {"login": invitee, "id": user(state, invitee)["id"]}})
+    if rest == "/invitations" and method == "GET":
+        raise Answer(200, [{"id": i["id"], "invitee": {"login": i["invitee"], "id": user(state, i["invitee"])["id"]}}
+                           for i in r.get("invitations", [])])
+    if rest == "/interaction-limits" and method == "GET":
+        raise Answer(200, r.get("limit") or {})
+    if rest == "/interaction-limits" and method == "PUT":
+        if state.get("account_limit"):
+            raise Answer(409, {"message": "Interaction limits are already set at the user level"})
+        r["limit"] = {"limit": fields.get("limit"), "origin": "repository", "expires_at": state["limit_expires"]}
+        raise Answer(200, r["limit"])
+    lm = re.fullmatch(r"/labels/([^/]+)", rest)
+    if lm and method == "GET":
+        if lm.group(1) in r.get("labels", []):
+            raise Answer(200, {"name": lm.group(1)})
+        raise Answer(404, {"message": "Not Found"})
+    if rest == "/labels" and method == "POST":
+        if fields.get("name") in r.get("labels", []):
+            raise Answer(422, {"message": "Validation Failed"})
+        r.setdefault("labels", []).append(fields.get("name"))
+        raise Answer(201, {"name": fields.get("name")})
+    raise Answer(404, {"message": "Not Found"})
+
+
+def gh(state, args):
+    if args[:2] == ["auth", "login"] and "--with-token" not in args:
+        folder = os.environ["GH_CONFIG_DIR"]
+        login = state["browser_login"]
+        with open(os.path.join(folder, "hosts.yml"), "w") as f:
+            f.write(f"github.com:\n    user: {login}\n    oauth_token: {state['admin_token']}\n    git_protocol: https\n")
+        os.chmod(os.path.join(folder, "hosts.yml"), 0o600)
+        print("! First copy your one-time code: ABCD-1234", file=sys.stderr)
+        print(f"✓ Logged in as {login}", file=sys.stderr)
+        return 0
+    if args[:2] == ["auth", "logout"]:
+        path = os.path.join(os.environ["GH_CONFIG_DIR"], "hosts.yml")
+        if os.path.exists(path):
+            os.unlink(path)
+        return 0
+    if args[:2] == ["auth", "status"]:
+        login, _ = gh_identity(state)
+        if not login:
+            print("You are not logged into any GitHub hosts.", file=sys.stderr)
+            return 1
+        print(f"github.com\n  ✓ Logged in to github.com account {login} (hosts.yml)\n"
+              f"  - Token: gho_************************************\n"
+              f"  - Token scopes: 'gist', 'read:org', 'repo'")
+        return 0
+    if args[:1] == ["api"]:
+        rest = args[1:]
+        include = method = None
+        fields, path = {}, None
+        i = 0
+        while i < len(rest):
+            a = rest[i]
+            if a == "-i":
+                include = True
+            elif a in ("-X", "--method"):
+                method = rest[i + 1]
+                i += 1
+            elif a in ("-f", "-F", "--raw-field", "--field"):
+                k, _, v = rest[i + 1].partition("=")
+                fields[k] = v
+                i += 1
+            elif a == "--hostname":
+                i += 1
+            elif a.startswith("-"):
+                print(f"fake gh: unknown flag {a}", file=sys.stderr)
+                return 2
+            else:
+                path = a
+            i += 1
+        if method is None:
+            method = "POST" if fields else "GET"
+        login, token = gh_identity(state)
+        for r in state["repos"].values():
+            if r.get("pending"):
+                r["pending"] -= 1
+        try:
+            api(state, login, token, method, path, fields)
+        except Answer as a:
+            save(state)
+            body = "" if a.body is None else json.dumps(a.body)
+            if include:
+                head = f"HTTP/2.0 {a.status} X\r\n" + "".join(f"{k}: {v}\r\n" for k, v in a.headers.items())
+                sys.stdout.write(head + "\r\n" + body)
+            elif a.status < 300:
+                sys.stdout.write(body)
+            if a.status >= 300:
+                if not include:
+                    sys.stdout.write(body)
+                print(f"gh: {(a.body or {}).get('message', 'error')} (HTTP {a.status})", file=sys.stderr)
+                return 1
+            return 0
+    print(f"fake gh: not handled: {args}", file=sys.stderr)
+    return 2
+
+
+# --- devvm and git ------------------------------------------------------------------------------
+
+def devvm(state, args, stdin):
+    if args[:1] != ["-n"] or len(args) < 3:
+        print(f"fake devvm: not handled: {args}", file=sys.stderr)
+        return 2
+    vm, cmd, rest = args[1], args[2], args[3:]
+    vms = state.setdefault("vms", {})
+    if cmd == "status":
+        if vm not in vms:
+            print(f"No VM {vm}", file=sys.stderr)
+            return 1
+        print(f"VM:         {vm}\nState:      running\nDefinition: .devvm/ of {vms[vm]['remote']} at commit "
+              f"{'0' * 40}\n            stored in /pool/{vm}.definition")
+        return 0
+    if cmd == "create":
+        if state.get("devvm_create_status"):
+            return state["devvm_create_status"]
+        vms[vm] = {"remote": rest[rest.index("--from") + 1]}
+        save(state)
+        print(f"{vm} is ready")
+        return 0
+    if cmd == "setup-dev":
+        vms[vm]["enrolled"] = rest
+        save(state)
+        print("enrolment ran")
+        return state.get("enrol_status", 0)
+    if cmd == "ssh":
+        command = " ".join(rest)
+        if "gh auth login" in command:
+            vms[vm]["gh_token"] = stdin.strip()
+            save(state)
+            sys.stdout.write(state.get("token_in_output", ""))
+            return 0
+        if command == "werkstatt-done":
+            for line in state.get("done_lines", ["passed  a push to upstream is refused",
+                                                 "passed  a push to the fork is allowed"]):
+                print(line)
+            return state.get("done_status", 0)
+    print(f"fake devvm: not handled: {args}", file=sys.stderr)
+    return 2
+
+
+def git(state, args):
+    while args[:1] == ["-c"]:
+        args = args[2:]
+    if args[:1] == ["ls-remote"]:
+        pats = [a for a in args[1:] if a.startswith("refs/")]
+        url = next(a for a in args[1:] if a.startswith("https://"))
+        for ref, oid in state.get("remotes", {}).get(url, {}).items():
+            if not pats or ref in pats:
+                print(f"{oid}\t{ref}")
+        return 0
+    print(f"fake git: not handled: {args}", file=sys.stderr)
+    return 2
+
+
+def main():
+    name, args = sys.argv[1], sys.argv[2:]
+    # Standard input is read only where the command takes it: the token sent into a machine
+    stdin = sys.stdin.read() if name == "devvm" and args[2:3] == ["ssh"] else ""
+    record(name, args, stdin)
+    state = load()
+    status = {"gh": lambda: gh(state, args), "devvm": lambda: devvm(state, args, stdin),
+              "git": lambda: git(state, args)}[name]()
+    sys.exit(status)
+
+
+if __name__ == "__main__":
+    main()
