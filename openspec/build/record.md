@@ -133,6 +133,8 @@ Measured with `python3 -I ~/skills/plugins/kaizen/scripts/usage.py` from `~/clau
 | 2026-12-03, second session, after the walk and the page "try this" | the directing session $32 to $34, sub-agents $135 to $155 | **$167 to $189 of the $300** |
 | 2026-12-04, second session, after the test of the whole and the walk to its end | the directing session $49 to $54, sub-agents $143 to $166 | **$192 to $220 of the $300** |
 
+On 2026-12-04 the principal added $100: the budget from the stop is $400, and the next review is due when $300 of it is spent. The fixes of the walk's findings (issue 21) are the first work on it.
+
 Per piece in the second session, sub-agents only, upper figures: d7 $62 (the fix of `cp` and the review's fixes $25, the second and third look $28, the stopped look $9); piece 2 $33 (builder $23, looks $10); piece 4 $25 (builder $16, look $9); piece 6 $26 (builder $17, review and second look $9); s3 $6; the texts 0 and r with their acceptance reads $4; the walk, the README fixes and the page $2. Not started when the review of the budget was written: per change the clean series, the ready link and the archive.
 
 Of the total, about $150 was the specifications. The budget from the stop on is another $300 [D 119: 299]; the review is due when $225 of it is spent. A new session's cost is measured for that session and added to a new row.
