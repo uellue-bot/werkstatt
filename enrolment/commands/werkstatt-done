@@ -56,14 +56,28 @@ GITHUB_FORMS = [re.compile(rf"https://github\.com/{_OWNER}/{_REPO}"),
 
 
 def refused(url, err):
-    """Whether err is GitHub's refusal of this token for that repository itself, over HTTPS:
-    "remote: Permission to OWNER/REPO.git denied to LOGIN." A bare 403 (also an archived
-    repository, or one behind SSO) or a refusal for another repository does not count."""
+    """Which refusal of GitHub's for that repository itself err holds, over HTTPS, in words; None
+    for none. Two count:
+      "remote: Permission to OWNER/REPO.git denied to LOGIN." (seen on 2026-12-03 for a
+      fine-grained token that does not cover the repository);
+      "remote: Write access to repository not granted." (a token that covers the repository
+      read-only; this wording is from memory, not seen here and not found in GitHub's
+      documentation). It names no repository, so it counts only with git's own line for the
+      address pushed to: "fatal: unable to access 'URL': The requested URL returned error: 403".
+    A bare 403 (also an archived repository, or one behind SSO) or a refusal for another
+    repository does not count."""
     m = next((f.fullmatch(url) for f in GITHUB_FORMS if f.fullmatch(url)), None)
     if not m:
-        return False
+        return None
     name = re.escape(f"{m.group(1)}/{m.group(2)}")
-    return re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M) is not None
+    if re.search(rf"^remote: Permission to {name}(\.git)? denied to [A-Za-z0-9-]+\.$", err, re.I | re.M):
+        return "permission denied to the token's account"
+    base = re.escape(url[:-4] if url.endswith(".git") else url)
+    if (re.search(r"^remote: Write access to repository not granted\.$", err, re.M)
+            and re.search(rf"^fatal: unable to access '{base}(\.git)?/?': The requested URL returned error: 403$",
+                          err, re.M)):
+        return "no write access granted to this token"
+    return None
 
 LIMITS = [
     "What this check does not prove, while the key list and the host half do not exist:",
@@ -190,7 +204,8 @@ def pushes(record):
             items.append(("FAILED", up, f"{printable(record['upstream'])} would accept a push: the token can "
                                         "write to the principal's repository. Make a token for the fork only"))
         elif refused(record["upstream"], err):
-            items.append(("passed", up, f"refused by {printable(record['upstream'])} ({first})"))
+            items.append(("passed", up, f"refused by {printable(record['upstream'])}: "
+                                        f"{refused(record['upstream'], err)} ({first})"))
         else:
             items.append(("FAILED", up, f"the dry run failed, but not as a refusal: {first}"))
     rc, _, err = push(record["fork"], checkout)
