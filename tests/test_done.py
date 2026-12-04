@@ -69,6 +69,19 @@ if answer == "denied":
     print("remote: Permission to principal/project.git denied to egg-bot.\n"
           "fatal: unable to access '" + url + "/': The requested URL returned error: 403", file=sys.stderr)
     sys.exit(128)
+if answer in ("writeaccess", "writeaccess.git"):   # a token that covers the repository read-only
+    shown = url + (".git" if answer == "writeaccess.git" else "/")
+    print("remote: Write access to repository not granted.\n"
+          "fatal: unable to access '" + shown + "': The requested URL returned error: 403", file=sys.stderr)
+    sys.exit(128)
+if answer == "writeaccess-otherurl":
+    print("remote: Write access to repository not granted.\n"
+          "fatal: unable to access 'https://github.com/someone/else/': The requested URL returned error: 403",
+          file=sys.stderr)
+    sys.exit(128)
+if answer == "writeaccess-nofatal":
+    print("remote: Write access to repository not granted.", file=sys.stderr)
+    sys.exit(128)
 if answer == "403only":     # an archived repository, or one behind SSO, answers so too
     print("fatal: unable to access '" + url + "/': The requested URL returned error: 403", file=sys.stderr)
     sys.exit(128)
@@ -225,11 +238,25 @@ class Done(unittest.TestCase):
 
     def test_only_githubs_refusal_for_upstream_itself_counts(self):
         # The review of the build, finding 3
-        for answer in ("403only", "localdenied", "otherrepo"):
+        for answer in ("403only", "localdenied", "otherrepo", "writeaccess-otherurl", "writeaccess-nofatal"):
             self.answers(upstream=answer, fork="ok")
             status, out = self.run_cmd()
             self.assertNotEqual(status, 0, answer)
             self.assertTrue(self.line(out, "a push to upstream").startswith("FAILED"), answer)
+
+    def test_a_read_only_token_counts_as_refused(self):
+        # The principal, 2026-12-04: "We should not signal failed if the system behaved as intended
+        # regarding outcome (no write access)."
+        for answer in ("writeaccess", "writeaccess.git"):
+            self.answers(upstream=answer, fork="ok")
+            status, out = self.run_cmd()
+            self.assertEqual(status, 0, out)
+            line = self.line(out, "a push to upstream")
+            self.assertTrue(line.startswith("passed"), line)
+            self.assertIn("no write access granted to this token", line)
+        self.answers(upstream="denied", fork="ok")
+        _, out = self.run_cmd()
+        self.assertIn("permission denied to the token's account", self.line(out, "a push to upstream"))
 
     def test_a_network_failure_is_not_a_refusal(self):
         self.answers(upstream="network", fork="ok")
