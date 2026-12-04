@@ -16,6 +16,8 @@ Nothing here is proposed upstream. Every branch named lies on the bot's forks (`
 | 6, the enrolment in the machine | merged; its test of the whole written, not run | `uellue-bot/werkstatt` `build` (`1d78929`) |
 | d6, d10, d4, d3, d5 | merged | `uellue-bot/devvm` `build` at `7e38e19` |
 | d7, agent machine | merged, with the fix of `devvm cp` | `uellue-bot/devvm` `build` at `1695185` |
+| w1, `werkstatt init` and `create` | merged; the bot's token in Werkstatt's own file, passed to gh as `GH_TOKEN`; a classic token with the scope `repo` only | `uellue-bot/werkstatt` `build` (`fed3fdc`), `uellue-bot/devvm` `build` (`2b0ab4c`) |
+| w2, several repositories per machine | merged; testing of w1 and w2 together next | `uellue-bot/werkstatt` `build` (`b7d4e09`), `uellue-bot/devvm` `build` (`f83d814`) |
 | the walk through the whole | done on 2026-12-04, to a session with `werkstatt-claude` that pushed a branch; six findings open | `uellue-bot/werkstatt` issue 21 |
 | the page "try this" | written; for the principal | `try-this-draft` at `ec553ee`, `design/runbooks/try-this.md` |
 | s1, s2 | merged | `uellue-bot/skills` `build` at `2d0911e` |
