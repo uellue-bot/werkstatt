@@ -97,7 +97,7 @@ werkstatt-incoming --accept <40 hexadecimal digits> --because "take origin/build
 
 Everything that commit reaches counts as accepted from then on; a commit that comes later is foreign again. A short id is refused even when it is unique: another machine with the bot's token could push a commit whose id starts with the same digits. The list is per checkout, one line per tip (full id, time, the sentence): `~/.local/state/werkstatt/accepted-tips` for the primary repository's checkout, `accepted-tips-<folder>` beside it for each added one; a tip accepted in one checkout accepts nothing in another. A new machine that continues another's branch starts with an empty list.
 
-It is a safeguard, not a barrier: root in the machine can change it, the key file and the list, and it knows a foreign commit only as "not mine, not upstream", not whose it is.
+It is a safeguard, not a barrier: root in the machine can change it, the key file and the list, and it knows a foreign commit only as "not mine, not upstream", not whose it is. Root is not even needed to get around it: the machine's user can write refs, and a ref written by hand under `refs/remotes/upstream/` (`git update-ref`) makes any commit look as if upstream holds it. It refuses the other ways it can see (status 2): another remote named `upstream/…` or fetching into `refs/remotes/upstream/`, remotes in `.git/remotes/` or `.git/branches/`, an upstream remote with more than one address or one that `insteadOf` rewrites.
 
 ## Starting a session in an agent machine: `werkstatt-claude`
 

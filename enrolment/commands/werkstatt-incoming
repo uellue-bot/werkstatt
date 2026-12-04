@@ -46,6 +46,8 @@ so each time: every commit on a branch of that fork then counts as from upstream
 
 What it is: a safeguard, not a barrier. Root in this machine can change it, the own-key file and
 the list; it knows a foreign commit only as "not mine, not upstream, not accepted", not whose it is.
+Root is not needed to get around it: the machine's user can write refs, and a ref written by hand
+under refs/remotes/upstream/ (git update-ref) makes any commit look as if upstream holds it.
 
 Exit status: 0 nothing foreign, or accepted; 1 a foreign commit; 2 wrong use, or nothing to
 compare with (no enrolment record, run outside its checkouts, no remote with the upstream URL), or a checkout
