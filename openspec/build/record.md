@@ -85,6 +85,7 @@ Not reviewed by a person.
 
 - Hallway test of the whole: make an agent machine from a remote, enrol it, start a session, push a branch (the first try-out's definition of done), once piece 6 exists.
 - The clean series and the ready link per change; the archive of each OpenSpec change.
+- Before the clean series: run Claude Code's `/simplify` (a review of changed code for reuse, simplification and efficiency, which applies its fixes) on the code of the pieces, once the principal is generally happy with them after the try-out (the principal, 2026-12-04: "Let's keep a note to run /simplify on whatever we are cooking here, once we are generally happy with it"). Its changes go through the check and a look by an agent that did not make them, like any other.
 - For the principal, by hand: a `stable` branch in `uellue/werkstatt` and `modama-rdm/devvm`; the MIT notice for the code taken from energymanager into piece 4.
 - The build machine: `/tmp` is a 16 GB memory file system that also holds Claude Code's working folder; tests use `TMPDIR=/home/dev/wt/tmp` and run one at a time since it filled on 2026-12-03.
 
