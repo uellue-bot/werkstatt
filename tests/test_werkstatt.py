@@ -1334,6 +1334,28 @@ class AddCommand(Base):
             self.assertEqual(s.asked, self.ADD_ORDER[:i + 1], name)
             self.assertIn("werkstatt add -n agent-1 --add-repo https://github.com/me/lib", s.last_lines())
 
+    def test_the_limit_counts_every_repository_of_the_machine(self):
+        # Review of w2, finding 5: 32 are allowed; add counts the machine's repositories too, before
+        # anything is made
+        many = [f"https://github.com/me/r{n}" for n in range(30)]
+        self.change_state(lambda st: st["vms"]["agent-1"].update(added=many))
+        args = ["add", "-n", "agent-1", "--add-repo", LIB, "--add-repo", "https://github.com/me/crawler"]
+        s = self.add(args=args)
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("at most 32 repositories", s.out)
+        self.assertEqual(s.asked, [])
+        self.assertNotIn("egg-bot/lib", self.state()["repos"])
+        s = self.add(args=args[:5])   # 32 in all: not refused for the number
+        self.assertNotIn("at most 32", s.out)
+        self.assertEqual(s.status, 1, s.out)   # the stand-in GitHub knows no me/r0
+        create_32 = ["create", "-n", "agent-2", "--from", PROJECT] + [
+            a for n in range(31) for a in ("--add-repo", f"https://github.com/me/x{n}")]
+        s = self.create(args=create_32)
+        self.assertNotIn("at most 32", s.out)
+        s = self.create(args=create_32 + ["--add-repo", "https://github.com/me/x31"])
+        self.assertIn("at most 32 repositories", s.out)
+        self.assertEqual(s.asked, [])
+
     def test_help(self):
         out = subprocess.run([SCRIPT, "add", "--help"], env=self.env(), capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)

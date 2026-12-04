@@ -1166,7 +1166,7 @@ def added_why(urls):
     for url in urls:
         if upstream_why(url):
             return f"--add-repo {shown(url)}: {upstream_why(url)}. Nothing was made."
-    if len(urls) >= MAX_REPOSITORIES:
+    if len(urls) > MAX_REPOSITORIES:
         return f"A machine takes at most {MAX_REPOSITORIES} repositories. Nothing was made."
     both = same_name(urls)
     return same_name_why(*both) if both else None
@@ -1305,6 +1305,9 @@ class Add(Create):
         both = same_name([primary, *listed, *new])
         if both:
             raise Stop(same_name_why(*both))
+        if 1 + len(listed) + len(new) > MAX_REPOSITORIES:   # every repository of the machine, before anything is made
+            raise Stop(f"A machine takes at most {MAX_REPOSITORIES} repositories; {self.name} holds "
+                       f"{1 + len(listed)}, and {len(new)} would be added. Nothing was made.")
         self.repos = [Repo(primary, primary=True)] + [Repo(u) for u in [*listed, *new]]
         for r in self.repos:
             self.look_up(r)
