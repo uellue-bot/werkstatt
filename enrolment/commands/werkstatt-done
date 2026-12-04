@@ -17,7 +17,10 @@ item, each passed, FAILED or not checked:
   a push to upstream        refused, as a dry run (git push --dry-run, with gh's token)
   a push to the fork        allowed, as a dry run
 
-When the enrolment recorded that upstream is the bot's fork, "a push to upstream" is not checked:
+The two pushes are checked per repository of the record, in its order, each line naming the
+checkout; the other items once.
+
+When the enrolment recorded that an upstream is the bot's fork, its "a push to upstream" is not checked:
 this machine then cannot show that its token is kept out of the principal's repository. That
 item alone does not fail the check. The last lines say what the check does not prove.
 
@@ -182,16 +185,43 @@ def push(url, checkout):
                 "push", "--dry-run", "--no-verify", url, f"HEAD:{PROBE_BRANCH}"], cwd=checkout, own_config=False)
 
 
+def entries(record):
+    """The record's entries, one per repository, in its order: the first without a suffix, the n-th
+    with _n (change w2-several-repositories, decision 6)."""
+    out, n = [], 1
+    while record:
+        suffix = "" if n == 1 else f"_{n}"
+        if not any(record.get(k + suffix) for k in ("checkout", "upstream", "fork")):
+            break
+        out.append({k: record.get(k + suffix, "") for k in ("checkout", "upstream", "fork", "upstream_is_bot_fork")})
+        n += 1
+    return out
+
+
 def pushes(record):
-    up, fork = "a push to upstream", "a push to the fork"
-    if record is None or not record.get("upstream") or not record.get("fork"):
-        return [("FAILED", up, "no enrolment record"), ("FAILED", fork, "no enrolment record")]
+    """The pair of pushes per repository of the record, each item naming its checkout."""
+    listed = entries(record)
+    if not listed:
+        return [("FAILED", "a push to upstream", "no enrolment record"),
+                ("FAILED", "a push to the fork", "no enrolment record")]
+    rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
+    token = rc == 0
+    items = []
+    for entry in listed:
+        items += pushes_of(entry, token)
+    return items
+
+
+def pushes_of(record, token):
     checkout = record.get("checkout", "")
+    up, fork = f"a push to upstream ({printable(checkout)})", f"a push to the fork ({printable(checkout)})"
+    if not record.get("upstream") or not record.get("fork"):
+        return [("FAILED", up, "the enrolment record names no upstream or fork"),
+                ("FAILED", fork, "the enrolment record names no upstream or fork")]
     if not os.path.isdir(os.path.join(checkout, ".git")):
         why = f"no checkout at {printable(checkout)}"
         return [("FAILED", up, why), ("FAILED", fork, why)]
-    rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
-    if rc != 0:
+    if not token:
         why = ("no GitHub token yet: type it as step 2 of \"Each machine\" in Werkstatt's README says "
                "(gh auth login, gh auth setup-git)")
         return [("FAILED", up, why), ("FAILED", fork, why)]

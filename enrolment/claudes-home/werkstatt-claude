@@ -5,13 +5,15 @@
 Starts a Claude Code session in this machine the way Werkstatt's enrolment set it up:
 
   cd /opt/werkstatt/claude-home
-  claude --setting-sources user --add-dir CHECKOUT [--plugin-dir CHECKOUT/PLUGIN_DIR] CLAUDE-ARGUMENTS...
+  claude --setting-sources user --add-dir CHECKOUT [--add-dir CHECKOUT ...]
+         [--plugin-dir CHECKOUT/PLUGIN_DIR] CLAUDE-ARGUMENTS...
 
-The session starts in Claude's home, a folder that holds nothing, and gets the checkout with
---add-dir: it reads and edits the checkout's files, but the checkout's CLAUDE.md, skills, agents,
-commands, hooks, MCP servers and settings do not load. Its instructions are the text the
-enrolment placed in /etc/claude-code/CLAUDE.md: Werkstatt's lines, the kaizen plugin's standing
-instructions, and the repository's CLAUDE.md as on upstream's default branch at the enrolment.
+The session starts in Claude's home, a folder that holds nothing, and gets each checkout of the
+machine with --add-dir, the primary repository's first: it reads and edits the checkouts' files,
+but their CLAUDE.md, skills, agents, commands, hooks, MCP servers and settings do not load. Its
+instructions are the text the enrolment placed in /etc/claude-code/CLAUDE.md: Werkstatt's lines,
+the kaizen plugin's standing instructions, and a part per repository with its CLAUDE.md as on
+upstream's default branch at the enrolment, where it was placed as rules.
 Its first reply shows the output of /usr/local/bin/werkstatt-loaded for its session id, the
 instruction files it loaded; any file marked UNEXPECTED there did not come from the enrolment.
 claude is run by its path, ~/.local/bin/claude, where the enrolment's install step puts it and
@@ -35,8 +37,8 @@ Before the session starts:
     ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX,
     CLAUDE_CODE_USE_FOUNDRY, CLAUDE_CODE_USE_MANTLE, CLAUDE_CODE_USE_ANTHROPIC_AWS,
     CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD and CLAUDE_CODE_SIMPLE.
-  - One line says when upstream's CLAUDE.md has changed since the enrolment ("the placed rules are
-    behind"), or that it could not compare. The session still starts with the placed text; to place
+  - One line per repository whose rules were placed says when upstream's CLAUDE.md has changed
+    since the enrolment ("the placed rules are behind"), or that it could not compare. The session still starts with the placed text; to place
     the new rules, run the enrolment again on the workstation with the command that line names.
 
 Developing a plugin in the checkout (the parameter plugin_dir):
@@ -141,19 +143,38 @@ def upstream_head(url):
     return commit, blob
 
 
-def rules_line(record):
+def repositories(record):
+    """The record's repositories in its order: the first without a suffix, the n-th with _n (change
+    w2-several-repositories); each as a dict of checkout, upstream, rules_commit, rules_blob,
+    rules_placed."""
+    out, n = [], 1
+    while True:
+        suffix = "" if n == 1 else f"_{n}"
+        if n > 1 and not record.get("checkout" + suffix):
+            return out
+        entry = {k: record.get(k + suffix, "") for k in ("checkout", "upstream", "rules_commit", "rules_blob")}
+        if not all(entry.values()):
+            raise NoSession(f"{RECORD} names no complete repository {n}; run the enrolment again on the "
+                            "workstation: devvm -n VM setup-dev")
+        entry["rules_placed"] = record.get("rules_placed" + suffix, "yes")
+        out.append(entry)
+        n += 1
+
+
+def rules_line(vm, repo, several):
     """One line when the placed rules are behind upstream or could not be compared, else None."""
+    which = f" of {repo['upstream']}" if several else ""
     try:
-        commit, blob = upstream_head(record["upstream"])
+        commit, blob = upstream_head(repo["upstream"])
     except (OSError, subprocess.SubprocessError) as e:
-        return (f"werkstatt-claude: could not compare the placed rules with upstream's CLAUDE.md ({e}); "
-                f"the session starts with the rules placed from {record['rules_commit']}.")
-    if blob == record["rules_blob"]:
+        return (f"werkstatt-claude: could not compare the placed rules{which} with upstream's CLAUDE.md ({e}); "
+                f"the session starts with the rules placed from {repo['rules_commit']}.")
+    if blob == repo["rules_blob"]:
         return None
-    return (f"werkstatt-claude: the placed rules are behind: upstream's CLAUDE.md changed since the "
-            f"enrolment (placed from {record['rules_commit']}, upstream is now at {commit}). The session "
+    return (f"werkstatt-claude: the placed rules{which} are behind: upstream's CLAUDE.md changed since the "
+            f"enrolment (placed from {repo['rules_commit']}, upstream is now at {commit}). The session "
             f"starts with the placed rules; to place the new ones, run on the workstation: "
-            f"devvm -n {record['vm']} setup-dev")
+            f"devvm -n {vm} setup-dev")
 
 
 def prepare(argv, environ):
@@ -164,11 +185,15 @@ def prepare(argv, environ):
         raise NoSession(f"Claude Code is not installed at {CLAUDE}, where the enrolment installs it. Run "
                         "the enrolment again on the workstation: devvm -n VM setup-dev --claude-token-file FILE")
     lines = []
-    line = rules_line(record)
-    if line:
-        lines.append(line)
+    repos = repositories(record)
+    for repo in repos:
+        line = rules_line(record["vm"], repo, len(repos) > 1) if repo["rules_placed"] == "yes" else None
+        if line:
+            lines.append(line)
     checkout = record["checkout"]
-    args = ["claude", "--setting-sources", "user", "--add-dir", checkout]
+    args = ["claude", "--setting-sources", "user"]
+    for repo in repos:
+        args += ["--add-dir", repo["checkout"]]
     if record.get("plugin_dir"):
         plugin = os.path.join(checkout, record["plugin_dir"])
         args += ["--plugin-dir", plugin]

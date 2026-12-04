@@ -20,6 +20,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMMAND = os.path.join(REPO, "enrolment", "commands", "werkstatt-done")
 UPSTREAM = "https://github.com/principal/project"
 FORK = "https://github.com/egg-bot/project"
+LIB_UPSTREAM = "https://github.com/principal/lib"
+LIB_FORK = "https://github.com/egg-bot/lib"
 
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
@@ -66,7 +68,7 @@ if answer == "ok":
     print("To " + url + "\n * [new branch]      HEAD -> werkstatt-done-check", file=sys.stderr)
     sys.exit(0)
 if answer == "denied":
-    print("remote: Permission to principal/project.git denied to egg-bot.\n"
+    print("remote: Permission to " + url.split("github.com/", 1)[1] + ".git denied to egg-bot.\n"
           "fatal: unable to access '" + url + "/': The requested URL returned error: 403", file=sys.stderr)
     sys.exit(128)
 if answer in ("writeaccess", "writeaccess.git"):   # a token that covers the repository read-only
@@ -392,6 +394,47 @@ class Done(unittest.TestCase):
         self.run_cmd()
         self.assertEqual(git(self.checkout, "rev-parse", "HEAD"), before)
         self.assertEqual(git(self.checkout, "status", "--porcelain"), "")
+
+    # Several repositories (change w2-several-repositories, requirement "werkstatt-done and
+    # werkstatt-claude cover every checkout")
+
+    def two_repositories(self, lib_upstream="denied", lib_fork="ok"):
+        self.lib = os.path.join(self.home, "lib")
+        os.mkdir(self.lib)
+        git(self.lib, "init", "-q", "-b", "main")
+        git(self.lib, "commit", "-q", "--allow-empty", "-m", "first of lib")
+        with open(self.record, "a") as f:
+            f.write(f"upstream_2={LIB_UPSTREAM}\nfork_2={LIB_FORK}\ncheckout_2={self.lib}\n"
+                    "upstream_is_bot_fork_2=no\n")
+        with open(os.path.join(self.stubs, "push-answers"), "a") as f:
+            f.write(f"{LIB_UPSTREAM} {lib_upstream}\n{LIB_FORK} {lib_fork}\n")
+
+    def test_a_pair_of_pushes_per_checkout(self):
+        self.two_repositories()
+        status, out = self.run_cmd()
+        self.assertEqual(status, 0, out)
+        for checkout in (self.checkout, self.lib):
+            self.assertTrue(self.line(out, f"a push to upstream ({checkout})").startswith("passed"), out)
+            self.assertTrue(self.line(out, f"a push to the fork ({checkout})").startswith("passed"), out)
+        self.assertIn("Permission to principal/lib.git denied", self.line(out, f"a push to upstream ({self.lib})"))
+        self.assertEqual(sum(1 for line in out.splitlines() if "the enrolment record" in line), 1)
+        self.assertEqual(sum(1 for line in out.splitlines() if "the Claude token" in line), 1)
+
+    def test_the_token_does_not_reach_the_second_fork_e55(self):
+        self.two_repositories(lib_fork="denied")
+        status, out = self.run_cmd()
+        self.assertEqual(status, 1, out)
+        line = self.line(out, f"a push to the fork ({self.lib})")
+        self.assertTrue(line.startswith("FAILED"), line)
+        self.assertIn(LIB_FORK, line)
+        self.assertTrue(self.line(out, f"a push to the fork ({self.checkout})").startswith("passed"), out)
+
+    def test_a_second_checkout_that_is_missing_fails_its_pushes(self):
+        self.two_repositories()
+        shutil.rmtree(self.lib)
+        status, out = self.run_cmd()
+        self.assertEqual(status, 1, out)
+        self.assertIn(f"no checkout at {self.lib}", self.line(out, f"a push to the fork ({self.lib})"))
 
 
 if __name__ == "__main__":
