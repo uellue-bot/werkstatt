@@ -388,6 +388,30 @@ class Init(Base):
         self.assertEqual(s.status, 0, s.out)
         self.assertNotIn(ADMIN, s.out)
 
+    def test_a_link_at_werkstatts_folder_or_the_token_file_is_refused(self):
+        # The narrow look at the keyring fix, its low point: never through a link
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(elsewhere)
+        os.makedirs(os.path.dirname(self.conf), exist_ok=True)
+        os.symlink(elsewhere, self.conf)
+        s = self.init()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("symbolic link", s.out)
+        self.assertEqual(os.listdir(elsewhere), [])
+        os.unlink(self.conf)
+        os.makedirs(self.conf)
+        target = os.path.join(elsewhere, "target")
+        with open(target, "w") as f:
+            f.write("untouched\n")
+        os.symlink(target, os.path.join(self.conf, "bot-token"))
+        for run in (self.init, lambda: (self.write_settings(token=None), self.create())[1]):
+            s = run()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn("symbolic link", s.out)
+            with open(target) as f:
+                self.assertEqual(f.read(), "untouched\n")
+        self.assertFalse(self.bot_calls())
+
     def test_a_second_init_keeps_the_token_on_enter(self):
         self.init()
         s = self.init({"bot-token": ""})
