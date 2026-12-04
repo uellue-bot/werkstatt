@@ -177,7 +177,7 @@ Each becomes a scenario of the piece it names (`record/debriefs/synthesis/securi
 
 ### 9. The principal's own acts
 
-- **Not waiting for the building, put first by the security pass:** a token per VM by hand, from `runbooks/agent-account.md`, since one token per VM limits a turned VM to one fork; rules on `main`, `stable` and release tags of each repository; the merge with the commit named; a dated reminder for the limit on comments (2027-05-26); the energymanager work into a VM that shares nothing with the laptop; today's VMs off a shared checkout, after devvm's piece d6.
+- **Not waiting for the building, put first by the security pass:** a token per VM by hand, from `runbooks/agent-account.md`, since one token per VM limits a turned VM to the forks it works on (one per repository of the VM: answer 3 on issue 27, "Yes, we should adjust that -- see how we are developing `werkstatt` already on three repos at once!"; change `w2-several-repositories`); rules on `main`, `stable` and release tags of each repository; the merge with the commit named; a dated reminder for the limit on comments (2027-05-26); the energymanager work into a VM that shares nothing with the laptop; today's VMs off a shared checkout, after devvm's piece d6.
 - **In the browser, as the principal:** the officer's private repository; the key uploaded as a signing key; the look of `uellue-bot/werkstatt` issue 7.
 - **On the workstation:** Werkstatt installed and moved by the update command; commit signing; the watcher's timer; a setting so that a reboot saves and restores VMs; `~/werkstatt/` made and backed up; each enrolment's host half; the first rotation, timed.
 
