@@ -73,6 +73,7 @@ class Incoming(unittest.TestCase):
         self.cmd.RECORD = self.record
         self.cmd.OWN_KEY = self.own_key_file
         self.cmd.ACCEPTED = os.path.join(self.home, ".local", "state", "werkstatt", "accepted-tips")
+        self.cmd.USER_CONFIGS = [os.path.join(self.home, ".gitconfig")]   # not the machine's own
 
     def write_record(self, upstream, bot_fork):
         with open(self.record, "w") as f:
@@ -90,10 +91,17 @@ class Incoming(unittest.TestCase):
     def branch(self, name):
         git(self.checkout, "checkout", "-q", "-b", name, "upstream/main")
 
-    def run_cmd(self, *argv):
+    def run_cmd(self, *argv, cwd=None):
+        """The command run in cwd, by default the checkout (change w2-several-repositories, decision
+        7: it judges by the checkout it runs in)."""
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            status = self.cmd.main(list(argv))
+        before = os.getcwd()
+        os.chdir(cwd or self.checkout)
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                status = self.cmd.main(list(argv))
+        finally:
+            os.chdir(before)
         return status, out.getvalue(), err.getvalue()
 
     def check(self, ref):
@@ -170,6 +178,42 @@ class Incoming(unittest.TestCase):
         status, out, _ = self.check("upstream/main")
         self.assertEqual(status, 0, out)
         self.assertIn("1 from upstream", out)
+
+    def fork_with_a_foreign_commit(self):
+        fork = os.path.join(self.tmp, "fork")
+        git(self.tmp, "clone", "-q", "--bare", self.upstream, fork)
+        work = os.path.join(self.tmp, "fork-work")
+        git(self.tmp, "clone", "-q", fork, work)
+        foreign = self.commit(work, "egg: foreign on the fork")
+        git(work, "push", "-q", "origin", "HEAD:main")
+        return fork, foreign
+
+    def test_a_remote_named_below_upstream_is_refused(self):
+        # Review of w2, finding 3: refs/remotes/upstream/x/* were counted as upstream's
+        fork, foreign = self.fork_with_a_foreign_commit()
+        git(self.checkout, "remote", "add", "upstream/x", fork)
+        git(self.checkout, "fetch", "-q", "upstream/x")
+        status, out, err = self.check("upstream/x/main")
+        self.assertEqual(status, 2, out + err)
+        self.assertIn("upstream/x", err)
+        self.assertNotIn("from upstream", out)
+
+    def test_another_remotes_refspec_into_upstreams_refs_is_refused(self):
+        fork, foreign = self.fork_with_a_foreign_commit()
+        git(self.checkout, "remote", "set-url", "origin", fork)
+        git(self.checkout, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/upstream/fork/*")
+        git(self.checkout, "fetch", "-q", "origin")
+        status, out, err = self.check("upstream/fork/main")
+        self.assertEqual(status, 2, out + err)
+        self.assertIn("origin", err)
+
+    def test_a_ref_upstreams_refspecs_do_not_write_is_not_upstream(self):
+        fork, foreign = self.fork_with_a_foreign_commit()
+        git(self.checkout, "fetch", "-q", fork, f"+refs/heads/main:refs/remotes/upstream/planted")
+        git(self.checkout, "config", "--replace-all", "remote.upstream.fetch", "+refs/heads/main:refs/remotes/upstream/main")
+        status, out, _ = self.check("upstream/planted")
+        self.assertEqual(status, 1, out)
+        self.assertIn(foreign, out)
 
     def test_no_remote_with_the_upstream_url_passes_nothing(self):
         self.write_record("https://github.com/principal/elsewhere", "no")
@@ -248,6 +292,54 @@ class Incoming(unittest.TestCase):
             self.assertEqual(status, 2, name)
             self.assertIn(name.split("/")[-1], err)
             os.unlink(path)
+
+    def test_an_upstream_remote_that_fetches_from_elsewhere_stops_the_check(self):
+        # Review of w2, 3b: git fetches from the first of two addresses, and insteadOf rewrites it
+        fork, foreign = self.fork_with_a_foreign_commit()
+        user_config = os.path.join(self.home, ".gitconfig")
+        self.cmd.USER_CONFIGS = [user_config]
+        for where, args in (("two addresses", ["remote.upstream.url"]),
+                            ("insteadOf", [f"url.{fork}.insteadOf", self.upstream]),
+                            ("insteadOf of the user", [f"url.{fork}.insteadOf", self.upstream])):
+            if where == "two addresses":
+                git(self.checkout, "config", "--replace-all", "remote.upstream.url", fork)
+                git(self.checkout, "config", "--add", "remote.upstream.url", self.upstream)
+            elif where == "insteadOf":
+                git(self.checkout, "config", *args)
+            else:
+                git(self.checkout, "config", "--file", user_config, *args)
+            git(self.checkout, "-c", "protocol.file.allow=always", "fetch", "-q", "upstream") \
+                if where != "insteadOf of the user" else None
+            status, out, err = self.check("upstream/main")
+            self.assertEqual(status, 2, (where, out, err))
+            self.assertIn("upstream", err)
+            # back to one address, no rewrite
+            git(self.checkout, "config", "--replace-all", "remote.upstream.url", self.upstream)
+            subprocess.run(["git", "config", "--unset-all", f"url.{fork}.insteadOf"], cwd=self.checkout,
+                           env=GIT_ENV, capture_output=True)
+            if os.path.exists(user_config):
+                os.unlink(user_config)
+        # A push address changes nothing of what is fetched
+        git(self.checkout, "config", "remote.upstream.pushurl", fork)
+        self.assertEqual(self.check("main")[0], 0)
+
+    def test_a_legacy_remote_file_stops_the_check(self):
+        # Review of w2, 3a: a remote of .git/remotes/ that git's configuration never shows
+        fork, foreign = self.fork_with_a_foreign_commit()
+        for folder, text in (("remotes", f"URL: {fork}\nPull: refs/heads/*:refs/remotes/upstream/old/*\n"),
+                             ("branches", f"{fork}#main\n")):
+            path = os.path.join(self.checkout, ".git", folder, "old")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            if folder == "remotes":
+                git(self.checkout, "fetch", "-q", "old")
+            status, out, err = self.check("upstream/old/main" if folder == "remotes" else "main")
+            self.assertEqual(status, 2, (folder, out, err))
+            self.assertIn(f".git/{folder}", err)
+            os.unlink(path)
+        os.makedirs(os.path.join(self.checkout, ".git", "branches"), exist_ok=True)   # empty: no stop
+        self.assertEqual(self.check("main")[0], 0)
 
     def test_the_check_changes_nothing_in_the_repository(self):
         self.branch("topic")
@@ -477,6 +569,95 @@ class Incoming(unittest.TestCase):
         status, out, err = self.check("topic")
         self.assertEqual(status, 2)
         self.assertIn("more than 2 commits", err)
+
+
+class TwoRepositories(Incoming):
+    """A machine with two repositories (change w2-several-repositories, requirement "werkstatt-incoming
+    judges by the checkout it runs in"): ~/project from its upstream, ~/lib from another."""
+
+    def setUp(self):
+        super().setUp()
+        self.lib_upstream = os.path.join(self.tmp, "lib-upstream")
+        os.mkdir(self.lib_upstream)
+        git(self.lib_upstream, "init", "-q", "-b", "main")
+        self.commit(self.lib_upstream, "lib: first")
+        self.lib = os.path.join(self.tmp, "lib")
+        git(self.tmp, "clone", "-q", "-o", "upstream", self.lib_upstream, self.lib)
+        with open(self.record, "a") as f:
+            f.write(f"upstream_2={self.lib_upstream}\nfork_2=https://github.com/egg-bot/lib\n"
+                    f"checkout_2={self.lib}\nupstream_is_bot_fork_2=no\n")
+        self.cmd.ACCEPTED = os.path.join(self.home, ".local", "state", "werkstatt", "accepted-tips")
+
+    def test_a_commit_of_another_upstream_is_foreign(self):
+        # The guard's harmless input, "egg: other upstream"
+        egg = self.commit(self.lib_upstream, "egg: other upstream")
+        git(self.checkout, "remote", "add", "lib", self.lib_upstream)
+        git(self.checkout, "fetch", "-q", "lib")
+        self.branch("topic")
+        git(self.checkout, "merge", "-q", "--allow-unrelated-histories", "-m", "merge lib", "lib/main")
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1, out)
+        self.assertIn(f"foreign commit {egg}", out)
+        self.assertIn("egg: other upstream", out)
+        # In lib's own checkout the same commit is from upstream
+        git(self.lib, "fetch", "-q", "upstream")
+        status, out, _ = self.run_cmd("upstream/main", cwd=self.lib)
+        self.assertEqual(status, 0, out)
+        self.assertIn("1 from upstream", out)
+
+    def test_outside_every_checkout_or_in_a_submodule_status_2_names_the_checkouts(self):
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.mkdir(elsewhere)
+        git(self.checkout, "-c", "protocol.file.allow=always", "submodule", "add", "-q", self.lib_upstream,
+            "crawler")
+        for cwd in (elsewhere, os.path.join(self.checkout, "crawler"), self.home):
+            for argv in (["main"], ["--accept", "a" * 40, "--because", "yes"]):
+                status, out, err = self.run_cmd(*argv, cwd=cwd)
+                self.assertEqual(status, 2, (cwd, out, err))
+                self.assertIn(self.checkout, err)
+                self.assertIn(self.lib, err)
+        self.assertIsNone(self.accepted_list())
+
+    def test_in_a_worktree_of_a_checkout_it_judges_by_that_checkout(self):
+        worktree = os.path.join(self.tmp, "project-wt")
+        git(self.checkout, "worktree", "add", "-q", "-b", "wt", worktree, "upstream/main")
+        git(self.checkout, "branch", "-q", "topic", "upstream/main")
+        foreign = self.commit(worktree, "foreign in the worktree")
+        git(self.checkout, "checkout", "-q", "main")
+        status, out, _ = self.run_cmd("wt", cwd=self.checkout)
+        self.assertEqual(status, 1, out)
+        self.assertIn(foreign, out)
+        git(worktree, "checkout", "-q", "topic")
+        status, out, _ = self.run_cmd("wt", cwd=worktree)
+        self.assertEqual(status, 1, out)
+        self.assertIn(foreign, out)
+
+    def test_an_accepted_tip_counts_only_in_its_checkout(self):
+        git(self.lib, "checkout", "-q", "-b", "topic")
+        tip = self.commit(self.lib, "the principal's honest commit in lib")
+        git(self.lib, "checkout", "-q", "main")
+        status, out, _ = self.run_cmd("--accept", tip, "--because", "take lib's topic", cwd=self.lib)
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.run_cmd("topic", cwd=self.lib)[0], 0)
+        # Fetched into ~/project, the same commit is foreign there
+        git(self.checkout, "remote", "add", "lib", self.lib)
+        git(self.checkout, "fetch", "-q", "lib")
+        self.branch("topic")
+        git(self.checkout, "merge", "-q", "--allow-unrelated-histories", "-m", "merge", "lib/topic")
+        status, out, _ = self.check("topic")
+        self.assertEqual(status, 1, out)
+        self.assertIn(tip, out)
+
+    def test_the_note_on_the_bots_fork_is_the_checkouts_own(self):
+        with open(self.record) as f:
+            text = f.read()
+        with open(self.record, "w") as f:
+            f.write(text.replace("upstream_is_bot_fork_2=no", "upstream_is_bot_fork_2=yes"))
+        _, out, _ = self.check("main")
+        self.assertNotIn("bot's fork", out)
+        git(self.lib, "fetch", "-q", "upstream")
+        _, out, _ = self.run_cmd("upstream/main", cwd=self.lib)
+        self.assertIn("bot's fork", out.splitlines()[0])
 
 
 if __name__ == "__main__":

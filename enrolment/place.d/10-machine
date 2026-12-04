@@ -1,27 +1,33 @@
 #!/usr/bin/python3 -I
-"""10-machine --vm NAME --commit ID --checkout PATH --upstream URL [--params FILE] [--claude-token-stdin]
+"""10-machine --vm NAME --commit ID --checkout PATH --upstream URL [--checkout PATH --upstream URL ...]
+           [--params FILE] [--claude-token-stdin]
 
 The enrolment's placing step for the machine itself (change 6-enrolment-machine-half). Run as root
 by the machine half (enrolment/enrol) with sudo, with the values of row I3 of the enrolment
-interface; the machine's user is the one sudo names (SUDO_USER). In this order it places:
+interface; the machine's user is the one sudo names (SUDO_USER). One --checkout/--upstream pair
+per repository of the machine, the primary first (change w2-several-repositories, D5); two
+repositories with the same name stop it before anything is placed. In this order it places:
 
-  /etc/werkstatt/enrolment       the record: the machine's name, Werkstatt's commit, upstream, the
-                                 fork, the checkout, whether upstream is the bot's fork, the date
+  /etc/werkstatt/enrolment       the record: the machine's name, Werkstatt's commit and the date
+                                 once; per repository upstream, the fork, the checkout and whether
+                                 upstream is the bot's fork, the first as upstream=, fork=,
+                                 checkout=, upstream_is_bot_fork=, the n-th with the suffix _n
+                                 (upstream_2=, ...)
   the bot's identity             git's user.name and user.email of the machine's user, from the
                                  parameters bot_name and bot_email
   a signing key                  ~/.ssh/werkstatt-signing-key, ed25519 without a passphrase, made
                                  when there is none; git signs every commit and tag with it
   /etc/werkstatt/own-key         its public key, as a line of git's allowed-signers file
   /usr/local/bin/werkstatt-incoming, /usr/local/bin/werkstatt-done
-  the checkout's remotes         origin the bot's fork, https://github.com/<bot_login>/<name of
+  each checkout's remotes        origin the bot's fork, https://github.com/<bot_login>/<name of
                                  upstream's repository>, as gh's default repository; upstream the
-                                 URL of --upstream, fetched. When upstream is a repository of
+                                 URL of its --upstream, fetched. When upstream is a repository of
                                  bot_login, both name that one repository.
 
 Parameters (the file of --params, lines name=value): bot_name, bot_email and bot_login, all three
 needed; when one is missing, nothing is set. It reads nothing from standard input.
 
-Exit status 0 when placed; 3 when everything but the checkout's remotes was placed because the
+Exit status 0 when placed; 3 when everything but a checkout's remotes was placed because that
 checkout does not exist yet; 1 when it stopped; 2 on wrong arguments.
 """
 import argparse
@@ -206,19 +212,39 @@ def signing_key(m):
     return key, parts[0] + " " + parts[1], made
 
 
-def place(*, vm, commit, checkout, upstream, params, user, home, date):
-    for name, value in (("--vm", vm), ("--commit", commit), ("--checkout", checkout),
-                        ("--upstream", upstream), ("--params", params or "")):
+def repositories(pairs, bot_login):
+    """Per pair (checkout, upstream, fork, bot_fork, name), each checked; two of one name, or of one
+    upstream or checkout, stop: the fork would be the same BOT/<name>, the checkout ~/<name>."""
+    out, seen = [], {}
+    for checkout, upstream in pairs:
+        on_github = github_address(upstream)   # first: a GitHub address in another form is named as such
+        if not any(form.fullmatch(upstream) for form in REMOTE_FORMS):
+            raise Refused("--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
+                          "absolute path, as devvm's create --from does")
+        bot_fork = on_github is not None and on_github[0].lower() == bot_login.lower()
+        name = on_github[1] if on_github else repository_name(upstream)
+        fork = upstream if bot_fork else f"https://github.com/{bot_login}/{name}"
+        keys = {("name", name.lower()), ("name", os.path.basename(checkout.rstrip("/")).lower()),
+                ("upstream", upstream), ("checkout", checkout)}
+        for what, key in sorted(keys):
+            if (what, key) in seen:
+                raise Refused(f"the repositories {printable(seen[(what, key)])} and {printable(upstream)} have the "
+                              f"same {what} ({printable(key)}): their fork or checkout would be one. Two machines, "
+                              "each with its own name, can work on them")
+        seen.update({k: upstream for k in keys})
+        out.append((checkout, upstream, fork, bot_fork, name))
+    return out
+
+
+def place(*, vm, commit, pairs, params, user, home, date):
+    for name, value in (("--vm", vm), ("--commit", commit), ("--params", params or ""),
+                        *(("--checkout", c) for c, _ in pairs), *(("--upstream", u) for _, u in pairs)):
         if any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise Refused(f"{name} holds a control character, such as a line break")
-    on_github = github_address(upstream)   # first: a GitHub address in another form is named as such
-    if not any(form.fullmatch(upstream) for form in REMOTE_FORMS):
-        raise Refused("--upstream takes https://HOST/PATH, ssh://[USER@]HOST/PATH, USER@HOST:PATH or an "
-                      "absolute path, as devvm's create --from does")
+    for _, upstream in pairs:
+        github_address(upstream)
     bot_name, bot_email, bot_login = parameters(params)
-    bot_fork = on_github is not None and on_github[0].lower() == bot_login.lower()
-    name = on_github[1] if on_github else repository_name(upstream)
-    fork = upstream if bot_fork else f"https://github.com/{bot_login}/{name}"
+    repos = repositories(pairs, bot_login)
     m = Machine(user, home)
     out = []
 
@@ -226,8 +252,12 @@ def place(*, vm, commit, checkout, upstream, params, user, home, date):
         return os.path.join(ROOT, rel)
 
     make_dir(at("etc/werkstatt"))
-    record = {"vm": vm, "commit": commit, "upstream": upstream, "fork": fork, "checkout": checkout,
-              "upstream_is_bot_fork": "yes" if bot_fork else "no", "bot_login": bot_login, "enrolled": date}
+    record = {"vm": vm, "commit": commit}
+    for n, (checkout, upstream, fork, bot_fork, _) in enumerate(repos, 1):
+        suffix = "" if n == 1 else f"_{n}"
+        record.update({"upstream" + suffix: upstream, "fork" + suffix: fork, "checkout" + suffix: checkout,
+                       "upstream_is_bot_fork" + suffix: "yes" if bot_fork else "no"})
+    record.update({"bot_login": bot_login, "enrolled": date})
     write_file(at(RECORD), "".join(f"{k}={v}\n" for k, v in record.items()).encode(), 0o644)
     out.append(f"Placed /{RECORD}.")
 
@@ -248,33 +278,42 @@ def place(*, vm, commit, checkout, upstream, params, user, home, date):
             write_file(at(rel), f.read(), 0o755)
     out.append("Placed werkstatt-incoming and werkstatt-done in /usr/local/bin.")
 
-    if not os.path.isdir(os.path.join(checkout, ".git")):
-        out.append(f"Skipped, as there is no checkout at {printable(checkout)}: the remotes origin and "
-                   "upstream and gh's default repository.")
-        return SKIPPED_NO_CHECKOUT, out
-    remotes = m.run("git", "-C", checkout, "remote", what="git remote").split()
-    for name, url in (("origin", fork), ("upstream", upstream)):
-        verb = "set-url" if name in remotes else "add"
-        m.run("git", "-C", checkout, "remote", verb, name, url, what=f"git remote {verb} {name}")
-    m.run("git", "-C", checkout, "config", "--replace-all", "remote.origin.gh-resolved", "base",
-          what="setting gh's default repository")
-    m.run("git", "-C", checkout, "fetch", "--quiet", "upstream", what="git fetch upstream", timeout=FETCH_SECONDS)
-    out.append(f"The checkout's remotes: origin {printable(fork)} (gh's default repository), upstream "
-               f"{printable(upstream)}, fetched.")
-    if bot_fork:
-        out.append("Upstream is the bot's fork: origin and upstream name that one repository.")
-    return 0, out
+    status = 0
+    for checkout, upstream, fork, bot_fork, _ in repos:
+        if not os.path.isdir(os.path.join(checkout, ".git")):
+            out.append(f"Skipped, as there is no checkout at {printable(checkout)}: the remotes origin and "
+                       "upstream and gh's default repository.")
+            status = SKIPPED_NO_CHECKOUT
+            continue
+        remotes = m.run("git", "-C", checkout, "remote", what="git remote").split()
+        for name, url in (("origin", fork), ("upstream", upstream)):
+            verb = "set-url" if name in remotes else "add"
+            m.run("git", "-C", checkout, "remote", verb, name, url, what=f"git remote {verb} {name}")
+        m.run("git", "-C", checkout, "config", "--replace-all", "remote.origin.gh-resolved", "base",
+              what="setting gh's default repository")
+        m.run("git", "-C", checkout, "fetch", "--quiet", "upstream", what="git fetch upstream",
+              timeout=FETCH_SECONDS)
+        out.append(f"The remotes of {printable(checkout)}: origin {printable(fork)} (gh's default repository), "
+                   f"upstream {printable(upstream)}, fetched.")
+        if bot_fork:
+            out.append("Upstream is the bot's fork: origin and upstream name that one repository.")
+    return status, out
 
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="10-machine")
     parser.add_argument("--vm", required=True)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--checkout", required=True)
-    parser.add_argument("--upstream", required=True)
+    parser.add_argument("--checkout", required=True, action="append")
+    parser.add_argument("--upstream", required=True, action="append")
     parser.add_argument("--params")
     parser.add_argument("--claude-token-stdin", action="store_true", help="not read by this step")
     args = parser.parse_args(argv)
+    order = [a for a in argv if a in ("--checkout", "--upstream")]
+    if order != ["--checkout", "--upstream"] * (len(order) // 2) or len(order) % 2:
+        print(f"{STEP}: --checkout and --upstream come in pairs; nothing placed.", file=sys.stderr)
+        return 2
+    pairs = list(zip(args.checkout, args.upstream))
     user = os.environ.get("SUDO_USER", "")
     if os.geteuid() != 0 and ROOT == "/":
         print(f"{STEP}: must run as root (the machine half runs it with sudo); nothing placed.", file=sys.stderr)
@@ -283,12 +322,12 @@ def main(argv):
         print(f"{STEP}: SUDO_USER names no user other than root; run it through the machine half.",
               file=sys.stderr)
         return 1
-    if not os.path.isabs(args.checkout):
+    if not all(os.path.isabs(c) for c, _ in pairs):
         print(f"{STEP}: --checkout must be an absolute path; nothing placed.", file=sys.stderr)
         return 2
     os.umask(0o022)
     try:
-        status, lines = place(vm=args.vm, commit=args.commit, checkout=args.checkout, upstream=args.upstream,
+        status, lines = place(vm=args.vm, commit=args.commit, pairs=pairs,
                               params=args.params, user=user, home=user_home(user),
                               date=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
     except (Refused, OSError, KeyError) as e:

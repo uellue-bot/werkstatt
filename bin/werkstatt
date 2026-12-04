@@ -1,19 +1,20 @@
 #!/usr/bin/env -S python3 -I
-"""werkstatt init | werkstatt create -n NAME --from https://github.com/OWNER/REPO
+"""werkstatt init | create -n NAME --from URL [--add-repo URL ...] | add -n NAME --add-repo URL ...
 
 Sets up agent machines for Werkstatt from the workstation.
 
-  werkstatt init      log in once as the bot (gh's browser login, kept apart from yours in
-                      ~/.config/werkstatt/gh/) and write the settings,
+  werkstatt init      take the bot's administrative token (a classic token with the scope
+                      repo, kept in ~/.config/werkstatt/bot-token) and write the settings,
                       ~/.config/werkstatt/site.env and enrol-params
-  werkstatt create    prepare the bot's fork of a public repository, make the agent machine
+  werkstatt create    prepare the bot's fork of each public repository, make the agent machine
                       with devvm, enrol it, put its GitHub token in, run werkstatt-done
+  werkstatt add       bring one more repository into an existing agent machine
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
 which account, and asks [y/N]: only y goes on. Nothing is deleted; after a stop, run the
 same command again and it goes on.
 
-  werkstatt init --help, werkstatt create --help: what each does.
+  werkstatt init --help, create --help, add --help: what each does.
 First: werkstatt init
 """
 import datetime
@@ -46,20 +47,38 @@ Undo: rm ~/.config/werkstatt/bot-token, and as the bot delete the token on GitHu
 Next: werkstatt create -n NAME --from https://github.com/OWNER/REPO
 """
 
-HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO
+HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO [--add-repo URL ...]
                  [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE]
 
-For an existing public repository (upstream): asks the parameters [name] [from] [werkstatt]
-[claude-token], then, each step asked [y/N]: as the bot [fork] it to BOT/REPO, [issues] on,
-[invite] you with write access, as you [accept] it, as the bot [limit] comments to
-collaborators for six months and make the label [label] idea; [token]: a link to GitHub's
-form for the machine's token (open it as the bot, choose "Only select repositories" and the
-fork), then paste the token (not shown); [machine] devvm create --agent --from, [enrol]
-devvm setup-dev with the enrolment at the resolved commit, [token-in] the token into the
-machine on standard input; then werkstatt-done runs in the machine.
-A step found done is said and not asked. A repository BOT/REPO that is not the fork of
-upstream stops it before any step. Nothing is deleted: run the same command again to go on.
-Not checked: the token's reach beyond the fork (set on GitHub's form).
+--from names the primary repository, whose .devvm/ defines the machine; --add-repo each further
+public repository (upstream), cloned only. Asks [name] [from] [werkstatt] [claude-token], then
+[rules OWNER/REPO] per repository: its CLAUDE.md as rules of the sessions (default yes for your
+own repositories, no for others'). Each step asked [y/N], per repository: as the bot [fork] it
+to BOT/REPO, [issues] on, [invite] you, as you [accept], as the bot [limit] comments and make
+the [label] idea. [token]: a link to GitHub's form for the machine's one token (open it as the
+bot, choose "Only select repositories" and every fork listed), then paste it (not shown);
+[machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
+setup-dev, [token-in] the token into the machine; then werkstatt-done runs there.
+Two repositories of one name are refused; several machines may work on one repository, each
+with its own name. A step found done is said and not asked. Nothing is deleted: run the same
+command again to go on. Not checked: the token's reach beyond the forks.
+
+Next: devvm -n NAME ssh, then werkstatt-claude
+"""
+
+HELP_ADD = """werkstatt add -n NAME --add-repo https://github.com/OWNER/REPO [--add-repo URL ...]
+
+Brings further public repositories into the agent machine NAME, made by werkstatt create.
+Asks [rules OWNER/REPO] per new repository, then each step [y/N]: the steps on GitHub of create
+per repository ([fork] ... [label]); [token] only when the machine's token does not reach a
+new fork: a link for a new token for all the machine's forks, pasted once, checked against
+each, sent in at [token-in] in place of the old one, which the bot then deletes; [add-work]
+per repository (devvm add-work), [enrol] the enrolment again with every repository, at the
+commit devvm stored for the machine; then werkstatt-done runs there.
+The machine's primary upstream, or another upstream of a name the machine holds, is refused;
+an upstream added before is found done. Nothing is deleted: run the same command again to go on.
+A submodule of one repository whose project is added is pointed at the added checkout
+(undo: git -C OUTER submodule update -- PATH).
 
 Next: devvm -n NAME ssh, then werkstatt-claude
 """
@@ -536,10 +555,62 @@ def init(argv):
 # --- create ---------------------------------------------------------------------------------------
 
 def upstream_why(url):
-    if UPSTREAM.fullmatch(url) and not url.endswith("/.git") and UPSTREAM.fullmatch(url).group(2):
+    m = UPSTREAM.fullmatch(url)
+    if m and not url.endswith("/.git") and m.group(2) and len(m.group(1)) <= 39 and len(m.group(2)) <= 100:
         return None
     return ("an upstream is taken only as https://github.com/OWNER/REPO (with or without .git), OWNER and REPO "
             "in letters, digits, . _ - and not starting with - or .")
+
+
+def repo_name(url):
+    """The repository's name in an upstream of the form UPSTREAM: it names the fork BOT/<name> and the
+    checkout ~/<name> in the machine."""
+    return UPSTREAM.fullmatch(url).group(2)
+
+
+def same_name(urls):
+    """The first two upstreams whose repository names are the same, letters compared without case, or
+    None."""
+    seen = {}
+    for url in urls:
+        key = repo_name(url).lower()
+        if key in seen:
+            return seen[key], url
+        seen[key] = url
+    return None
+
+
+def same_name_why(a, b):
+    return (f"{a} and {b} have the same name: their fork (BOT/{repo_name(b)}) and their checkout in the machine "
+            f"(~/{repo_name(b)}) would both be {repo_name(b)}. Two machines, each with its own name (-n), can work "
+            "on them. Nothing was made.")
+
+
+def one_form(url):
+    """An upstream in one form, for comparing: without .git and in lower case (GitHub's names have no case)."""
+    url = url[:-4] if url.endswith(".git") else url
+    return url.lower()
+
+
+class Repo:
+    """One repository of the machine: its upstream, and what GitHub says of it and of its fork."""
+
+    def __init__(self, upstream, primary=False):
+        self.upstream, self.primary = upstream, primary
+        m = UPSTREAM.fullmatch(upstream)
+        self.owner, self.repo = m.group(1), m.group(2)
+        self.up_full = f"{self.owner}/{self.repo}"
+        self.fork_full = None
+        self.up_id = self.owner_id = None
+        self.own = False
+        self.fork = None
+        self.rules = None
+        self.limit_line = None
+
+    @property
+    def tag(self):
+        """How a question names the repository's steps: by its fork, once known."""
+        return self.fork_full or self.up_full
 
 
 def resolve(source, bot_login):
@@ -582,17 +653,25 @@ class Create:
         self.exists = []       # what was found or made, for the last lines after a stop
         self.made = False
         self.token_pasted = False
-        self.limit_line = None
         self.token_end = None
+        self.token_seen = False
         self.vm_exists = False
+        self.added = []        # the upstreams of --add-repo, in the order given
+        self.repos = []        # Repo per repository of the machine, the primary first
+        self.cloned = set()    # added upstreams devvm lists as cloned, in one form
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
+        for url in self.added:
+            cmd += ["--add-repo", url]
         if self.source != self.s["WERKSTATT_ENROL_SOURCE"]:
             cmd += ["--werkstatt", self.source]
         if self.claude_token:
             cmd += ["--claude-token-file", self.claude_token]
         return shlex.join(cmd)
+
+    def forks(self):
+        return [r.fork_full for r in self.repos]
 
     def stopped(self, message, status):
         say(message)
@@ -644,185 +723,230 @@ class Create:
         self.claude_token = ask("claude-token", "The Claude token's file (Enter: none; the enrolment says how to hand one over)",
                                 claude_token, token_file_why) or None
 
-    def look_up(self):
-        m = UPSTREAM.fullmatch(self.upstream)
-        owner, repo = m.group(1), m.group(2)
-        status, _, data = gh_api("bot", f"repos/{owner}/{repo}")
+    def look_up(self, r):
+        status, _, data = gh_api("bot", f"repos/{r.up_full}")
         if status == 404:
-            raise Stop(f"GitHub knows no such repository, as seen by the bot: {owner}/{repo}. Nothing was made.")
-        data = ok((status, None, data), f"repos/{owner}/{repo}")
+            raise Stop(f"GitHub knows no such repository, as seen by the bot: {r.up_full}. Nothing was made.")
+        data = ok((status, None, data), f"repos/{r.up_full}")
         if data.get("private"):
-            raise Stop(f"{owner}/{repo} is private: a private upstream is not supported yet "
+            raise Stop(f"{r.up_full} is private: a private upstream is not supported yet "
                        "(uellue-bot/werkstatt#29). Nothing was made.")
         name = data.get("name", "")
-        if not re.fullmatch(OWNER_REPO, name or "") or not isinstance(data.get("id"), int):
-            raise Stop(f"GitHub's answer for {owner}/{repo} names no repository in a form werkstatt takes.")
-        self.up_full, self.up_id = f"{owner}/{repo}", data["id"]
-        self.fork_full = f"{self.bot}/{name}"
-        self.own = (data.get("owner") or {}).get("id") == self.bot_id
-        if self.own:
-            say(f"{self.up_full} is the bot's own repository: upstream and the work repository are one. The "
-                "enrolment records it, the session's rules come from it, and werkstatt-done does not check a push "
-                "to upstream. Nothing is refused.")
-            self.fork = data
+        if not re.fullmatch(OWNER_REPO, name or "") or len(name) > 100 or not isinstance(data.get("id"), int):
+            raise Stop(f"GitHub's answer for {r.up_full} names no repository in a form werkstatt takes.")
+        r.up_id = data["id"]
+        r.owner_id = (data.get("owner") or {}).get("id")
+        r.fork_full = f"{self.bot}/{name}"
+        r.own = r.owner_id == self.bot_id
+        if r.own:
+            r.fork_full = r.up_full
+            say(f"{r.up_full} is the bot's own repository: upstream and the work repository are one. The "
+                "enrolment records it, the session's rules come from it if you say so, and werkstatt-done does not "
+                "check a push to upstream. Nothing is refused.")
+            r.fork = data
             return
-        status, _, fork = gh_api("bot", f"repos/{self.fork_full}")
+        status, _, fork = gh_api("bot", f"repos/{r.fork_full}")
         if status == 404:
-            self.fork = None
+            r.fork = None
             return
-        fork = ok((status, None, fork), f"repos/{self.fork_full}")
-        if not self.is_the_fork(fork):
+        fork = ok((status, None, fork), f"repos/{r.fork_full}")
+        if not self.is_the_fork(r, fork):
             parent = (fork.get("parent") or {}).get("full_name")
             what = f"a fork of {shown(parent)}" if fork.get("fork") and parent else "no fork, with no parent"
-            raise Stop(f"{self.fork_full} exists and is not the bot's fork of {self.up_full}: GitHub reports it as "
+            raise Stop(f"{r.fork_full} exists and is not the bot's fork of {r.up_full}: GitHub reports it as "
                        f"{what}; its description: {shown(fork.get('description') or '')}. Nothing was made, on "
-                       f"GitHub or here. Rename or remove {self.fork_full} as the bot, or choose another upstream.")
-        self.fork = fork
+                       f"GitHub or here. Rename or remove {r.fork_full} as the bot, or choose another upstream.")
+        r.fork = fork
 
-    def is_the_fork(self, fork):
-        return bool(fork.get("fork")) and (fork.get("parent") or {}).get("id") == self.up_id
+    def is_the_fork(self, r, fork):
+        return bool(fork.get("fork")) and (fork.get("parent") or {}).get("id") == r.up_id
 
-    def step_fork(self):
-        if self.own:
+    def check_forks_differ(self):
+        """GitHub's names of the repositories, which name the forks, may differ from the addresses (a
+        renamed repository): two forks of one name stop here too."""
+        seen = {}
+        for r in self.repos:
+            key = r.fork_full.split("/", 1)[1].lower()
+            if key in seen:
+                raise Stop(same_name_why(seen[key].upstream, r.upstream))
+            seen[key] = r
+
+    def ask_rules(self, r, default=None):
+        """[rules OWNER/REPO]: whether the repository's CLAUDE.md is placed as rules of the sessions;
+        default yes when GitHub names your account number as its owner, else no (decision 10)."""
+        if default is None:
+            default = "yes" if r.owner_id == self.me_id else "no"
+        whose = "yours" if r.owner_id == self.me_id else "not yours"
+        answer = ask(f"rules {r.up_full}", f"Place the CLAUDE.md of {r.up_full} ({whose}) as rules of every session "
+                     "in the machine, yes or no", default,
+                     lambda v: None if v in ("yes", "no") else "yes or no")
+        r.rules = answer == "yes"
+
+    def step_fork(self, r):
+        if r.own:
             return
-        if self.fork is not None:
-            say(f"[fork] {self.fork_full} is the bot's fork of {self.up_full}: done.")
-            self.exists.append(f"the fork {self.fork_full}")
+        tag = f"fork {r.fork_full}"
+        if r.fork is not None:
+            say(f"[{tag}] {r.fork_full} is the bot's fork of {r.up_full}: done.")
+            self.exists.append(f"the fork {r.fork_full}")
             return
-        confirm("fork", f"Fork {self.up_full} as {self.fork_full}, as {self.bot}?")
-        ok(gh_api("bot", f"repos/{self.up_full}/forks", "POST"), "the fork")
+        confirm(tag, f"Fork {r.up_full} as {r.fork_full}, as {self.bot}?")
+        ok(gh_api("bot", f"repos/{r.up_full}/forks", "POST"), "the fork")
         self.made = True
         import time
         deadline = time.monotonic() + FORK_WAIT
         while True:
-            status, _, fork = gh_api("bot", f"repos/{self.fork_full}")
-            if status == 200 and self.is_the_fork(fork):
+            status, _, fork = gh_api("bot", f"repos/{r.fork_full}")
+            if status == 200 and self.is_the_fork(r, fork):
                 break
             if status == 200:
-                raise Stop(f"{self.fork_full} is there and is not the fork of {self.up_full}.")
+                raise Stop(f"{r.fork_full} is there and is not the fork of {r.up_full}.")
             if time.monotonic() > deadline:
-                raise Stop(f"GitHub did not report {self.fork_full} as the fork of {self.up_full} within "
+                raise Stop(f"GitHub did not report {r.fork_full} as the fork of {r.up_full} within "
                            f"{FORK_WAIT // 60} minutes; run the same command again later.")
             time.sleep(FORK_POLL)
-        self.fork = fork
-        self.exists.append(f"the fork {self.fork_full}")
-        say(f"[fork] {self.fork_full} made.")
+        r.fork = fork
+        self.exists.append(f"the fork {r.fork_full}")
+        say(f"[{tag}] {r.fork_full} made.")
 
-    def step_issues(self):
-        fork = ok(gh_api("bot", f"repos/{self.fork_full}"), f"repos/{self.fork_full}")
+    def step_issues(self, r):
+        tag = f"issues {r.fork_full}"
+        fork = ok(gh_api("bot", f"repos/{r.fork_full}"), f"repos/{r.fork_full}")
         if fork.get("has_issues"):
-            say(f"[issues] Issues are on in {self.fork_full}: done.")
+            say(f"[{tag}] Issues are on in {r.fork_full}: done.")
         else:
-            confirm("issues", f"Switch Issues on in {self.fork_full}, as {self.bot}?")
-            ok(gh_api("bot", f"repos/{self.fork_full}", "PATCH", [("-F", "has_issues=true")]), "Issues on")
+            confirm(tag, f"Switch Issues on in {r.fork_full}, as {self.bot}?")
+            ok(gh_api("bot", f"repos/{r.fork_full}", "PATCH", [("-F", "has_issues=true")]), "Issues on")
             self.made = True
-        self.exists.append("Issues on")
+        self.exists.append(f"Issues on in {r.fork_full}")
 
-    def step_invite_accept(self):
-        status, _, _ = gh_api("bot", f"repos/{self.fork_full}/collaborators/{self.me}")
+    def step_invite_accept(self, r):
+        invite, accept = f"invite {r.fork_full}", f"accept {r.fork_full}"
+        status, _, _ = gh_api("bot", f"repos/{r.fork_full}/collaborators/{self.me}")
         if status == 204:
-            say(f"[invite] {self.me} is a collaborator of {self.fork_full}: done.")
-            say("[accept] done.")
-            self.exists.append(f"{self.me} a collaborator")
+            say(f"[{invite}] {self.me} is a collaborator of {r.fork_full}: done.")
+            say(f"[{accept}] done.")
+            self.exists.append(f"{self.me} a collaborator of {r.fork_full}")
             return
-        invitations = ok(gh_api("bot", f"repos/{self.fork_full}/invitations"), "the invitations") or []
+        invitations = ok(gh_api("bot", f"repos/{r.fork_full}/invitations"), "the invitations") or []
         if any((i.get("invitee") or {}).get("id") == self.me_id for i in invitations):
-            say(f"[invite] {self.me} is invited to {self.fork_full}: done.")
+            say(f"[{invite}] {self.me} is invited to {r.fork_full}: done.")
         else:
-            confirm("invite", f"Invite {self.me} to {self.fork_full} with write access, as {self.bot}?")
-            ok(gh_api("bot", f"repos/{self.fork_full}/collaborators/{self.me}", "PUT", [("-f", "permission=push")]),
+            confirm(invite, f"Invite {self.me} to {r.fork_full} with write access, as {self.bot}?")
+            ok(gh_api("bot", f"repos/{r.fork_full}/collaborators/{self.me}", "PUT", [("-f", "permission=push")]),
                "the invitation")
             self.made = True
-        self.exists.append(f"an open invitation of {self.me} to {self.fork_full}")
+        self.exists.append(f"an open invitation of {self.me} to {r.fork_full}")
         mine = ok(gh_api("principal", "user/repository_invitations"), "your invitations") or []
-        found = [i for i in mine if (i.get("repository") or {}).get("id") == self.fork.get("id")
+        found = [i for i in mine if (i.get("repository") or {}).get("id") == r.fork.get("id")
                  and isinstance(i.get("id"), int)]
         if not found:
-            raise Stop(f"GitHub shows you no invitation to {self.fork_full}; accept it in the browser, then run the "
+            raise Stop(f"GitHub shows you no invitation to {r.fork_full}; accept it in the browser, then run the "
                        "same command again.")
         try:
-            confirm("accept", f"Accept the invitation to {self.fork_full}, as {self.me}?")
+            confirm(accept, f"Accept the invitation to {r.fork_full}, as {self.me}?")
         except Stop:
-            raise Stop(f"Stopped at [accept]. The invitation is open; the limit comes after it is accepted (with the "
-                       "limit set and the invitation open, your own comments on the fork would be shut out).")
+            raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
+                       "the limit set and the invitation open, your own comments on the fork would be shut out).")
         ok(gh_api("principal", f"user/repository_invitations/{found[0]['id']}", "PATCH"), "the acceptance")
         self.made = True
-        self.exists[-1] = f"{self.me} a collaborator"
+        self.exists[-1] = f"{self.me} a collaborator of {r.fork_full}"
 
-    def step_limit(self):
-        current = ok(gh_api("bot", f"repos/{self.fork_full}/interaction-limits"), "the limit") or {}
-        what = f"Limit comments on {self.fork_full} to collaborators for six months, as {self.bot}?"
+    def step_limit(self, r):
+        tag = f"limit {r.fork_full}"
+        current = ok(gh_api("bot", f"repos/{r.fork_full}/interaction-limits"), "the limit") or {}
+        what = f"Limit comments on {r.fork_full} to collaborators for six months, as {self.bot}?"
         if current.get("limit"):
             # Review of w1, finding 5: n keeps the current limit and goes on
-            self.limit_line = (f"{self.fork_full}: comments limited ({shown(current.get('limit'))}) until "
-                               f"{shown(current.get('expires_at'))}")
-            say(f"[limit] GitHub reports the limit {shown(current.get('limit'))} on {self.fork_full} until "
+            r.limit_line = (f"{r.fork_full}: comments limited ({shown(current.get('limit'))}) until "
+                            f"{shown(current.get('expires_at'))}")
+            say(f"[{tag}] GitHub reports the limit {shown(current.get('limit'))} on {r.fork_full} until "
                 f"{shown(current.get('expires_at'))}.")
-            print(f"[limit] Set a new limit for six months from now, as {self.bot}? (n keeps this one) [y/N] ",
+            print(f"[{tag}] Set a new limit for six months from now, as {self.bot}? (n keeps this one) [y/N] ",
                   end="", flush=True)
             if read_line().strip() != "y":
-                say("[limit] The current limit stays.")
-                self.exists.append("the limit on comments")
+                say(f"[{tag}] The current limit stays.")
+                self.exists.append(f"the limit on comments on {r.fork_full}")
                 return
         else:
-            confirm("limit", what)
-        status, _, data = gh_api("bot", f"repos/{self.fork_full}/interaction-limits", "PUT",
+            confirm(tag, what)
+        status, _, data = gh_api("bot", f"repos/{r.fork_full}/interaction-limits", "PUT",
                                  [("-f", "limit=collaborators_only"), ("-f", "expiry=six_months")])
         if status == 409:
-            say("[limit] GitHub answered 409: a limit set on the bot's account covers the fork; going on.")
-            self.limit_line = f"{self.fork_full}: comments limited by the limit of the bot's account"
+            say(f"[{tag}] GitHub answered 409: a limit set on the bot's account covers the fork; going on.")
+            r.limit_line = f"{r.fork_full}: comments limited by the limit of the bot's account"
             return
         data = ok((status, None, data), "the limit")
         self.made = True
-        self.limit_line = (f"{self.fork_full}: comments limited to collaborators until "
-                           f"{shown((data or {}).get('expires_at'))}")
-        self.exists.append("the limit on comments")
-        say(f"[limit] {self.limit_line}")
+        r.limit_line = (f"{r.fork_full}: comments limited to collaborators until "
+                        f"{shown((data or {}).get('expires_at'))}")
+        self.exists.append(f"the limit on comments on {r.fork_full}")
+        say(f"[{tag}] {r.limit_line}")
 
-    def step_label(self):
-        status, _, _ = gh_api("bot", f"repos/{self.fork_full}/labels/{LABEL}")
+    def step_label(self, r):
+        tag = f"label {r.fork_full}"
+        status, _, _ = gh_api("bot", f"repos/{r.fork_full}/labels/{LABEL}")
         if status == 200:
-            say(f"[label] The label {LABEL} exists on {self.fork_full}: done.")
+            say(f"[{tag}] The label {LABEL} exists on {r.fork_full}: done.")
         else:
-            confirm("label", f"Make the label {LABEL} on {self.fork_full}, as {self.bot}?")
-            status, _, data = gh_api("bot", f"repos/{self.fork_full}/labels", "POST", [("-f", f"name={LABEL}")])
+            confirm(tag, f"Make the label {LABEL} on {r.fork_full}, as {self.bot}?")
+            status, _, data = gh_api("bot", f"repos/{r.fork_full}/labels", "POST", [("-f", f"name={LABEL}")])
             if status != 422:
                 ok((status, None, data), "the label")
             self.made = True
-        self.exists.append(f"the label {LABEL}")
+        self.exists.append(f"the label {LABEL} on {r.fork_full}")
 
-    def machine_found(self):
+    def github_steps(self, r):
+        self.step_fork(r)
+        self.step_issues(r)
+        self.step_invite_accept(r)
+        self.step_limit(r)
+        self.step_label(r)
+
+    def machine_status(self):
+        """(definition's remote, [(added remote, cloned)], (enrolment's script, remote, commit)) from devvm
+        status, or None when devvm knows no machine of the name."""
         proc = devvm(["-n", self.name, "status"], stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
         if proc.returncode != 0:
-            return
+            return None
         text = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace")
         m = re.search(r"^Definition: \.devvm/ of (\S+) at commit", text, re.M)
-        remote = m.group(1) if m else None
+        added = []
+        for a in re.finditer(r"^Added: +~/\S+, (cloned in the VM from|not cloned: add-work could not clone) "
+                             r"([^\s,]+)(?:, branch \S+)?$", text, re.M):
+            added.append((a.group(2), a.group(1).startswith("cloned")))
+        e = re.search(r"^Enrolment: +(\S+) of (\S+) at commit ([0-9a-f]{40})$", text, re.M)
+        return (m.group(1) if m else None), added, (e.groups() if e else None)
 
-        def norm(u):
-            return re.sub(r"\.git$", "", u or "").lower()
-        if remote is None or norm(remote) != norm(self.upstream):
+    def machine_found(self):
+        found = self.machine_status()
+        if found is None:
+            return
+        remote, added, _ = found
+        if remote is None or one_form(remote) != one_form(self.upstream):
             raise Stop(f"An agent machine {self.name} exists, made from {shown(remote or 'a remote devvm does not name')}, "
                        f"not from {self.upstream}. Choose another name with -n.")
         say(f"[machine] An agent machine {self.name} exists, made from {shown(remote)} (devvm -n {self.name} status).")
         confirm("machine", f"Go on with the agent machine {self.name}?")
         self.vm_exists = True
+        self.cloned = {one_form(u) for u, cloned in added if cloned}
         self.exists.append(f"the agent machine {self.name}")
 
     def token_link(self):
-        q = [("name", self.name), ("description", f"Werkstatt agent machine {self.name}: {self.fork_full}"),
+        q = [("name", self.name), ("description", f"Werkstatt agent machine {self.name}: {', '.join(self.forks())}"),
              ("target_name", self.bot), ("expires_in", "30")]
         q += [(p, "write") for p in WRITE] + [(p, "read") for p in READ]
         return f"{TOKENS_PAGE}/new?{urllib.parse.urlencode(q)}"
 
-    def step_token(self):
-        if self.vm_exists:
-            say(f"[token] A token pasted in an earlier run was not kept. If one was made then and is not needed, "
-                f"the bot deletes it at {TOKENS_PAGE}.")
+    def paste_token(self):
+        """The link for a token that reaches every fork of the machine, and the token pasted once and
+        checked against each; it is kept in self.token until it is sent in."""
+        forks = self.forks()
         say(f"[token] Open this link in the browser profile of {self.bot}:")
         say(self.token_link())
-        say(f"[token] There, under Repository access, choose \"Only select repositories\" and {self.fork_full} "
-            "(the link cannot fill that in); then Generate token and copy it.")
+        say("[token] There, under Repository access, choose \"Only select repositories\" and select "
+            + ("each of these: " if len(forks) > 1 else "") + ", ".join(forks)
+            + " (the link cannot fill that in); then Generate token and copy it.")
         while True:
             token = read_secret("token", f"Paste the token for {self.name} (it is not shown), or an empty line to stop")
             if not token:
@@ -833,11 +957,22 @@ class Create:
                 break
             say(f"[token] {why}; nothing was sent. Paste another one.")
         self.token = token
+        self.token_seen = True
         # permissions.push in GitHub's answer for the fork may be the account's role rather than the
         # token's grant: the documentation of "Get a repository" does not say (read 2026-12-04)
-        say(f"[token] Checked: a fine-grained token of {self.bot}, and GitHub reports push on {self.fork_full}; "
-            "that may be the bot's role on the fork, not what the token grants. werkstatt-done's dry-run push to "
-            "the fork, at the end, checks the grant.")
+        many = "s" if len(forks) > 1 else ""
+        say(f"[token] Checked: a fine-grained token of {self.bot}, and GitHub reports push on {', '.join(forks)}; "
+            f"that may be the bot's role on the fork{many}, not what the token grants. werkstatt-done's dry-run "
+            f"push{'es' if many else ''} to the fork{many}, at the end, check{'' if many else 's'} the grant.")
+        self.say_token_end()
+
+    def step_token(self):
+        if self.vm_exists:
+            say(f"[token] A token pasted in an earlier run was not kept. If one was made then and is not needed, "
+                f"the bot deletes it at {TOKENS_PAGE}.")
+        self.paste_token()
+
+    def say_token_end(self):
         if self.token_end:
             say(f"[token] The token ends on {shown(self.token_end)}.")
             try:
@@ -860,9 +995,13 @@ class Create:
             return f"GitHub does not take this token (answer {status})"
         if data.get("id") != self.bot_id:
             return f"This is not a token of {self.bot}, but of account number {shown(data.get('id'))}"
-        status, _, repo = gh_api("token", f"repos/{self.fork_full}", token=token)
-        if status != 200 or not ((repo or {}).get("permissions") or {}).get("push"):
-            return f"GitHub reports no write access to {self.fork_full} for this token"
+        missing = []
+        for fork in self.forks():
+            status, _, repo = gh_api("token", f"repos/{fork}", token=token)
+            if status != 200 or not ((repo or {}).get("permissions") or {}).get("push"):
+                missing.append(fork)
+        if missing:
+            return f"GitHub reports no write access to {', '.join(missing)} for this token"
         self.token_end = headers.get("github-authentication-token-expiration")
         return None
 
@@ -878,17 +1017,59 @@ class Create:
         self.made = True
         self.exists.append(f"the agent machine {self.name}")
 
-    def step_enrol(self):
+    def step_add_work(self, r):
+        """devvm add-work for an added repository; found done when devvm lists it as cloned."""
+        tag = f"add-work {r.up_full}"
+        if one_form(r.upstream) in self.cloned:
+            say(f"[{tag}] ~/{r.repo} of {r.up_full} is in {self.name} (devvm -n {self.name} status): done.")
+            return
+        confirm(tag, f"Clone {r.up_full} into {self.name}: devvm -n {self.name} add-work {r.upstream}?")
+        proc = devvm(["-n", self.name, "add-work", r.upstream])
+        if proc.returncode != 0:
+            raise Stop(f"devvm add-work ended with status {proc.returncode}.", proc.returncode)
+        self.made = True
+        self.cloned.add(one_form(r.upstream))
+        self.exists.append(f"~/{r.repo} in {self.name}")
+
+    def machine_params(self):
+        """The machine's own parameter file: the enrolment's parameters of enrol-params (rules_ lines
+        there aside) and a line rules_<n>=<upstream> yes|no per repository, n counting them from 1 in
+        the order devvm passes them (change w2-several-repositories, decision 10). Written by create
+        and add, read back by add for the repositories it does not ask about."""
+        return os.path.join(paths()["dir"], "machines", f"{self.name}.params")
+
+    def params_lines(self):
         p = paths()
+        kept = [line for line in kept_params(p["params"]) if not line.partition("=")[0].strip().startswith("rules_")]
+        own = "".join(f"{n}={v}\n" for n, v in own_params(self.s).items())
+        rules = "".join(f"rules_{n}={r.upstream} {'yes' if r.rules else 'no'}\n" for n, r in enumerate(self.repos, 1))
+        return kept, (f"# The enrolment's parameters of agent machine {self.name}, written by werkstatt; no secret.\n"
+                      + own + "".join(line + "\n" for line in kept) + rules)
+
+    def write_machine_params(self, text):
+        folder = os.path.dirname(self.machine_params())
+        if os.path.islink(folder) or os.path.islink(self.machine_params()):
+            raise Stop(f"{folder} or the file in it is a symbolic link; werkstatt does not write through one.")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        write_file(self.machine_params(), text)
+
+    def enrol_args(self):
         args = ["-n", self.name, "setup-dev", "--enrol-remote", self.remote, "--enrol-commit", self.commit,
-                "--enrol-script", "enrolment/enrol", "--enrol-params", p["params"]]
+                "--enrol-script", "enrolment/enrol", "--enrol-params", self.machine_params()]
         if self.claude_token:
             args += ["--claude-token-file", self.claude_token]
-        for line in kept_params(p["params"]):
-            say(f"[enrol] {p['params']} also holds: {shown(line)}")
-        confirm("enrol", f"Run the enrolment: devvm {shlex.join(args)}?")
-        if not os.path.exists(p["params"]):   # written by init; made again from site.env when gone
-            write_file(p["params"], params_text(self.s, p["params"]))
+        return args
+
+    def step_enrol(self):
+        args = self.enrol_args()
+        kept, text = self.params_lines()
+        for line in kept:
+            say(f"[enrol] {paths()['params']} also holds: {shown(line)}")
+        for r in self.repos:
+            say(f"[enrol] {r.up_full}: its CLAUDE.md {'is' if r.rules else 'is not'} placed as rules.")
+        confirm("enrol", f"Run the enrolment with {len(self.repos)} repositor{'y' if len(self.repos) == 1 else 'ies'}: "
+                f"devvm {shlex.join(args)}?")
+        self.write_machine_params(text)
         proc = devvm(args)
         if proc.returncode != 0:
             raise Stop(f"devvm setup-dev ended with status {proc.returncode}.", proc.returncode)
@@ -918,68 +1099,80 @@ class Create:
             say(shown(line, 1000))
         say()
         say(f"Machine:   {self.name}")
-        say(f"Upstream:  {self.upstream}")
-        say(f"Fork:      https://github.com/{self.fork_full}")
+        for r in self.repos:
+            say(f"{'Upstream:' if r.primary else 'Added:   '}  {r.upstream}, checkout ~/{r.repo}, fork "
+                f"https://github.com/{r.fork_full}")
         say(f"Werkstatt: {self.remote} at {self.commit}")
-        if self.limit_line:
-            say(self.limit_line)
-        say(f"Token:     ends {shown(self.token_end or 'on a date GitHub did not name')}")
+        for r in self.repos:
+            if r.limit_line:
+                say(r.limit_line)
+        if self.token_seen:
+            say(f"Token:     ends {shown(self.token_end or 'on a date GitHub did not name')}")
         say(f"Start a session: devvm -n {self.name} ssh, then werkstatt-claude")
-        say("Not checked: the token's reach beyond the fork, which was set on GitHub's form; werkstatt-done "
-            "checks only the push to upstream.")
+        say("Not checked: the token's reach beyond the forks, which was set on GitHub's form; werkstatt-done "
+            "checks only the pushes to upstream.")
         if proc.returncode != 0:
             say(f"werkstatt-done ended with status {proc.returncode}: {self.name} exists and is not ready.")
         return proc.returncode
 
+    def check_names(self):
+        both = same_name([self.upstream, *self.added])
+        if both:
+            raise Stop(same_name_why(*both))
+
     def steps(self):
         self.check_accounts()
         self.parameters(*self.given)
-        self.look_up()
-        self.step_fork()
-        self.step_issues()
-        self.step_invite_accept()
-        self.step_limit()
-        self.step_label()
+        self.check_names()
+        self.repos = [Repo(self.upstream, primary=True)] + [Repo(url) for url in self.added]
+        for r in self.repos:
+            self.look_up(r)
+        self.check_forks_differ()
+        for r in self.repos:
+            self.ask_rules(r)
+        for r in self.repos:
+            self.github_steps(r)
         self.machine_found()
         self.step_token()
         self.step_machine()
+        for r in self.repos[1:]:
+            self.step_add_work(r)
         self.step_enrol()
         self.step_token_in()
         return self.done()
 
 
-def create(argv):
-    if argv in (["-h"], ["--help"]):
-        print(HELP_CREATE, end="")
-        return 0
-    name = source = token_file = None
-    froms = []
+MAX_REPOSITORIES = 32   # of one machine, as the enrolment takes them
+
+
+def parse(command, argv, options):
+    """{option: [values]} of argv, each option taking one value; None after a message on stderr."""
+    given = {o: [] for o in options}
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("-n", "--from", "--werkstatt", "--claude-token-file") and i + 1 < len(argv):
-            v = argv[i + 1]
-            if a == "-n":
-                name = v
-            elif a == "--from":
-                froms.append(v)
-            elif a == "--werkstatt":
-                source = v
-            else:
-                token_file = v
+        if a in options and i + 1 < len(argv):
+            given[a].append(argv[i + 1])
             i += 2
         else:
-            print(f"werkstatt create: unknown or incomplete argument {shown(a)} (see werkstatt create --help)",
+            print(f"werkstatt {command}: unknown or incomplete argument {shown(a)} (see werkstatt {command} --help)",
                   file=sys.stderr)
-            return 2
-    if len(froms) > 1:
-        print("werkstatt create takes one --from: a machine with several repositories is not built yet "
-              "(issue 27 of uellue-bot/werkstatt). Nothing was made.", file=sys.stderr)
-        return 2
-    upstream = froms[0] if froms else None
-    if upstream is not None and upstream_why(upstream):
-        print(f"--from {shown(upstream)}: {upstream_why(upstream)}. Nothing was made.", file=sys.stderr)
-        return 2
+            return None
+    return given
+
+
+def added_why(urls):
+    """A reason to refuse the upstreams of --add-repo before anything is asked, or None."""
+    for url in urls:
+        if upstream_why(url):
+            return f"--add-repo {shown(url)}: {upstream_why(url)}. Nothing was made."
+    if len(urls) > MAX_REPOSITORIES:
+        return f"A machine takes at most {MAX_REPOSITORIES} repositories. Nothing was made."
+    both = same_name(urls)
+    return same_name_why(*both) if both else None
+
+
+def settings_checked():
     p = paths()
     if not os.path.exists(p["site"]):
         raise Stop(f"No settings yet ({p['site']}): run werkstatt init first.")
@@ -1002,10 +1195,10 @@ def create(argv):
         raise Stop(f"{p['params']} does not match {p['site']} in: {', '.join(differ)}. Nothing was made. Run "
                    "werkstatt init, which writes these lines again and keeps the others.")
     note_environment()
-    c = Create(settings)
-    c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
-    c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
-    c.source = c.given[2]
+    return settings
+
+
+def run_steps(c):
     try:
         return c.steps()
     except Stop as e:
@@ -1013,6 +1206,174 @@ def create(argv):
     except KeyboardInterrupt:
         say()
         return c.stopped("Interrupted.", 130)
+
+
+def create(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_CREATE, end="")
+        return 0
+    given = parse("create", argv, ("-n", "--from", "--add-repo", "--werkstatt", "--claude-token-file"))
+    if given is None:
+        return 2
+    if len(given["--from"]) > 1:
+        print("werkstatt create takes one --from: it names the primary repository, whose .devvm/ defines the "
+              "machine; name each further repository with --add-repo. Nothing was made.", file=sys.stderr)
+        return 2
+    for option in ("-n", "--werkstatt", "--claude-token-file"):
+        if len(given[option]) > 1:
+            print(f"werkstatt create takes {option} once. Nothing was made.", file=sys.stderr)
+            return 2
+    name, source, token_file = (given[o][0] if given[o] else None for o in ("-n", "--werkstatt", "--claude-token-file"))
+    upstream = given["--from"][0] if given["--from"] else None
+    if upstream is not None and upstream_why(upstream):
+        print(f"--from {shown(upstream)}: {upstream_why(upstream)}. Nothing was made.", file=sys.stderr)
+        return 2
+    why = added_why(([upstream] if upstream else []) + given["--add-repo"])
+    if why:
+        print(why, file=sys.stderr)
+        return 2
+    settings = settings_checked()
+    c = Create(settings)
+    c.added = given["--add-repo"]
+    c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
+    c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
+    c.source = c.given[2]
+    return run_steps(c)
+
+
+class Add(Create):
+    """werkstatt add -n NAME --add-repo URL ...: further repositories into a machine made by create
+    (change w2-several-repositories, decision 2)."""
+
+    def command(self):
+        cmd = ["werkstatt", "add", "-n", self.name]
+        for url in self.added:
+            cmd += ["--add-repo", url]
+        return shlex.join(cmd)
+
+    def read_machine(self):
+        """The machine as devvm knows it: made from a remote and enrolled with Werkstatt's enrolment, or a stop."""
+        found = self.machine_status()
+        remote, added, enrolment = found if found else (None, [], None)
+        if found is None or remote is None or enrolment is None or enrolment[0] != "enrolment/enrol" \
+                or upstream_why(remote) or not SOURCE.fullmatch(f"{enrolment[1]}@{enrolment[2]}"):
+            what = ("devvm knows no machine of that name" if found is None else
+                    "it was not enrolled by Werkstatt (devvm status shows no Enrolment: of enrolment/enrol from "
+                    "GitHub, or its definition is not a repository on GitHub)")
+            raise Stop(f"No agent machine {self.name} to add to: {what}. Make one with werkstatt create -n "
+                       f"{self.name} --from https://github.com/OWNER/REPO. Nothing was made.")
+        other = [u for u, _ in added if upstream_why(u)]
+        if other:
+            raise Stop(f"{self.name} holds a repository that is not on GitHub in the form werkstatt takes "
+                       f"({shown(other[0])}); werkstatt add works only with such machines. Nothing was made.")
+        self.vm_exists = True
+        self.upstream = remote
+        _, self.remote, self.commit = enrolment
+        self.cloned = {one_form(u) for u, cloned in added if cloned}
+        say(f"[machine] {self.name}: made from {shown(remote)}, enrolled with Werkstatt {shown(self.remote)} at "
+            f"{self.commit} (devvm -n {self.name} status).")
+        return remote, [u for u, _ in added]
+
+    def machine_rules(self):
+        """{upstream in one form: yes or no} of the machine's parameter file, written by create or add."""
+        answers = {}
+        try:
+            with open(self.machine_params(), encoding="utf-8") as f:
+                for line in f:
+                    name, _, value = line.strip().partition("=")
+                    m = re.fullmatch(r"(\S+) (yes|no)", value)
+                    if re.fullmatch(r"rules_[0-9]+", name) and m:
+                        answers[one_form(m.group(1))] = m.group(2)
+        except FileNotFoundError:
+            pass
+        return answers
+
+    def steps(self):
+        self.check_accounts()
+        primary, listed = self.read_machine()
+        # The repositories of the machine in devvm's order: the definition's, then those of add-work
+        known = [one_form(u) for u in [primary, *listed]]
+        new = []
+        for url in self.added:
+            if one_form(url) == one_form(primary):
+                raise Stop(f"{url} is the primary repository of {self.name}, which it was made from. Nothing was made.")
+            if one_form(url) in known:
+                say(f"[add-work {Repo(url).up_full}] {url} was added to {self.name} before: its steps are found "
+                    "done or go on.")
+            else:
+                new.append(url)
+        both = same_name([primary, *listed, *new])
+        if both:
+            raise Stop(same_name_why(*both))
+        if 1 + len(listed) + len(new) > MAX_REPOSITORIES:   # every repository of the machine, before anything is made
+            raise Stop(f"A machine takes at most {MAX_REPOSITORIES} repositories; {self.name} holds "
+                       f"{1 + len(listed)}, and {len(new)} would be added. Nothing was made.")
+        self.repos = [Repo(primary, primary=True)] + [Repo(u) for u in [*listed, *new]]
+        for r in self.repos:
+            self.look_up(r)
+        self.check_forks_differ()
+        rules, asked = self.machine_rules(), [one_form(u) for u in self.added]
+        for n, r in enumerate(self.repos):
+            if one_form(r.upstream) in asked and one_form(r.upstream) not in rules:
+                self.ask_rules(r)
+            elif one_form(r.upstream) in rules:
+                r.rules = rules[one_form(r.upstream)] == "yes"
+            else:   # a machine of w1, or a parameter file without the line: as the enrolment placed it
+                r.rules = n == 0 and not rules
+                say(f"[rules {r.up_full}] its CLAUDE.md {'stays' if r.rules else 'stays not'} placed as rules, as "
+                    "before.")
+        self.write_machine_params(self.params_lines()[1])   # a second start takes the answers from there
+        added_here = [r for r in self.repos if one_form(r.upstream) in asked]
+        for r in added_here:
+            self.github_steps(r)
+        self.add_token(added_here)
+        for r in added_here:
+            self.step_add_work(r)
+        self.step_enrol()
+        return self.done()
+
+    def add_token(self, added_here):
+        """[token]: asks the machine whether its token reaches each added fork (the machine's word, read as
+        data); when one is not reached, a new token for all the machine's forks, pasted once, checked
+        against each and sent in in place of the old one."""
+        missing = []
+        for r in added_here:
+            proc = devvm(["-n", self.name, "ssh", f"gh api {shlex.quote('repos/' + r.fork_full)} --jq .permissions.push"],
+                         stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT)
+            answer = proc.stdout[:100].decode("ascii", "replace").strip()
+            if proc.returncode != 0 or answer != "true":
+                missing.append(r.fork_full)
+        if not missing:
+            say(f"[token] {self.name} says its token can push to {', '.join(r.fork_full for r in added_here)}; that "
+                "is the machine's word, and werkstatt-done's pushes at the end check it.")
+            return
+        say(f"[token] The token in {self.name} does not reach {', '.join(missing)}. A new token for all the "
+            f"machine's forks replaces it.")
+        self.paste_token()
+        self.step_token_in()
+        say(f"[token-in] The old token of {self.name} still works until the bot deletes it at {TOKENS_PAGE} (the "
+            f"one named {self.name}, made before today's).")
+
+
+def add(argv):
+    if argv in (["-h"], ["--help"]):
+        print(HELP_ADD, end="")
+        return 0
+    given = parse("add", argv, ("-n", "--add-repo"))
+    if given is None:
+        return 2
+    if len(given["-n"]) != 1 or not VM_NAME.fullmatch(given["-n"][0]) or not given["--add-repo"]:
+        print("werkstatt add takes -n NAME once, the name of an agent machine, and one or more --add-repo "
+              "https://github.com/OWNER/REPO (see werkstatt add --help). Nothing was made.", file=sys.stderr)
+        return 2
+    why = added_why(given["--add-repo"])
+    if why:
+        print(why, file=sys.stderr)
+        return 2
+    settings = settings_checked()
+    c = Add(settings)
+    c.name, c.added, c.claude_token, c.source = given["-n"][0], given["--add-repo"], None, ""
+    return run_steps(c)
 
 
 def main(argv):
@@ -1026,13 +1387,15 @@ def main(argv):
             return init(argv[1:])
         if argv[0] == "create":
             return create(argv[1:])
+        if argv[0] == "add":
+            return add(argv[1:])
     except Stop as e:
         print(str(e), file=sys.stderr)
         return e.status
     except KeyboardInterrupt:
         print("\nInterrupted.", file=sys.stderr)
         return 130
-    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init and create (werkstatt --help)",
+    print(f"werkstatt: unknown command {shown(argv[0])}; the commands are init, create and add (werkstatt --help)",
           file=sys.stderr)
     return 2
 

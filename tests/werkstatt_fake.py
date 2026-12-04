@@ -257,8 +257,16 @@ def devvm(state, args, stdin):
         if vm not in vms:
             print(f"No VM {vm}", file=sys.stderr)
             return 1
-        print(f"VM:         {vm}\nState:      running\nDefinition: .devvm/ of {vms[vm]['remote']} at commit "
-              f"{'0' * 40}\n            stored in /pool/{vm}.definition")
+        print(f"VM:         {vm}\nState:      running\nWorkspace:  ~/x, cloned in the VM from {vms[vm]['remote']}")
+        for url in vms[vm].get("added", []):   # as devvm's add-work lists them (w2, D4)
+            name = re.split(r"[/:]", url)[-1].removesuffix(".git")
+            print(f"Added:      ~/{name}, cloned in the VM from {url}")
+        print(f"Definition: .devvm/ of {vms[vm]['remote']} at commit {'0' * 40}\n"
+              f"            stored in /pool/{vm}.definition")
+        e = vms[vm].get("enrolment")
+        if e:
+            print(f"Enrolment:  {e['script']} of {e['remote']} at commit {e['commit']}\n"
+                  f"            parameters {e['params']}, used by setup-dev without options")
         return 0
     if cmd == "create":
         if state.get("devvm_create_status"):
@@ -267,8 +275,23 @@ def devvm(state, args, stdin):
         save(state)
         print(f"{vm} is ready")
         return 0
+    if cmd == "add-work":
+        if state.get("add_work_status"):
+            return state["add_work_status"]
+        vms[vm].setdefault("added", []).append(rest[0])
+        save(state)
+        print(f"Cloned {rest[0]}")
+        return 0
     if cmd == "setup-dev":
         vms[vm]["enrolled"] = rest
+        e = vms[vm].setdefault("enrolment", {})
+        for key in ("remote", "commit", "script", "params"):
+            if f"--enrol-{key}" in rest:
+                e[key] = rest[rest.index(f"--enrol-{key}") + 1]
+        params = e.get("params")
+        if params:   # what reached the enrolment
+            with open(params) as f:
+                vms[vm]["params_text"] = f.read()
         save(state)
         print("enrolment ran")
         return state.get("enrol_status", 0)
@@ -278,6 +301,14 @@ def devvm(state, args, stdin):
             vms[vm]["gh_token"] = stdin.strip()
             save(state)
             sys.stdout.write(state.get("token_in_output", ""))
+            return 0
+        m = re.fullmatch(r"gh api repos/([^ ]+) --jq \.permissions\.push", command)
+        if m:   # the machine's answer about its token, as data
+            if state.get("machine_says"):
+                print(state["machine_says"])
+                return 0
+            reach = state["tokens"].get(vms[vm].get("gh_token"), {}).get("repos", [])
+            print("true" if m.group(1).lower() in [r.lower() for r in reach] else "false")
             return 0
         if command == "werkstatt-done":
             for line in state.get("done_lines", ["passed  a push to upstream is refused",

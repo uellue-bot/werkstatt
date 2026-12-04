@@ -35,17 +35,20 @@ STABLE = "a" * 40
 _NOW = datetime.datetime.now(datetime.timezone.utc)
 ENDS = (_NOW + datetime.timedelta(days=29)).strftime("%Y-%m-%d %H:%M:%S UTC")
 ENDS_LATE = (_NOW + datetime.timedelta(days=60)).strftime("%Y-%m-%d %H:%M:%S UTC")
-PROMPT = re.compile(r"\[([a-z-]+)\][^\n]*(?:\[y/N\] |: )$")
+# A question carries its name, and for a step of one repository the repository: [fork egg-bot/lib]
+PROMPT = re.compile(r"\[([a-z-]+)(?: ([A-Za-z0-9._/-]+))?\][^\n]*(?:\[y/N\] |: )$")
 
 SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BOT_NAME='Egg Bot'\n"
             "WERKSTATT_BOT_EMAIL='222+egg-bot@users.noreply.github.com'\nWERKSTATT_PRINCIPAL_LOGIN='me'\n"
             "WERKSTATT_PRINCIPAL_ID='111'\nWERKSTATT_ENROL_SOURCE='https://github.com/uellue/werkstatt@stable'\n")
 
-ALL_YES = {"name": "", "from": "", "werkstatt": "", "claude-token": "", "fork": "y", "issues": "y",
+ALL_YES = {"name": "", "from": "", "werkstatt": "", "claude-token": "", "rules": "", "fork": "y", "issues": "y",
            "invite": "y", "accept": "y", "limit": "y", "label": "y", "token": GOOD, "machine": "y",
-           "enrol": "y", "token-in": "y"}
-CREATE_ORDER = ["name", "from", "werkstatt", "claude-token", "fork", "issues", "invite", "accept", "limit",
+           "add-work": "y", "enrol": "y", "token-in": "y"}
+# [rules] is asked per repository since change w2-several-repositories (decision 10)
+CREATE_ORDER = ["name", "from", "werkstatt", "claude-token", "rules", "fork", "issues", "invite", "accept", "limit",
                 "label", "token", "machine", "enrol", "token-in"]
+STEPS_FROM = CREATE_ORDER.index("fork")
 
 
 def base_state():
@@ -79,7 +82,7 @@ class Session:
 
     def __init__(self, test, args, answers, env_extra=None, stop_at=None, interrupt_at=None, tty=False):
         self.test, self.answers = test, dict(answers)
-        self.asked, self.out = [], ""
+        self.asked, self.asked_full, self.out = [], [], ""
         env = test.env(env_extra)
 
         def core_allowed():
@@ -116,19 +119,21 @@ class Session:
             pending += text
             m = PROMPT.search(pending)
             if m:
-                name = m.group(1)
+                name, full = m.group(1), f"{m.group(1)} {m.group(2)}" if m.group(2) else m.group(1)
                 self.asked.append(name)
+                self.asked_full.append(full)
                 pending = ""
-                if name == stop_at:
+                if stop_at in (name, full):
                     self.close_input()
                     continue
-                if name == interrupt_at:
+                if interrupt_at in (name, full):
                     self.proc.send_signal(signal.SIGINT)
                     continue
-                if name not in self.answers:
+                key = full if full in self.answers else name
+                if key not in self.answers:
                     self.proc.kill()
-                    test.fail(f"unexpected question [{name}]; output:\n{self.out}")
-                answer = self.answers[name]
+                    test.fail(f"unexpected question [{full}]; output:\n{self.out}")
+                answer = self.answers[key]
                 if isinstance(answer, list):
                     answer = answer.pop(0) if len(answer) > 1 else answer[0]
                 os.write(self.write_fd, (answer + "\n").encode())
@@ -572,13 +577,14 @@ class Steps(Base):
         self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], STABLE)
         self.assertEqual(enrol[enrol.index("--enrol-remote") + 1], "https://github.com/uellue/werkstatt")
         self.assertEqual(enrol[enrol.index("--enrol-script") + 1], "enrolment/enrol")
-        self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "enrol-params"))
+        # The machine's own parameter file (change w2-several-repositories, decision 10)
+        self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "machines", "agent-1.params"))
         self.assertNotIn("--claude-token-file", enrol)
         ssh = [r for r in self.calls("devvm") if "ssh" in r["args"]]
         self.assertEqual(ssh[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
-        # Each step says as which account
-        self.assertRegex(s.out, r"\[fork\][^\n]*as egg-bot")
-        self.assertRegex(s.out, r"\[accept\][^\n]*as me")
+        # Each step says as which account, and names its repository
+        self.assertRegex(s.out, r"\[fork egg-bot/project\][^\n]*as egg-bot")
+        self.assertRegex(s.out, r"\[accept egg-bot/project\][^\n]*as me")
 
     def test_parameters_take_a_typed_value(self):
         token_file = os.path.join(self.tmp, "claude-token")
@@ -607,7 +613,7 @@ class Steps(Base):
         self.assertEqual(self.calls("devvm"), [])
 
     def test_no_at_each_question_stops_there(self):
-        for i, name in enumerate(CREATE_ORDER[4:], 4):
+        for i, name in enumerate(CREATE_ORDER[STEPS_FROM:], STEPS_FROM):
             self.set_state(base_state())
             answer = "" if name == "token" else "n"
             s = self.create({name: answer})
@@ -627,12 +633,12 @@ class Steps(Base):
         # At [limit], n keeps the current limit and goes on (review of w1, finding 5)
         s = self.create({"limit": "n", "token": ""})
         self.assertEqual(s.status, 1, s.out)
-        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "limit", "token"])
+        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "token"])
         self.assertIn("2027-05-01T00:00:00Z", s.out)
         self.assertIn("The current limit stays", s.out)
         self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
         for word in ("fork", "issues", "invite", "accept", "label"):
-            self.assertRegex(s.out, rf"\[{word}\][^\n]*(done|already)")
+            self.assertRegex(s.out, rf"\[{word} egg-bot/project\][^\n]*(done|already)")
 
     def write_params(self, text):
         with open(os.path.join(self.conf, "enrol-params"), "w") as f:
@@ -672,7 +678,7 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         # The steps on GitHub are found done; the limit is shown and asked again (scenario "Found done")
-        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "limit", "machine", "token",
+        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "machine", "token",
                                    "enrol", "token-in"])
         self.assertIn("agent-1 exists", s.out)
         self.assertIn("made from https://github.com/me/project", s.out)
@@ -688,7 +694,7 @@ class Steps(Base):
         self.assertNotIn("token", s.asked)
 
     def test_an_interrupt_at_each_question_then_a_second_start(self):
-        for name in CREATE_ORDER[4:]:
+        for name in CREATE_ORDER[STEPS_FROM - 1:]:
             self.set_state(base_state())
             s = self.create(interrupt_at=name)
             self.assertNotEqual(s.status, 0, f"{name}: {s.out}")
@@ -738,12 +744,15 @@ class Upstream(Base):
         self.assertIn("uellue-bot/werkstatt#29", s.out)
         self.assertNotIn("fork", s.asked)
 
-    def test_two_upstreams(self):
+    def test_a_second_from(self):
+        # Change w2-several-repositories, scenario "A second --from" (question 3); it replaces w1's
+        # scenario "Two upstreams"
         s = self.create(args=["create", "--from", "https://github.com/me/project", "--from",
                               "https://github.com/me/notes"])
         self.assertNotEqual(s.status, 0, s.out)
         self.assertEqual(s.asked, [])
-        self.assertIn("issue 27 of uellue-bot/werkstatt", s.out)
+        self.assertIn("primary repository, whose .devvm/ defines the machine", s.out)
+        self.assertIn("--add-repo", s.out)
         self.assertEqual(self.records(), [])
 
     def test_help_fits_one_screen_and_names_the_next_command(self):
@@ -1078,10 +1087,11 @@ class Mutants(Base):
         m.confirm = lambda name, text: None
         c = m.Create({"WERKSTATT_BOT_LOGIN": "egg-bot", "WERKSTATT_BOT_ID": "222",
                       "WERKSTATT_PRINCIPAL_LOGIN": "me", "WERKSTATT_PRINCIPAL_ID": "111"})
-        c.own, c.fork, c.up_full, c.fork_full, c.up_id = False, None, "me/project", "egg-bot/project", 1000
+        r = m.Repo("https://github.com/me/project")
+        r.own, r.fork, r.fork_full, r.up_id = False, None, "egg-bot/project", 1000
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(m.Stop) as stop:
-                c.step_fork()
+                c.step_fork(r)
         self.assertIn("within", str(stop.exception))
         self.assertGreater(len(calls), 2)
         self.assertLess(len(calls), 40)
@@ -1109,6 +1119,249 @@ class Done(Base):
         self.assertEqual(s.status, 1, s.out)
         self.assertIn("exists and is not ready", s.last_lines())
         self.assertNotIn("\x1b", s.out)
+
+
+# Change w2-several-repositories: create with --add-repo, and werkstatt add. Scenarios cited are
+# those of openspec/changes/w2-several-repositories/specs/several-repositories/spec.md.
+
+BOTH = "github_pat_11BOTH_machine_token_0123456789"
+PROJECT, LIB = "https://github.com/me/project", "https://github.com/me/lib"
+
+
+def several_state():
+    st = base_state()
+    st["users"]["other"] = {"id": 444}
+    for owner, name, rid in (("me", "lib", 1001), ("someone", "lib", 1002), ("me", "utils", 1003),
+                             ("other", "utils", 1004), ("me", "crawler", 1005)):
+        st["repos"][f"{owner}/{name}"] = {"id": rid, "owner": owner, "name": name, "private": False,
+                                          "has_issues": True, "description": name}
+    st["tokens"][BOTH] = {"login": "egg-bot", "repos": ["egg-bot/project", "egg-bot/lib"], "expires": ENDS}
+    st["tokens"]["github_pat_11SOMEONE_lib_token_0123456789"] = {
+        "login": "egg-bot", "repos": ["egg-bot/project", "egg-bot/lib"], "expires": ENDS}
+    return st
+
+
+class SeveralRepositories(Base):
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+        self.set_state(several_state())
+
+    def create_two(self, answers=None, add=LIB, **kw):
+        a = {"token": BOTH}
+        a.update(answers or {})
+        return self.create(a, args=["create", "-n", "agent-1", "--from", PROJECT, "--add-repo", add], **kw)
+
+    def machine_params(self, name="agent-1"):
+        with open(os.path.join(self.conf, "machines", f"{name}.params")) as f:
+            return f.read()
+
+    def test_two_repositories(self):
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        st = self.state()
+        for fork in ("egg-bot/project", "egg-bot/lib"):
+            self.assertTrue(st["repos"][fork]["has_issues"], fork)
+            self.assertIn("me", st["repos"][fork]["collaborators"], fork)
+            self.assertEqual(st["repos"][fork]["labels"], ["idea"], fork)
+        link = next(line for line in s.out.splitlines() if line.startswith("https://github.com/settings/"))
+        self.assertIn("egg-bot/project, egg-bot/lib",
+                      urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["description"][0])
+        self.assertIn("select each of these: egg-bot/project, egg-bot/lib", s.out)
+        devvm = [r["args"] for r in self.calls("devvm") if r["args"][2] in ("create", "add-work", "setup-dev")]
+        self.assertEqual([a[2] for a in devvm], ["create", "add-work", "setup-dev"])
+        self.assertEqual(devvm[0], ["-n", "agent-1", "create", "--agent", "--from", PROJECT])
+        self.assertEqual(devvm[1], ["-n", "agent-1", "add-work", LIB])
+        self.assertEqual(st["vms"]["agent-1"]["gh_token"], BOTH)
+        # The steps per repository, the primary first, each question naming its repository
+        self.assertLess(s.asked_full.index("fork egg-bot/project"), s.asked_full.index("label egg-bot/project"))
+        self.assertLess(s.asked_full.index("label egg-bot/project"), s.asked_full.index("fork egg-bot/lib"))
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", self.machine_params())
+        self.assertIn("bot_login=egg-bot", self.machine_params())
+        self.assertIn(f"Added:     {LIB}, checkout ~/lib, fork https://github.com/egg-bot/lib", s.out)
+
+    def test_only_the_primary_definition_runs(self):
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        for r in self.calls("devvm"):
+            if "--from" in r["args"]:
+                self.assertEqual(r["args"][r["args"].index("--from") + 1], PROJECT)
+
+    def test_the_same_name_twice(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/utils", "--add-repo",
+                              "https://github.com/other/utils"])
+        self.assertNotEqual(s.status, 0)
+        self.assertEqual(s.asked, [])
+        for word in ("https://github.com/me/utils", "https://github.com/other/utils", "would both be utils",
+                     "Two machines, each with its own name"):
+            self.assertIn(word, s.out)
+        self.assertEqual(self.records(), [])
+        # The primary typed at [from]: refused before any step
+        s = self.create({"from": "https://github.com/other/utils"},
+                        args=["create", "-n", "agent-1", "--add-repo", "https://github.com/me/utils"])
+        self.assertNotEqual(s.status, 0)
+        self.assertNotIn("rules", s.asked)
+        self.assertIn("would both be utils", s.out)
+
+    def test_a_strangers_rules_are_asked_for(self):
+        s = self.create_two({"token": "github_pat_11SOMEONE_lib_token_0123456789"},
+                            add="https://github.com/someone/lib")
+        self.assertEqual(s.status, 0, s.out)
+        self.assertRegex(s.out, r"\[rules me/project\][^\n]*\(yes\): ")
+        self.assertRegex(s.out, r"\[rules someone/lib\][^\n]*\(no\): ")
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2=https://github.com/someone/lib no\n", self.machine_params())
+
+    def test_the_token_must_reach_every_fork(self):
+        s = self.create_two({"token": [GOOD, BOTH]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("token"), 2)
+        self.assertIn("no write access to egg-bot/lib for this token", s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], BOTH)
+
+    def test_a_second_start_finds_the_clone_done(self):
+        s = self.create_two(stop_at="enrol")
+        self.assertEqual(s.status, 1, s.out)
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("add-work", s.asked)
+        self.assertRegex(s.out, r"\[add-work me/lib\][^\n]*done")
+        self.assertEqual(len([r for r in self.calls("devvm") if r["args"][2] == "add-work"]), 1)
+
+
+class AddCommand(Base):
+
+    ADD_ORDER = ["rules", "fork", "issues", "invite", "accept", "limit", "label", "add-work", "enrol"]
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+        self.set_state(several_state())
+        s = self.create()   # agent-1 from me/project, with the token GOOD (egg-bot/project only)
+        self.assertEqual(s.status, 0, s.out)
+
+    def add(self, answers=None, args=None, **kw):
+        a = {"rules": "", "fork": "y", "issues": "y", "invite": "y", "accept": "y", "limit": "y", "label": "y",
+             "add-work": "y", "enrol": "y", "token": BOTH, "token-in": "y"}
+        a.update(answers or {})
+        return Session(self, args or ["add", "-n", "agent-1", "--add-repo", LIB], a, **kw)
+
+    def reach_lib(self, st):
+        st["tokens"][GOOD]["repos"].append("egg-bot/lib")
+
+    def test_a_fix_somewhere_else(self):
+        self.change_state(self.reach_lib)
+        s = self.add()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, self.ADD_ORDER)
+        self.assertNotIn("token", s.asked)
+        self.assertIn("says its token can push to egg-bot/lib", s.out)
+        vm = self.state()["vms"]["agent-1"]
+        self.assertEqual(vm["added"], [LIB])
+        self.assertIn(f"rules_1={PROJECT} yes\nrules_2={LIB} yes\n", vm["params_text"])
+        enrol = vm["enrolled"]
+        self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], STABLE)
+        self.assertEqual(enrol[enrol.index("--enrol-params") + 1], os.path.join(self.conf, "machines", "agent-1.params"))
+        self.assertNotIn("--claude-token-file", enrol)
+        self.assertEqual(self.calls("devvm")[-1]["args"], ["-n", "agent-1", "ssh", "werkstatt-done"])
+
+    def test_add_started_again(self):
+        self.change_state(self.reach_lib)
+        s = self.add(stop_at="enrol")
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("werkstatt add -n agent-1 --add-repo https://github.com/me/lib", s.last_lines())
+        s = self.add()
+        self.assertEqual(s.status, 0, s.out)
+        # The steps on GitHub and the clone are found done and named; the limit is shown and asked, as in w1
+        self.assertEqual(s.asked, ["limit", "enrol"])
+        for word in ("fork", "issues", "invite", "label", "add-work"):
+            self.assertRegex(s.out, rf"\[{word} [^\]]*lib\][^\n]*done")
+        self.assertEqual(self.state()["vms"]["agent-1"]["added"], [LIB])
+
+    def test_no_such_machine(self):
+        s = self.add(args=["add", "-n", "agent-9", "--add-repo", LIB])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("werkstatt create", s.out)
+        self.change_state(lambda st: st["vms"].update({"agent-9": {"remote": PROJECT}}))
+        s = self.add(args=["add", "-n", "agent-9", "--add-repo", LIB])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("not enrolled by Werkstatt", s.out)
+        self.assertNotIn("egg-bot/lib", self.state()["repos"])
+
+    def test_a_new_token_for_all_forks(self):
+        s = self.add({"token": [GOOD, BOTH]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("does not reach egg-bot/lib", s.out)
+        self.assertIn("select each of these: egg-bot/project, egg-bot/lib", s.out)
+        self.assertEqual(s.asked.count("token"), 2)
+        self.assertIn("no write access to egg-bot/lib for this token", s.out)
+        self.assertIn("still works until the bot deletes it", s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["gh_token"], BOTH)
+        self.assertLess(s.asked.index("token-in"), s.asked.index("add-work"))
+
+    def test_the_machines_answer_is_not_trusted_alone(self):
+        self.change_state(lambda st: st.update(machine_says="true", done_status=1, done_lines=[
+            "passed  a push to the fork (/home/egg/project): https://github.com/egg-bot/project allows it",
+            "FAILED  a push to the fork (/home/egg/lib): https://github.com/egg-bot/lib does not allow it"]))
+        s = self.add()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("token", s.asked)
+        self.assertIn("FAILED  a push to the fork (/home/egg/lib)", s.out)
+        self.assertIn("not ready", s.last_lines())
+
+    def test_an_upstream_or_a_name_the_machine_has_is_refused(self):
+        for url, words in ((PROJECT, "primary repository"), ("https://github.com/someone/project", "same name")):
+            s = self.add(args=["add", "-n", "agent-1", "--add-repo", url])
+            self.assertEqual(s.status, 1, s.out)
+            self.assertIn(words, s.out)
+            self.assertEqual(s.asked, [])
+        self.assertNotIn("added", self.state()["vms"]["agent-1"])
+
+    def test_a_stop_at_each_question(self):
+        self.change_state(self.reach_lib)
+        saved = self.state()
+        params = os.path.join(self.conf, "machines", "agent-1.params")
+        with open(params) as f:
+            saved_params = f.read()
+        for i, name in enumerate(self.ADD_ORDER[1:], 1):
+            self.set_state(json.loads(json.dumps(saved)))
+            with open(params, "w") as f:   # the answer at [rules] of an earlier run is kept there
+                f.write(saved_params)
+            s = self.add({name: "n"})
+            self.assertEqual(s.status, 1, f"{name}: {s.out}")
+            self.assertEqual(s.asked, self.ADD_ORDER[:i + 1], name)
+            self.assertIn("werkstatt add -n agent-1 --add-repo https://github.com/me/lib", s.last_lines())
+
+    def test_the_limit_counts_every_repository_of_the_machine(self):
+        # Review of w2, finding 5: 32 are allowed; add counts the machine's repositories too, before
+        # anything is made
+        many = [f"https://github.com/me/r{n}" for n in range(30)]
+        self.change_state(lambda st: st["vms"]["agent-1"].update(added=many))
+        args = ["add", "-n", "agent-1", "--add-repo", LIB, "--add-repo", "https://github.com/me/crawler"]
+        s = self.add(args=args)
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("at most 32 repositories", s.out)
+        self.assertEqual(s.asked, [])
+        self.assertNotIn("egg-bot/lib", self.state()["repos"])
+        s = self.add(args=args[:5])   # 32 in all: not refused for the number
+        self.assertNotIn("at most 32", s.out)
+        self.assertEqual(s.status, 1, s.out)   # the stand-in GitHub knows no me/r0
+        create_32 = ["create", "-n", "agent-2", "--from", PROJECT] + [
+            a for n in range(31) for a in ("--add-repo", f"https://github.com/me/x{n}")]
+        s = self.create(args=create_32)
+        self.assertNotIn("at most 32", s.out)
+        s = self.create(args=create_32 + ["--add-repo", "https://github.com/me/x31"])
+        self.assertIn("at most 32 repositories", s.out)
+        self.assertEqual(s.asked, [])
+
+    def test_help(self):
+        out = subprocess.run([SCRIPT, "add", "--help"], env=self.env(), capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertLessEqual(len(out.stdout.splitlines()), 24, out.stdout)
+        self.assertLessEqual(max(len(l) for l in out.stdout.splitlines()), 100)
+        self.assertIn("werkstatt-claude", out.stdout)
 
 
 if __name__ == "__main__":
