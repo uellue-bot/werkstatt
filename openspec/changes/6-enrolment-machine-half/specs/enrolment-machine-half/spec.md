@@ -173,7 +173,7 @@ The enrolment SHALL place `werkstatt-done`. It SHALL report one line per item, e
 
 - **WHEN** `werkstatt-done` runs after the GitHub token was typed
 - **THEN** it reports the refused dry-run push to upstream and the accepted dry-run push to the fork; an accepted push to upstream or a refused push to the fork fails the check
-- **AND** a refusal counts when GitHub answers "remote: Permission to OWNER/REPO denied to LOGIN." for the upstream, or "remote: Write access to repository not granted." together with git's "fatal: unable to access 'URL': The requested URL returned error: 403" for the upstream's address (a token that covers the repository read-only; the principal, 2026-12-04: "We should not signal failed if the system behaved as intended regarding outcome (no write access)."); the item says in words which of the two it saw; a bare 403, or that line for another address, does not count
+- **AND** a refusal counts when GitHub answers "remote: Permission to OWNER/REPO denied to LOGIN." for the upstream, or "remote: Write access to repository not granted." together with git's "fatal: unable to access 'URL': The requested URL returned error: 403" for the upstream's address (a token that covers the repository read-only; the principal, 2026-12-04: "We should not signal failed if the system behaved as intended regarding outcome (no write access)."); the item says in words which of the two it saw and shows GitHub's `remote:` line that made it count, as printable ASCII (the walk of 2026-12-04, issue 21); a bare 403, or that line for another address, does not count
 
 #### Scenario: The reach of the token when upstream is the bot's fork (answer 78 P; the outcome is an agent's proposal)
 
