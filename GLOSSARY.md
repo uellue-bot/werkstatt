@@ -38,7 +38,11 @@ _Avoid_: allowed signers, key registry
 
 **Key-adding token**:
 The token of the bot, held on the **Workstation** only, whose one permission is to add signing keys to the bot's account.
-_Avoid_: admin token
+_Avoid_: admin token (that is the **Administrative token**)
+
+**Administrative token**:
+The bot's own gh login on the **Workstation**, kept apart from the principal's in `~/.config/werkstatt/gh/`, with which `werkstatt init` and `werkstatt create` prepare the bot's forks; it reaches no **Agent machine**.
+_Avoid_: admin token, bot token
 
 **Period**:
 The life of an **Agent machine**'s token and key, 30 days as a trial.
@@ -127,7 +131,7 @@ The file of one **Workstation** that the **Enrolment** places in Claude's home.
 _Avoid_: local config, user settings
 
 **What-is-what list**:
-A short list of the principal's repositories, so that agents find the right one.
+A short list of the principal's repositories, so that agents find the right one. Not in use since 2026-12-04, when the principal dropped it: "Repo list is redundant with listing the repos owned by the bot account. We just do that when we need that info. We add a map/misc repo if and when we need it."
 _Avoid_: portfolio, index
 
 **Private record**:
