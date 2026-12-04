@@ -719,6 +719,20 @@ class Prepare(Base):
         self.assertEqual(len(accept), 1)
         self.assertNotIn("GH_CONFIG_DIR", accept[0]["env"])
 
+    def test_only_the_invitation_to_the_fork_is_accepted(self):
+        # Review of w1, finding 3: the principal has another open invitation, listed first; only the
+        # one whose repository is the fork, by number, is accepted.
+        def other(st):
+            st["repos"]["someone/other"] = {"id": 4000, "owner": "someone", "name": "other",
+                                            "invitations": [{"id": 4001, "invitee": "me"}]}
+        self.change_state(other)
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        st = self.state()
+        self.assertIn("me", st["repos"]["egg-bot/project"]["collaborators"])
+        self.assertEqual(st["repos"]["someone/other"]["invitations"], [{"id": 4001, "invitee": "me"}])
+        self.assertNotIn("collaborators", st["repos"]["someone/other"])
+
 
 class Token(Base):
 
