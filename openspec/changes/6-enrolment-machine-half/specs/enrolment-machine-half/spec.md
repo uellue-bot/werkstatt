@@ -115,6 +115,11 @@ The enrolment SHALL place `werkstatt-incoming REF` (answer 30 E). In the checkou
 - **WHEN** every commit of `HEAD..REF` is reachable from upstream or signed with the machine's key
 - **THEN** the command ends with status 0 and says how many commits of each kind it saw
 
+#### Scenario: The checkout already holds REF (the walk of 2026-12-04, issue 21)
+
+- **WHEN** `HEAD` already reaches the tip of `REF`, as when the checkout is on the branch a session worked on
+- **THEN** the sorting is as always (`HEAD..REF`, so no commit), the command ends with status 0, and its first lines say in plain words that the checkout already holds that branch, so nothing is compared, and to check out the branch one would merge into, such as the default branch, and run it again
+
 #### Scenario: The principal accepts a branch tip once (D 97: 250, "or on my command e.g. via chat"; answer 57 P: "No unnecessary noise, please!")
 
 - **WHEN** the check's last line named the tip of `origin/build` with its full id, the principal says in the chat "take `origin/build` up to commit abc123", and the session runs `werkstatt-incoming --accept FULL-ID --because TEXT` with the 40 digits from the check and the principal's sentence as the text

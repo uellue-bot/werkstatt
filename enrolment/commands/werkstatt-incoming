@@ -18,7 +18,9 @@ werkstatt-incoming REF sorts every commit of HEAD..REF in the checkout the enrol
 It prints each foreign commit with its id, author, committer, signature state and subject, as
 printable ASCII, and ends with status 1 if there is one; its last line is then the command that
 would accept REF at its present commit, with the full commit id. With no foreign commit it says
-how many commits of each kind it saw and ends with status 0. It changes nothing in the repository.
+how many commits of each kind it saw and ends with status 0. When HEAD already reaches REF (the
+checkout is on that branch), the first lines say that nothing is compared: run it from the branch
+you would merge into. It changes nothing in the repository.
 
 werkstatt-incoming --accept FULL-ID --because TEXT accepts a branch tip once: everything that tip
 reaches counts as accepted from then on; a commit that comes later is foreign again. Run it only
@@ -188,6 +190,11 @@ def check(ref):
     if proc.returncode != 0:
         raise Stop(f"{printable(ref)} is not a commit of the checkout")
     tip = proc.stdout.decode().strip()
+    if git(repo, "merge-base", "--is-ancestor", tip, "HEAD", check=False).returncode == 0:
+        lines += [f"The checkout already holds {printable(ref)} at {tip} (HEAD reaches it), so nothing is "
+                  "compared and the count below says nothing about its commits.",
+                  "To check a branch before you merge it, check out the branch you would merge into, for "
+                  "example the default branch, and run this again."]
     total = len(rev_list(repo, tip, "--not", "HEAD"))
     not_upstream = rev_list(repo, tip, "--not", "HEAD", *upstream_refs)
     # One field per call, one line per commit: "<id> <field>". A commit's header and subject hold no

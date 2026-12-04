@@ -149,6 +149,21 @@ class Incoming(unittest.TestCase):
         self.assertEqual(status, 0, out)
         self.assertIn("0 commits", out)
 
+    def test_on_the_branch_itself_the_first_lines_say_nothing_was_compared(self):
+        # The walk of 2026-12-04, issue 21, point 4: a session leaves the checkout on its branch.
+        self.branch("topic")
+        self.commit(self.checkout, "foreign")
+        status, out, _ = self.run_cmd("topic")
+        self.assertEqual(status, 0, out)
+        first = out.splitlines()[0]
+        self.assertIn("already holds", first)
+        self.assertIn("nothing is compared", first)
+        self.assertIn("check out the branch you would merge into", out)
+        self.assertIn("0 commits", out)
+        git(self.checkout, "checkout", "-q", "main")
+        _, out, _ = self.run_cmd("topic")
+        self.assertNotIn("already holds", out)
+
     def test_upstream_reaches_a_commit_that_is_neither_signed_nor_accepted(self):
         self.commit(self.upstream, "upstream: unsigned")
         git(self.checkout, "fetch", "-q", "upstream")
