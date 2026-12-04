@@ -21,33 +21,43 @@
 - **WHEN** `werkstatt create` runs before `werkstatt init`
 - **THEN** it stops before it asks or makes anything and names `werkstatt init`
 
-### Requirement: `werkstatt init` logs in as the bot and writes the settings
+### Requirement: `werkstatt init` takes the bot's administrative token and writes the settings
 
-`werkstatt init` SHALL start gh's browser login with `GH_CONFIG_DIR` set to `~/.config/werkstatt/gh` (mode 700) and plain storage, SHALL then read the logged-in account from GitHub, and SHALL ask for each setting with a default: the bot's login, number, name and address from that account, the principal's login and number from the principal's own `gh` login, and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; answer 1; decisions 2 and 3). It SHALL write the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the scopes `gh auth status` reports. On a second run it SHALL offer the file's values and say which lines changed.
+`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) hold `repo` and neither `delete_repo` nor a scope starting with `admin:`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, number, name and address from the token's account, the principal's login and number from the principal's own `gh` login, and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
 
-#### Scenario: A first init (review; answer 1)
+#### Scenario: A first init (review; the principal, 2026-12-04)
 
-- **WHEN** the principal runs `werkstatt init`, completes gh's login in the browser profile of `egg-bot`, presses Enter at each default and answers `y`
-- **THEN** `~/.config/werkstatt/gh/hosts.yml` exists with mode 600 in a folder of mode 700; `site.env` holds the seven settings with `egg-bot`, `222`, `me` and `111`; the parameter file holds the five lines; and the last lines name `werkstatt create`
+- **WHEN** the principal runs `werkstatt init`, makes a classic token with the link in the browser profile of `egg-bot`, pastes it, presses Enter at each default and answers `y`
+- **THEN** `~/.config/werkstatt/bot-token` holds it with mode 600; `site.env` holds the seven settings with `egg-bot`, `222`, `me` and `111`; the parameter file holds the five lines; no `gh auth` command ran; and the last lines name `werkstatt create`
 
 #### Scenario: The principal's own account is refused as the bot (assumed; security)
 
-- **WHEN** the browser login was completed as `me`, the account the principal's own `gh` is logged in with
-- **THEN** `init` says that this is the principal's account and not a bot's, logs that login out of Werkstatt's folder again, and writes no settings
+- **WHEN** the pasted token is one of `me`, the account the principal's own `gh` is logged in with
+- **THEN** `init` says that this is a token of the principal's own account, keeps nothing and asks again; an empty line stops it with nothing written
+
+#### Scenario: A token with too much or too little (the directing session's brief, 2026-12-04; security)
+
+- **WHEN** the pasted token has the scope `delete_repo` or a scope starting with `admin:`, lacks `repo`, is a fine-grained token, or is no classic token at all
+- **THEN** `init` names the scope to remove or what is wrong, keeps nothing, and asks again
+
+#### Scenario: A link at Werkstatt's folder or the token file (the narrow look at the keyring fix)
+
+- **WHEN** `~/.config/werkstatt` or `~/.config/werkstatt/bot-token` is a symbolic link
+- **THEN** `init` and `create` stop, name it, and write and read nothing through it
 
 #### Scenario: Nothing of the principal's is changed (assumed; security)
 
 - **WHEN** `init` has ended, with or without settings written
-- **THEN** `~/.gitconfig`, `~/.config/gh/` and the account `gh auth status` shows without `GH_CONFIG_DIR` are as before
+- **THEN** `~/.gitconfig`, `~/.config/gh/` and the principal's own gh login are as before; gh as the principal only read who is logged in
 
 #### Scenario: The answer no (answer 5)
 
 - **WHEN** the principal answers anything but `y` at the last confirmation
-- **THEN** no settings and no parameter file are written or changed, and `init` says that the bot's login stays in Werkstatt's folder and how to remove it (`GH_CONFIG_DIR=… gh auth logout`)
+- **THEN** no token file, no settings and no parameter file are written or changed, and `init` says that the token was not kept and where the bot deletes it
 
-### Requirement: The administrative token stays inside gh on the workstation
+### Requirement: The administrative token reaches only the bot's gh calls
 
-No part of `werkstatt` SHALL read `hosts.yml`, call `gh auth token`, or pass the administrative token in an argument, an environment variable, a file of its own or its output. Acts as the bot SHALL be children `gh` with `GH_CONFIG_DIR` set to Werkstatt's folder and without `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GH_HOST`; `devvm` and its children SHALL get no `GH_CONFIG_DIR` (decisions 3 and 4). Before the first act of a run as either account, `werkstatt` SHALL compare the account number GitHub reports for that login with the settings and stop on a difference.
+No part of `werkstatt` SHALL pass the administrative token in an argument, on standard input, in a file other than `bot-token`, in its output, or to any child but a `gh` that acts as the bot. Acts as the bot SHALL be children `gh` with the token as `GH_TOKEN`, an empty `GH_CONFIG_DIR` of their own, and without `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GH_HOST`; `devvm` and its children SHALL get neither `GH_TOKEN` nor `GH_CONFIG_DIR` (decisions 3 and 4). Before the first act of a run as either account, `werkstatt` SHALL compare the account number and login GitHub reports for that token or login with the settings and stop on a difference.
 
 #### Scenario: A token in the principal's environment is not used as the bot's (assumed; security)
 
@@ -57,12 +67,12 @@ No part of `werkstatt` SHALL read `hosts.yml`, call `gh auth token`, or pass the
 #### Scenario: Where the token is not (assumed; security)
 
 - **WHEN** `werkstatt init` and `werkstatt create` run against stubs of `gh` and `devvm` that record their arguments, environment and standard input
-- **THEN** the content of `hosts.yml` appears in no record and not in the commands' output, and no record of `devvm` holds `GH_CONFIG_DIR`
+- **THEN** the token appears in no argument, no standard input and not in the commands' output; only in the environment of `gh` calls as the bot, as `GH_TOKEN`; no record of `devvm` holds `GH_TOKEN` or `GH_CONFIG_DIR`; and no file but `bot-token` holds it
 
-#### Scenario: Another account is logged in (assumed)
+#### Scenario: Another account is logged in (assumed; the login: review of w1, finding 5)
 
-- **WHEN** Werkstatt's folder holds a login whose account number is not `WERKSTATT_BOT_ID`, or the principal's `gh` is logged in with a number that is not `WERKSTATT_PRINCIPAL_ID`
-- **THEN** `create` stops before it asks or makes anything, names both numbers, and names `werkstatt init`
+- **WHEN** the token in `bot-token` belongs to an account whose number or login is not `WERKSTATT_BOT_ID` and `WERKSTATT_BOT_LOGIN`, or the principal's `gh` is logged in with another number or login than `WERKSTATT_PRINCIPAL_ID` and `WERKSTATT_PRINCIPAL_LOGIN`, or `bot-token` is missing
+- **THEN** `create` stops before it asks or makes anything, names both accounts, and names `werkstatt init`
 
 ### Requirement: Every parameter shows its default and every step asks
 
@@ -186,7 +196,7 @@ At `token`, `create` SHALL print a link to `https://github.com/settings/personal
 #### Scenario: The link holds no secret (security)
 
 - **WHEN** `create` prints the link for the machine `agent-1`
-- **THEN** its query holds only the parameters named above, URL-encoded, and nothing of `hosts.yml`
+- **THEN** its query holds only the parameters named above, URL-encoded, and nothing of `bot-token`
 
 #### Scenario: The token is pasted once (E53)
 

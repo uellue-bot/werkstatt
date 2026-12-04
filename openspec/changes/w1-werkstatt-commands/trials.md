@@ -2,7 +2,9 @@
 
 Not reviewed by a person. Run 2026-12-04 on the build machine by the builder (Claude Code, Opus 5.5), with a scratch `HOME` and a scratch `GH_CONFIG_DIR`, never the machine's own gh login; no token appears below.
 
-## 2.1 gh's login in a folder of its own: as far as it runs without the bot's browser login
+## The earlier trial 2.1: gh's login in a folder of its own (superseded)
+
+The principal replaced gh's own login by a token file of Werkstatt's on 2026-12-04 (decision 3); trial 2.1 is now the classic token of `tasks.md` and has not run: it needs the principal at the bot's browser. What follows is kept as the reason no `gh auth` command runs for the bot.
 
 **gh's source, v2.46.0** (the version installed: `gh version 2.46.0 (2025-01-13 Debian 2.46.0-3)`), read from `github.com/cli/cli` at the tag `v2.46.0`:
 

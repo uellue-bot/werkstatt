@@ -41,7 +41,7 @@ The token of the bot, held on the **Workstation** only, whose one permission is 
 _Avoid_: admin token (that is the **Administrative token**)
 
 **Administrative token**:
-The bot's own gh login on the **Workstation**, kept apart from the principal's in `~/.config/werkstatt/gh/`, with which `werkstatt init` and `werkstatt create` prepare the bot's forks; it reaches no **Agent machine**.
+The bot's classic token with the scope `repo`, kept on the **Workstation** in `~/.config/werkstatt/bot-token` and given to gh as `GH_TOKEN`, with which `werkstatt init` and `werkstatt create` prepare the bot's forks; it reaches no **Agent machine**.
 _Avoid_: admin token, bot token
 
 **Period**:
