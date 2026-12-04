@@ -94,7 +94,7 @@ The machine half SHALL read the Claude token only from standard input when `--cl
 #### Scenario: The one typed secret is named (answer 31 E)
 
 - **WHEN** the enrolment ends
-- **THEN** its last lines say that the bot's GitHub token is typed in the machine by the runbook's step 4 until the host half exists, that this is the one exception, and that `werkstatt-done` follows
+- **THEN** its last lines say that the bot's GitHub token is typed in the machine as step 2 of "Each machine" in Werkstatt's README says (the reasons for its permissions in `design/runbooks/agent-account.md`; the walk of 2026-12-04, issue 21) until the host half exists, that this is the one exception, and that `werkstatt-done` follows
 
 ### Requirement: A check of incoming commits, as a command
 

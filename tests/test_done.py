@@ -275,6 +275,9 @@ class Done(unittest.TestCase):
         for item in ("a push to upstream", "a push to the fork"):
             self.assertTrue(self.line(out, item).startswith("FAILED"))
             self.assertIn("no GitHub token yet", self.line(out, item))
+            # The walk of 2026-12-04, issue 21, point 6: the README's step, not the runbook's
+            self.assertIn("step 2 of \"Each machine\" in Werkstatt's README", self.line(out, item))
+            self.assertNotIn("runbook's step 4", self.line(out, item))
         self.assertFalse(os.path.exists(os.path.join(self.stubs, "push-calls")))
 
     def test_upstream_is_the_bots_fork(self):

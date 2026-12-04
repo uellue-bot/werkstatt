@@ -89,7 +89,7 @@ def closing_lines(args, done, skipped, token_stored):
     if skipped:
         lines.append(f"Skipped for want of the checkout {args.checkout}: {', '.join(skipped)}.")
     if token_stored:
-        lines.append(f"The Claude token is in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
+        lines.append(f"The Claude token is in this machine, in {TOKEN_FILE}, mode 600. The machine's snapshots hold it too; "
                      "if it leaks, remove it in the Claude account's list of tokens, which is the remedy.")
     else:
         lines.append("No Claude token was handed over, and none was asked for. Make one on the workstation "
@@ -104,14 +104,15 @@ def closing_lines(args, done, skipped, token_stored):
               "which machine signed; every line above is the machine's own word. After devvm reset, run "
               "devvm setup-dev again.",
               "Next:"]
+    typed = ("Type the bot's GitHub token in the machine, as step 2 of \"Each machine\" in Werkstatt's README "
+             "says (gh auth login, gh auth setup-git); the reasons for its permissions are in "
+             "design/runbooks/agent-account.md.")
     if skipped:
-        lines += ["  1. Type the bot's GitHub token in the machine, as the runbook's step 4 says (gh auth login, "
-                  "gh auth setup-git).",
+        lines += [f"  1. {typed}",
                   f"  2. Clone the work repository: git clone {args.upstream} {args.checkout}",
                   f"  3. On the workstation, run devvm -n {vm} setup-dev again."]
     else:
-        lines += ["  1. Type the bot's GitHub token in the machine, as the runbook's step 4 says (gh auth login, "
-                  "gh auth setup-git). Until the host half exists, that is the one secret typed in the "
+        lines += [f"  1. {typed} Until the host half exists, that is the one secret typed in the "
                   "machine, the one exception to \"no step asks for a secret\".",
                   "  2. Then run werkstatt-done in the machine; it says whether the enrolment is complete."]
     return lines
@@ -147,7 +148,7 @@ def main(argv):
             print(f"enrol: {e}. Nothing was placed.", file=sys.stderr)
             return 1
         token_stored = True
-        print(f"Stored the Claude token in {TOKEN_FILE}, mode 600.", flush=True)
+        print(f"Stored the Claude token in this machine, in {TOKEN_FILE}, mode 600.", flush=True)
     step_args = ["--vm", args.vm, "--commit", args.commit, "--checkout", args.checkout, "--upstream", args.upstream]
     if args.params:
         step_args += ["--params", args.params]

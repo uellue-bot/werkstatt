@@ -30,7 +30,7 @@ principal_id=12345678         # the principal's GitHub account number, for werks
 principal_login=LOGIN         # the principal's GitHub login
 ```
 
-The principal is you, the person who directs the agents; `werkstatt-read` marks a text as the principal's only when its author is this account. `gh api users/LOGIN --jq .id` prints the number (for `uellue-bot` it prints `358674508`).
+The principal is you, the person who directs the agents; `werkstatt-read` marks a text as the principal's only when its author is this account. `gh api users/LOGIN --jq .id` prints the number (for `uellue-bot` it prints `358674508`); it needs `gh` logged in on the workstation. Without a login, open `https://api.github.com/users/LOGIN` in a browser or with `curl` and take the field `id`.
 
 `DEVVM_ENROL_COMMIT` takes 40 hexadecimal digits, no branch, tag or short id. It is the commit of the Werkstatt release you want to run (the tip of `stable`, see "A release" below), or, while there is none, the commit you were given. Its id is the first column of `git ls-remote https://github.com/uellue-bot/werkstatt refs/heads/stable` (name another branch in the same way). `devvm create --from` makes an agent machine only with `--agent`, unless `DEVVM_AGENT_DEFAULT=1` is set in the same `site.env`.
 
@@ -148,7 +148,7 @@ A comment of the principal's that the principal deleted is named at the top and 
 **The principal's accounts** are GitHub account numbers, never logins (a login can be renamed and taken over). The enrolment writes them to `/etc/werkstatt/principal-accounts` (one line `<number> <login>`) from two lines of the site's parameter file on the workstation (the file `DEVVM_ENROL_PARAMS` names):
 
 ```
-principal_id=12345678          # gh api users/LOGIN --jq .id gives it
+principal_id=12345678          # gh api users/LOGIN --jq .id (gh logged in), or field id of https://api.github.com/users/LOGIN
 principal_login=LOGIN          # shown beside the number
 ```
 

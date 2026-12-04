@@ -2,7 +2,8 @@
 """Usage: werkstatt-done [--help]
 
 Says whether the enrolment of this machine is complete. Run it in the machine after the bot's
-GitHub token was typed (the runbook's step 4: gh auth login, gh auth setup-git). One line per
+GitHub token was typed (step 2 of "Each machine" in Werkstatt's README: gh auth login, gh auth
+setup-git; the reasons for its permissions are in design/runbooks/agent-account.md). One line per
 item, each passed, FAILED or not checked:
 
   the enrolment record      /etc/werkstatt/enrolment, owned by root, names the machine, the
@@ -191,7 +192,8 @@ def pushes(record):
         return [("FAILED", up, why), ("FAILED", fork, why)]
     rc, _, _ = run([GH, "auth", "status", "--hostname", "github.com"])
     if rc != 0:
-        why = "no GitHub token yet: type it as the runbook's step 4 says (gh auth login, gh auth setup-git)"
+        why = ("no GitHub token yet: type it as step 2 of \"Each machine\" in Werkstatt's README says "
+               "(gh auth login, gh auth setup-git)")
         return [("FAILED", up, why), ("FAILED", fork, why)]
     items = []
     if record.get("upstream_is_bot_fork") == "yes":
