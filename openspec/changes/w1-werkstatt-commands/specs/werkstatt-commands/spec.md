@@ -23,7 +23,7 @@
 
 ### Requirement: `werkstatt init` takes the bot's administrative token and writes the settings
 
-`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) are exactly `repo`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, number, name and address from the token's account, the principal's login and number from the principal's own `gh` login, and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
+`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) are exactly `repo`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, number, name and address from the token's account, the principal's login and number from the principal's own `gh` login (without that login: typed, looked up and confirmed, as the scenario below has it), and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
 
 #### Scenario: A first init (review; the principal, 2026-12-04)
 
@@ -49,6 +49,11 @@
 
 - **WHEN** `init` has ended, with or without settings written
 - **THEN** `~/.gitconfig`, `~/.config/gh/` and the principal's own gh login are as before; gh as the principal only read who is logged in
+
+#### Scenario: init without the principal's own gh login (the principal, 2026-12-05: "You mean it will just fail if I'm not logged in with `gh`? Can it not ask me for my GitHub username in that case?"; security)
+
+- **WHEN** the principal's own `gh` is not logged in or answers with an error, and the principal runs `werkstatt init`
+- **THEN** `init` does not stop: it says that its check is weaker than a `gh` login and that `gh auth login` gives the stronger one; it asks `[principal-login]` with no default; it refuses a login outside GitHub's form (letters, digits, single hyphens, at most 39 characters) without asking GitHub; it looks a login up without a token at `https://api.github.com/users/LOGIN`, refuses one GitHub does not know and one that is the bot's by login or number, and asks again; it shows the login and number GitHub gives and asks `[principal]` `y`, saying that this account's texts will count as the principal's for `werkstatt-read`; any other answer writes nothing. With the principal's `gh` logged in, nothing of this is asked and GitHub is not asked without a login
 
 #### Scenario: The answer no (answer 5)
 
@@ -172,12 +177,17 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: The fork is prepared as the runbook has it, the invitation before the limit
 
-At `y`, `create` SHALL switch Issues on, invite the principal with write access, accept the invitation with the principal's own `gh` login, set the limit `collaborators_only` for `six_months`, and make the label `idea`, in this order (runbook `new-repository.md`, steps 2 to 4: "Do this before step 3's limit: with the limit set and the invitation open, your own comments on the fork are shut out too."; line comment: "If we assume `gh` is authenticated with the normal user, can we also accept the invitation as a collaborator?"). It SHALL print the limit's end date as GitHub returns it. It changes nothing on upstream.
+At `y`, `create` SHALL switch Issues on, invite the principal with write access, accept the invitation with the principal's own `gh` login (without that login: in the principal's browser, checked as the bot, as the scenario below has it), set the limit `collaborators_only` for `six_months`, and make the label `idea`, in this order (runbook `new-repository.md`, steps 2 to 4: "Do this before step 3's limit: with the limit set and the invitation open, your own comments on the fork are shut out too."; line comment: "If we assume `gh` is authenticated with the normal user, can we also accept the invitation as a collaborator?"). It SHALL print the limit's end date as GitHub returns it. It changes nothing on upstream.
 
 #### Scenario: The limit waits for the invitation (runbook, step 2)
 
 - **WHEN** the principal answers `y` at `invite` and `n` at `accept`
 - **THEN** no limit is set, and the last lines say that the invitation is open and that the limit comes after it
+
+#### Scenario: accept without the principal's own gh login (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?" and "I authorize this change"; security)
+
+- **WHEN** the principal's own `gh` is not logged in or answers with an error, and `create` or `add` comes to `accept` for `egg-bot/project`
+- **THEN** before any step it has looked up `WERKSTATT_PRINCIPAL_LOGIN` as the bot and compared the number with `WERKSTATT_PRINCIPAL_ID`; at `accept` it prints `https://github.com/egg-bot/project/invitations` for the principal's own browser, asks to confirm once it is accepted, then checks as the bot that `me` is a collaborator of the fork and asks again while not; when `me` already is one, the step is found done as before. `site.env` naming the bot as the principal stops it before anything is asked, with or without the principal's `gh`. With the principal's `gh` logged in, the invitation is accepted with it as before
 
 #### Scenario: The limit's date (runbook, step 3: "Write down: `<fork> limit until <date>`")
 

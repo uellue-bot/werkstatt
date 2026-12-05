@@ -19,9 +19,11 @@ exists, in the order of the pairs:
      submodule's address, compared in one form: GitHub addresses as https://github.com/OWNER/REPO
      without case and .git), and the submodule's folder has no remote "local" yet, the step adds a
      remote local whose address is that checkout, fetches it and checks out the checkout's current
-     commit, detached. The outer repository then shows the submodule as changed, which is intended.
-     Undo: git -C <outer checkout> submodule update -- <path>; the remote local stays, so no later
-     enrolment points it again. A folder with uncommitted changes (also untracked files, and
+     commit, detached. When that commit is not the recorded one, the outer repository then shows the
+     submodule as changed, which is intended, and the step names the undo:
+     git -C <outer checkout> submodule update -- <path>; the remote local stays, so no later
+     enrolment points it again. When it is the recorded one, the step says so and nothing shows as
+     changed. A folder with uncommitted changes (also untracked files, and
      ignored files the commit would overwrite: checkout --no-overwrite-ignore), or on commits that
      no branch, tag or remote-tracking ref holds (other than the recorded one), is left as it is: the step names it, says to commit or stash there and run the enrolment again, and ends
      with status 1. Nothing is discarded.
@@ -245,6 +247,10 @@ def point(m, checkout, links, repos, out):
             continue
         m.git(folder, "remote", "add", "local", target)
         m.git(folder, "fetch", "--quiet", "local")
+        if commit == recorded:
+            out.append(f"The submodule {printable(folder)} now has the remote local ({printable(target)}) and is at "
+                       f"the commit the outer repository records ({commit}).")
+            continue
         out.append(f"Pointed the submodule {printable(folder)} at {printable(target)} (remote local, commit {commit}); "
                    f"the outer repository shows {printable(path)} as changed. Undo: git -C {printable(checkout)} "
                    f"submodule update -- {printable(path)}")

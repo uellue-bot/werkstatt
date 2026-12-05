@@ -1,6 +1,6 @@
-"""Stand-ins for gh, devvm and git in the tests of bin/werkstatt (tests/test_werkstatt.py).
+"""Stand-ins for gh, devvm, git and curl in the tests of bin/werkstatt (tests/test_werkstatt.py).
 
-Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm and git
+Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm, git and curl
 that the tests put first on PATH. The state of the stand-in GitHub, the VMs and the remotes is the
 JSON file $FAKE_STATE; every call is appended to the JSON lines file $FAKE_RECORD with its
 arguments, its whole environment and its standard input, so that a test can search them.
@@ -79,6 +79,17 @@ class Answer(Exception):
         self.status, self.body, self.headers = status, body, headers or {}
 
 
+def public_user(state, login):
+    """GitHub's answer for users/LOGIN: the login as GitHub spells it and the account number;
+    state["public_answers"] replaces the answer for a login, to try odd ones."""
+    if login in state.get("public_answers", {}):
+        return Answer(200, state["public_answers"][login])
+    for name, u in state["users"].items():
+        if name.lower() == login.lower():
+            return Answer(200, {"login": name, "id": u["id"]})
+    return Answer(404, {"message": "Not Found"})
+
+
 def api(state, login, token, method, path, fields):
     if login is None:
         raise Answer(401, {"message": "Bad credentials"})
@@ -110,6 +121,9 @@ def api(state, login, token, method, path, fields):
                     r.setdefault("collaborators", []).append(login)
                     raise Answer(204)
         raise Answer(404, {"message": "Not Found"})
+    um = re.fullmatch(r"users/([^/]+)", path)
+    if um and method == "GET":
+        raise public_user(state, um.group(1))
     if not m:
         raise Answer(404, {"message": "Not Found"})
     owner, name, rest = m.group(1), m.group(2), m.group(3) or ""
@@ -137,6 +151,14 @@ def api(state, login, token, method, path, fields):
         raise Answer(202, repo_view(state, state["repos"][key]))
     cm = re.fullmatch(r"/collaborators/([^/]+)", rest)
     if cm and method == "GET":
+        # The principal accepts in the browser: after state["browser_accepts_after"] checks of an
+        # invitee whose invitation is open, the invitation becomes a collaborator
+        invited = [i for i in r.get("invitations", []) if i["invitee"] == cm.group(1)]
+        if invited and state.get("browser_accepts_after") is not None:
+            state["browser_accepts_after"] -= 1
+            if state["browser_accepts_after"] <= 0:
+                r["invitations"].remove(invited[0])
+                r.setdefault("collaborators", []).append(cm.group(1))
         raise Answer(204 if cm.group(1) in r.get("collaborators", []) else 404)
     if cm and method == "PUT":
         if login != r["owner"]:
@@ -158,6 +180,8 @@ def api(state, login, token, method, path, fields):
             raise Answer(409, {"message": "Interaction limits are already set at the user level"})
         r["limit"] = {"limit": fields.get("limit"), "origin": "repository", "expires_at": state["limit_expires"]}
         raise Answer(200, r["limit"])
+    if rest.split("?", 1)[0] == "/labels" and method == "GET":
+        raise Answer(200, [{"name": n} for n in r.get("labels", [])])
     lm = re.fullmatch(r"/labels/([^/]+)", rest)
     if lm and method == "GET":
         if lm.group(1) in r.get("labels", []):
@@ -222,10 +246,16 @@ def gh(state, args):
         if method is None:
             method = "POST" if fields else "GET"
         login, token = gh_identity(state)
+        principal = not os.environ.get("GH_TOKEN") and not os.environ.get("GH_CONFIG_DIR")
+        if principal and login is None:   # as gh 2.46.0 without a login: no answer, exit 4
+            print("To get started with GitHub CLI, please run:  gh auth login", file=sys.stderr)
+            return 4
         for r in state["repos"].values():
             if r.get("pending"):
                 r["pending"] -= 1
         try:
+            if principal and state.get("principal_gh_status"):   # GitHub fails for your own gh
+                raise Answer(state["principal_gh_status"], {"message": "Server Error"})
             api(state, login, token, method, path, fields)
         except Answer as a:
             save(state)
@@ -333,6 +363,21 @@ def git(state, args):
     return 2
 
 
+def curl(state, args):
+    """GitHub's public answer for https://api.github.com/users/LOGIN, as werkstatt asks curl for it: the
+    body, a newline and the status (-w). state["curl_status"] makes curl fail as without a network."""
+    if state.get("curl_status"):
+        print("curl: (6) Could not resolve host: api.github.com", file=sys.stderr)
+        return state["curl_status"]
+    m = re.fullmatch(r"https://api\.github\.com/users/([^/?#]+)", args[-1])
+    if not m or args[:1] != ["-q"]:
+        print(f"fake curl: not handled: {args}", file=sys.stderr)
+        return 2
+    a = public_user(state, m.group(1))
+    sys.stdout.write(json.dumps(a.body) + f"\n{a.status}")
+    return 0
+
+
 def main():
     name, args = sys.argv[1], sys.argv[2:]
     # Standard input is read only where the command takes it: the token sent into a machine
@@ -340,7 +385,7 @@ def main():
     record(name, args, stdin)
     state = load()
     status = {"gh": lambda: gh(state, args), "devvm": lambda: devvm(state, args, stdin),
-              "git": lambda: git(state, args)}[name]()
+              "git": lambda: git(state, args), "curl": lambda: curl(state, args)}[name]()
     sys.exit(status)
 
 

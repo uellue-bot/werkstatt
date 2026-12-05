@@ -106,6 +106,21 @@ class Submodules(unittest.TestCase):
         self.assertEqual(self.head(self.sub("docs")), git(self.docs_up, "rev-parse", "HEAD"))
         self.assertNotIn("local", git(self.sub("docs"), "remote").split())
 
+    def test_a_checkout_at_the_recorded_commit_is_not_said_to_change_it(self):
+        # The hallway test of 2026-12-05, point 2: the added checkout at the commit the outer repository
+        # records; git status is clean, so no "changed" and no undo line
+        git(self.crawler, "checkout", "-q", "--detach", self.recorded)
+        status, lines = self.place()
+        self.assertEqual(status, 0, lines)
+        out = "\n".join(lines)
+        self.assertEqual(git(self.sub(), "remote", "get-url", "local"), self.crawler)
+        self.assertEqual(self.head(self.sub()), self.recorded)
+        self.assertEqual(git(self.project, "status", "--porcelain"), "")
+        self.assertNotIn("changed", out)
+        self.assertNotIn("Undo", out)
+        self.assertIn(f"The submodule {self.sub()} now has the remote local ({self.crawler}) and is at the commit "
+                      f"the outer repository records ({self.recorded}).", out)
+
     def test_the_order_does_not_matter(self):
         # The machine made from crawler, project added later: the pair is pointed at that enrolment
         status, _ = self.place((self.crawler, self.crawler_up))
