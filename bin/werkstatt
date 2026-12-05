@@ -510,7 +510,7 @@ def admin_token(me, kept):
         "Generate token, copy it.")
     hint = "Enter keeps the one in bot-token" if kept else "an empty line stops"
     while True:
-        token = read_secret("bot-token", f"Paste the bot's token (it is not shown), or {hint}")
+        token = read_secret("bot-token", f"Paste the bot's classic token (ghp_…; it is not shown), or {hint}")
         if not token and kept:
             token = kept
         elif not token:
@@ -1095,7 +1095,8 @@ class Create:
             + ("each of these: " if len(forks) > 1 else "") + ", ".join(forks)
             + " (the link cannot fill that in); then Generate token and copy it.")
         while True:
-            token = read_secret("token", f"Paste the token for {self.name} (it is not shown), or an empty line to stop")
+            token = read_secret("token", f"Paste the fine-grained token for {self.name} (github_pat_…; it is not shown), "
+                                         "or an empty line to stop")
             if not token:
                 raise Stop("No token was pasted.")
             self.token_pasted = True
