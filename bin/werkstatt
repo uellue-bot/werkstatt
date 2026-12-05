@@ -121,6 +121,10 @@ class Stop(Exception):
         self.status = status
 
 
+class NoLogin(Stop):
+    """gh has no login to act with."""
+
+
 def shown(text, limit=300):
     """Text from GitHub, a machine or a file, as printable ASCII on one line."""
     text = "".join(c if " " <= c <= "~" else "?" for c in str(text))
@@ -377,6 +381,8 @@ def gh_api(who, path, method="GET", fields=(), token=None):
     m = re.match(r"HTTP/\S+ ([0-9]{3})", first)
     if not m:
         err = shown(proc.stderr.decode("utf-8", "replace"))
+        if proc.returncode == 4:   # gh help exit-codes: "an authentication issue"; gh 2.46.0 without a login
+            raise NoLogin(err)
         raise Stop(f"gh api {path} ({'as the bot' if who == 'bot' else 'as you' if who == 'principal' else 'with the pasted token'}) "
                    f"failed: {err or 'no answer'}")
     headers = {}
@@ -398,14 +404,37 @@ def ok(answer, what):
     return data
 
 
+def account_number(data):
+    """The account number of GitHub's answer for an account: an int above 0, else None."""
+    n = data.get("id") if isinstance(data, dict) else None
+    return n if type(n) is int and n > 0 else None
+
+
 def account(who):
     """The account of a login, or None when gh has none or GitHub does not answer for it."""
     try:
         status, _, data = gh_api(who, "user")
     except Stop:
         return None
-    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+    if status != 200 or account_number(data) is None:
         return None
+    return data
+
+
+def principal_account():
+    """The account your own gh is logged in with, or None only when it has no login: gh reports none
+    (exit 4) or GitHub answers 401. Any other failure stops, so that an outage is not taken for a
+    missing login."""
+    try:
+        status, _, data = gh_api("principal", "user")
+    except NoLogin:
+        return None
+    if status == 401:
+        return None
+    if status != 200 or account_number(data) is None:
+        message = data.get("message", "") if isinstance(data, dict) else ""
+        raise Stop(f"Your own gh answered {status} {shown(message)} to gh api user; that is not a missing login. "
+                   "Try again later. Nothing was written or made.")
     return data
 
 
@@ -534,11 +563,15 @@ def typed_principal(bots):
         if status == 404:
             say(f"[principal-login] GitHub knows no account {login}; type it again.")
             continue
-        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int) \
-                or str(data.get("login", "")).lower() != login.lower():
+        if status != 200 or not isinstance(data, dict):
             message = data.get("message", "") if isinstance(data, dict) else ""
             raise Stop(f"GitHub answered {status} {shown(message)} for {USERS}{login}. Nothing was written.")
-        number = data["id"]
+        number = account_number(data)
+        if number is None:
+            raise Stop(f"GitHub's answer for {USERS}{login} holds no account number (id: {shown(data.get('id'))}). "
+                       "Nothing was written.")
+        if str(data.get("login", "")).lower() != login.lower():
+            raise Stop(f"GitHub answered {status} for {USERS}{login}. Nothing was written.")
         if any(number == n or login.lower() == b.lower() for b, n in bots):
             say(f"[principal-login] {login} (account number {number}) is the bot's account, not yours; type your own.")
             continue
@@ -561,7 +594,7 @@ def init(argv):
     p = paths()
     refuse_links(p)
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
-    me = account("principal")   # None: not logged in, or an error; the login is then asked and looked up
+    me = principal_account()   # None: not logged in; the login is then asked and looked up
     kept = None
     if os.path.lexists(p["token"]):
         try:
@@ -757,7 +790,7 @@ class Create:
                        "was made. Run werkstatt init.")
         for who, want, login, name in (("bot", self.bot_id, self.bot, "WERKSTATT_BOT"),
                                        ("principal", self.me_id, self.me, "WERKSTATT_PRINCIPAL")):
-            got = account(who)
+            got = account(who) if who == "bot" else principal_account()
             where = f"the token in {paths()['token']}" if who == "bot" else "your own gh login"
             if got is None and who == "principal":
                 # Without your own gh login (the principal, 2026-12-05): the login of site.env, looked up
@@ -765,7 +798,7 @@ class Create:
                 self.principal_gh = False
                 status, _, got = gh_api("bot", f"users/{self.me}")
                 where = f"GitHub's account {self.me} (your own gh is not logged in)"
-                if status != 200 or not isinstance(got, dict) or not isinstance(got.get("id"), int):
+                if status != 200 or account_number(got) is None:
                     raise Stop(f"Your own gh is not logged in, and GitHub knows no account {self.me} (answer {status}); "
                                f"site.env names {name}_LOGIN={login}. Nothing was made. Run werkstatt init.")
             if got is None:

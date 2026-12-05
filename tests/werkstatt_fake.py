@@ -80,7 +80,10 @@ class Answer(Exception):
 
 
 def public_user(state, login):
-    """GitHub's answer for users/LOGIN: the login as GitHub spells it and the account number."""
+    """GitHub's answer for users/LOGIN: the login as GitHub spells it and the account number;
+    state["public_answers"] replaces the answer for a login, to try odd ones."""
+    if login in state.get("public_answers", {}):
+        return Answer(200, state["public_answers"][login])
     for name, u in state["users"].items():
         if name.lower() == login.lower():
             return Answer(200, {"login": name, "id": u["id"]})
@@ -241,10 +244,16 @@ def gh(state, args):
         if method is None:
             method = "POST" if fields else "GET"
         login, token = gh_identity(state)
+        principal = not os.environ.get("GH_TOKEN") and not os.environ.get("GH_CONFIG_DIR")
+        if principal and login is None:   # as gh 2.46.0 without a login: no answer, exit 4
+            print("To get started with GitHub CLI, please run:  gh auth login", file=sys.stderr)
+            return 4
         for r in state["repos"].values():
             if r.get("pending"):
                 r["pending"] -= 1
         try:
+            if principal and state.get("principal_gh_status"):   # GitHub fails for your own gh
+                raise Answer(state["principal_gh_status"], {"message": "Server Error"})
             api(state, login, token, method, path, fields)
         except Answer as a:
             save(state)

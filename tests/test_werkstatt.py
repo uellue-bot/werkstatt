@@ -583,6 +583,32 @@ class InitWithoutTheirGh(Base):
         self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
         self.assertIn("Nothing was written", s.out)
 
+    def test_an_error_of_their_gh_is_not_a_missing_login(self):
+        # Review of 603b122, finding 1: only "no login" (gh's exit 4) or 401 falls back
+        for status in (502, 403):
+            self.change_state(lambda st: st.update(principal_gh="me", principal_gh_status=status))
+            s = Session(self, ["init"], {})
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual(s.asked, [])
+            self.assertIn(f"Your own gh answered {status}", s.out)
+            self.assertIn("Try again", s.out)
+            self.assertNotIn("not logged in", s.out)
+            self.assertFalse(os.path.exists(self.conf))
+        self.change_state(lambda st: st.update(principal_gh_status=401))
+        s = self.typed()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("principal-login", s.asked)
+
+    def test_an_account_number_that_is_not_one(self):
+        # Review of 603b122, finding 2
+        for odd in (True, -4, 0, "111", 1.5, None):
+            self.set_state(base_state())
+            self.change_state(lambda st: st.update(principal_gh=None, public_answers={"me": {"login": "me", "id": odd}}))
+            s = self.typed()
+            self.assertEqual(s.status, 1, f"{odd!r}: {s.out}")
+            self.assertIn("no account number", s.out)
+            self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")), odd)
+
     def test_with_their_gh_logged_in_nothing_changes(self):
         self.change_state(lambda st: st.update(principal_gh="me"))
         s = Session(self, ["init"], Init.INIT_YES)
@@ -1041,6 +1067,30 @@ class AcceptWithoutTheirGh(Base):
             self.assertEqual(s.status, 1, s.out)
             self.assertEqual(s.asked, [])
             self.assertIn("the bot", s.out)
+            self.assertNotIn("egg-bot/project", self.state()["repos"])
+
+    def test_an_error_of_their_gh_does_not_switch_to_the_browser(self):
+        # Review of 603b122, finding 1
+        for status in (502, 403):
+            self.change_state(lambda st: st.update(principal_gh="me", principal_gh_status=status))
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual(s.asked, [])
+            self.assertIn(f"Your own gh answered {status}", s.out)
+            self.assertNotIn(self.LINK, s.out)
+            self.assertNotIn("egg-bot/project", self.state()["repos"])
+        self.change_state(lambda st: st.update(principal_gh_status=401))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn(self.LINK, s.out)
+
+    def test_an_account_number_that_is_not_one(self):
+        # Review of 603b122, finding 2: the bot's lookup of site.env's login
+        for odd in (True, -4):
+            self.change_state(lambda st: st.update(public_answers={"me": {"login": "me", "id": odd}}))
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual(s.asked, [])
             self.assertNotIn("egg-bot/project", self.state()["repos"])
 
     def test_with_their_gh_logged_in_nothing_changes(self):
