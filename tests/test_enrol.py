@@ -72,7 +72,16 @@ loader.exec_module(m)
 m.SUDO = os.path.join(TEST, "bin", "sudo")
 m.RECORD = os.path.join(TEST, "root", "etc", "werkstatt", "enrolment")
 m.TOKEN_FILE = os.path.join(TEST, "home", ".config", "werkstatt", "claude-oauth-token")
+m.GH = os.path.join(TEST, "bin", "gh")
 sys.exit(m.main(sys.argv[1:]))
+"""
+
+# gh, for the tests: "auth status" reports a login while the file gh-logged-in exists
+STUB_GH = """#!/bin/sh
+here=$(cd "$(dirname "$0")/.." && pwd)
+printf '%s\\n' "$*" >> "$here/gh-calls"
+[ "$1 $2" = "auth status" ] && [ -f "$here/gh-logged-in" ] && exit 0
+exit 1
 """
 
 
@@ -111,6 +120,7 @@ class Enrol(unittest.TestCase):
                 write(os.path.join(place_d, name), STUB_STEP, 0o755)
         write(os.path.join(place_d, "20-installs"), STUB_STEP, 0o755)
         write(os.path.join(self.tmp, "bin", "sudo"), STUB_SUDO.format(test=self.tmp), 0o755)
+        write(os.path.join(self.tmp, "bin", "gh"), STUB_GH, 0o755)
         write(os.path.join(self.tmp, "harness.py"), HARNESS.format(test=self.tmp))
         os.makedirs(os.path.join(self.tmp, "root"))
         self.home = os.path.join(self.tmp, "home")
@@ -143,6 +153,13 @@ class Enrol(unittest.TestCase):
     def calls(self):
         try:
             with open(os.path.join(self.tmp, "calls")) as f:
+                return f.read()
+        except FileNotFoundError:
+            return ""
+
+    def gh_calls(self):
+        try:
+            with open(os.path.join(self.tmp, "gh-calls")) as f:
                 return f.read()
         except FileNotFoundError:
             return ""
@@ -278,14 +295,41 @@ class Enrol(unittest.TestCase):
         status, out = self.enrol(token=TOKEN)
         tail = out.strip().splitlines()[-3:]
         self.assertIn("GitHub token", " ".join(tail))
-        # The walk of 2026-12-04, issue 21, point 6: the README's step; the runbook for the reasons
-        self.assertIn("step 2 of \"Each machine\" in Werkstatt's README", " ".join(tail))
+        # The walk of 2026-12-04, issue 21, point 6: the README's section; the runbook for the reasons.
+        # The hallway test of 2026-12-05, point 1: the README has no step 2 of "Each machine" any more.
+        self.assertIn("\"Enrolling an agent machine\" in Werkstatt's README", " ".join(tail))
+        self.assertIn("token-in", " ".join(tail))
+        self.assertNotIn("step 2 of", out)
         self.assertNotIn("runbook's step 4", out)
+        self.assertIn("auth status --hostname github.com", self.gh_calls())
         self.assertIn("Stored the Claude token in this machine, in ", out)
         self.assertIn("one exception", " ".join(tail))
         self.assertIn("werkstatt-done", tail[-1])
         self.assertIn("in no key list", out)
         self.assertIn("unverified", out)
+
+    def test_with_a_github_login_the_last_lines_say_nothing_of_the_token(self):
+        # The hallway test of 2026-12-05, point 1: a second enrolment, after werkstatt create's token-in
+        write(os.path.join(self.tmp, "gh-logged-in"), "")
+        status, out = self.enrol(token=TOKEN)
+        self.assertEqual(status, 0, out)
+        tail = out.strip().splitlines()
+        nxt = tail[tail.index("Next:") + 1:]
+        self.assertEqual(len(nxt), 1, out)
+        self.assertIn("werkstatt-done", nxt[0])
+        self.assertNotIn("GitHub token", " ".join(nxt))
+        self.assertNotIn("one exception", " ".join(nxt))
+
+    def test_with_a_github_login_and_no_checkout_the_next_lines_skip_the_token(self):
+        write(os.path.join(self.tmp, "gh-logged-in"), "")
+        missing = os.path.join(self.home, "private")
+        status, out = self.enrol(checkout=missing, token=TOKEN)
+        self.assertEqual(status, 3, out)
+        tail = out.strip().splitlines()
+        nxt = tail[tail.index("Next:") + 1:]
+        self.assertEqual(len(nxt), 2, out)
+        self.assertIn(f"  1. Clone the work repository: git clone {self.upstream} {missing}", nxt[0])
+        self.assertIn("  2. On the workstation, run devvm -n egg-1 setup-dev again", nxt[1])
 
     # A second run (E56)
 

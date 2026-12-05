@@ -180,6 +180,8 @@ def api(state, login, token, method, path, fields):
             raise Answer(409, {"message": "Interaction limits are already set at the user level"})
         r["limit"] = {"limit": fields.get("limit"), "origin": "repository", "expires_at": state["limit_expires"]}
         raise Answer(200, r["limit"])
+    if rest.split("?", 1)[0] == "/labels" and method == "GET":
+        raise Answer(200, [{"name": n} for n in r.get("labels", [])])
     lm = re.fullmatch(r"/labels/([^/]+)", rest)
     if lm and method == "GET":
         if lm.group(1) in r.get("labels", []):

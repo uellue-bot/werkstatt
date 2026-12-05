@@ -935,6 +935,7 @@ class Create:
             confirm(tag, f"Switch Issues on in {r.fork_full}, as {self.bot}?")
             ok(gh_api("bot", f"repos/{r.fork_full}", "PATCH", [("-F", "has_issues=true")]), "Issues on")
             self.made = True
+            say(f"[{tag}] Issues switched on in {r.fork_full}.")
         self.exists.append(f"Issues on in {r.fork_full}")
 
     def step_invite_accept(self, r):
@@ -1025,14 +1026,20 @@ class Create:
 
     def step_label(self, r):
         tag = f"label {r.fork_full}"
-        status, _, _ = gh_api("bot", f"repos/{r.fork_full}/labels/{LABEL}")
-        if status == 200:
+        # GitHub's list of the fork's labels, as [issues] reads the fork (the hallway test of 2026-12-05,
+        # point 3); names compare without case, as GitHub's do. On a fork of more than 100 labels the
+        # question may come, and GitHub's answer 422 then says that the label exists.
+        labels = ok(gh_api("bot", f"repos/{r.fork_full}/labels?per_page=100"), "the labels") or []
+        if any(isinstance(lb, dict) and str(lb.get("name", "")).lower() == LABEL for lb in labels):
             say(f"[{tag}] The label {LABEL} exists on {r.fork_full}: done.")
         else:
             confirm(tag, f"Make the label {LABEL} on {r.fork_full}, as {self.bot}?")
             status, _, data = gh_api("bot", f"repos/{r.fork_full}/labels", "POST", [("-f", f"name={LABEL}")])
-            if status != 422:
+            if status == 422:
+                say(f"[{tag}] The label {LABEL} exists on {r.fork_full}.")
+            else:
                 ok((status, None, data), "the label")
+                say(f"[{tag}] The label {LABEL} made on {r.fork_full}.")
             self.made = True
         self.exists.append(f"the label {LABEL} on {r.fork_full}")
 

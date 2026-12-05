@@ -789,6 +789,27 @@ class Steps(Base):
         for word in ("fork", "issues", "invite", "accept", "label"):
             self.assertRegex(s.out, rf"\[{word} egg-bot/project\][^\n]*(done|already)")
 
+    def test_issues_and_label_say_what_was_done(self):
+        # The hallway test of 2026-12-05, point 3: after y, one line each, as the other steps
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[issues egg-bot/project] Issues switched on in egg-bot/project.\n", s.out)
+        self.assertIn("[label egg-bot/project] The label idea made on egg-bot/project.\n", s.out)
+
+    def test_the_label_is_found_done_in_github_s_list_of_labels(self):
+        # The hallway test of 2026-12-05, point 3: a second run does not ask [label] again
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.change_state(lambda st: st["repos"]["egg-bot/project"].update(labels=["bug", "Idea"]))
+        before = len(self.bot_calls())
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("label", s.asked)
+        self.assertIn("[label egg-bot/project] The label idea exists on egg-bot/project: done.", s.out)
+        paths = [r["args"] for r in self.bot_calls()[before:]]
+        self.assertIn(["api", "-i", "-X", "GET", "repos/egg-bot/project/labels?per_page=100"], paths)
+        self.assertFalse([p for p in paths if "repos/egg-bot/project/labels/idea" in p], paths)
+
     def write_params(self, text):
         with open(os.path.join(self.conf, "enrol-params"), "w") as f:
             f.write(text)
