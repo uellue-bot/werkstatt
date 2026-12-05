@@ -971,6 +971,88 @@ class Prepare(Base):
         self.assertNotIn("collaborators", st["repos"]["someone/other"])
 
 
+class AcceptWithoutTheirGh(Base):
+    """[accept] when the principal's own gh is not logged in: the link, a confirmation, a check as the
+    bot (the principal, 2026-12-05)."""
+
+    LINK = "https://github.com/egg-bot/project/invitations"
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+        self.change_state(lambda st: st.update(principal_gh=None, browser_accepts_after=1))
+
+    def principal_calls(self):
+        return [r for r in self.calls("gh") if not r["env"].get("GH_TOKEN")]
+
+    def test_the_link_a_confirmation_and_a_check_as_the_bot(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, CREATE_ORDER)
+        self.assertIn(self.LINK, s.out)
+        self.assertIn("me", self.state()["repos"]["egg-bot/project"]["collaborators"])
+        # Your own gh was asked only who is logged in; the check is the bot's
+        self.assertEqual({tuple(r["args"]) for r in self.principal_calls()}, {("api", "-i", "-X", "GET", "user")})
+        checks = [r for r in self.bot_calls() if r["args"][-1] == "repos/egg-bot/project/collaborators/me"]
+        self.assertGreaterEqual(len(checks), 2)   # at [invite], and after the confirmation
+        self.assertIn("not logged in", s.out)
+
+    def test_asks_again_while_not_yet_a_collaborator(self):
+        self.change_state(lambda st: st.update(browser_accepts_after=2))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("accept"), 2)
+        self.assertIn("not as a collaborator", s.out)
+        self.assertLess(s.asked.index("accept"), s.asked.index("limit"))
+
+    def test_the_answer_no_leaves_the_invitation_open(self):
+        s = self.create({"accept": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("limit", self.state()["repos"]["egg-bot/project"])
+        self.assertIn("invitation is open", s.last_lines())
+
+    def test_found_done_when_already_a_collaborator(self):
+        self.create({"accept": "n"})
+        self.change_state(lambda st: st["repos"]["egg-bot/project"].update(invitations=[], collaborators=["me"]))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("accept", s.asked)
+        self.assertIn("[accept egg-bot/project] done.", s.out)
+
+    def test_the_settings_principal_is_checked_as_the_bot(self):
+        for settings, words in ((SETTINGS.replace("PRINCIPAL_ID='111'", "PRINCIPAL_ID='998'"), ("998", "111")),
+                                (SETTINGS.replace("PRINCIPAL_LOGIN='me'", "PRINCIPAL_LOGIN='nobody'"), ("nobody",))):
+            self.write_settings(settings)
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual(s.asked, [])
+            for w in words:
+                self.assertIn(w, s.out)
+            self.assertIn("werkstatt init", s.out)
+            self.assertNotIn("egg-bot/project", self.state()["repos"])
+
+    def test_the_bot_is_never_the_principal(self):
+        # With the principal's gh away, a check as the bot would find the bot a "collaborator" of its own fork
+        for principal_gh in (None, "me"):
+            self.change_state(lambda st: st.update(principal_gh=principal_gh))
+            self.write_settings(SETTINGS.replace("PRINCIPAL_LOGIN='me'", "PRINCIPAL_LOGIN='egg-bot'")
+                                .replace("PRINCIPAL_ID='111'", "PRINCIPAL_ID='222'"))
+            s = self.create()
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual(s.asked, [])
+            self.assertIn("the bot", s.out)
+            self.assertNotIn("egg-bot/project", self.state()["repos"])
+
+    def test_with_their_gh_logged_in_nothing_changes(self):
+        self.change_state(lambda st: st.update(principal_gh="me", browser_accepts_after=None))
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, CREATE_ORDER)
+        self.assertNotIn(self.LINK, s.out)
+        self.assertEqual(len([r for r in self.principal_calls()
+                              if any(a.startswith("user/repository_invitations/") for a in r["args"])]), 1)
+
+
 class Token(Base):
 
     def setUp(self):
@@ -1451,6 +1533,19 @@ class AddCommand(Base):
         s = self.create(args=create_32 + ["--add-repo", "https://github.com/me/x31"])
         self.assertIn("at most 32 repositories", s.out)
         self.assertEqual(s.asked, [])
+
+    def test_accept_without_their_gh(self):
+        # The principal, 2026-12-05: the invitation accepted in the browser, checked as the bot
+        self.change_state(self.reach_lib)
+        self.change_state(lambda st: st.update(principal_gh=None, browser_accepts_after=2))
+        before = len(self.records())   # the calls of create in setUp, with your gh logged in
+        s = self.add()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("accept"), 2)
+        self.assertIn("https://github.com/egg-bot/lib/invitations", s.out)
+        self.assertIn("me", self.state()["repos"]["egg-bot/lib"]["collaborators"])
+        self.assertFalse([r for r in self.records()[before:] if r["prog"] == "gh" and not r["env"].get("GH_TOKEN")
+                          and r["args"] != ["api", "-i", "-X", "GET", "user"]])
 
     def test_help(self):
         out = subprocess.run([SCRIPT, "add", "--help"], env=self.env(), capture_output=True, text=True)

@@ -177,12 +177,17 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: The fork is prepared as the runbook has it, the invitation before the limit
 
-At `y`, `create` SHALL switch Issues on, invite the principal with write access, accept the invitation with the principal's own `gh` login, set the limit `collaborators_only` for `six_months`, and make the label `idea`, in this order (runbook `new-repository.md`, steps 2 to 4: "Do this before step 3's limit: with the limit set and the invitation open, your own comments on the fork are shut out too."; line comment: "If we assume `gh` is authenticated with the normal user, can we also accept the invitation as a collaborator?"). It SHALL print the limit's end date as GitHub returns it. It changes nothing on upstream.
+At `y`, `create` SHALL switch Issues on, invite the principal with write access, accept the invitation with the principal's own `gh` login (without that login: in the principal's browser, checked as the bot, as the scenario below has it), set the limit `collaborators_only` for `six_months`, and make the label `idea`, in this order (runbook `new-repository.md`, steps 2 to 4: "Do this before step 3's limit: with the limit set and the invitation open, your own comments on the fork are shut out too."; line comment: "If we assume `gh` is authenticated with the normal user, can we also accept the invitation as a collaborator?"). It SHALL print the limit's end date as GitHub returns it. It changes nothing on upstream.
 
 #### Scenario: The limit waits for the invitation (runbook, step 2)
 
 - **WHEN** the principal answers `y` at `invite` and `n` at `accept`
 - **THEN** no limit is set, and the last lines say that the invitation is open and that the limit comes after it
+
+#### Scenario: accept without the principal's own gh login (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?" and "I authorize this change"; security)
+
+- **WHEN** the principal's own `gh` is not logged in or answers with an error, and `create` or `add` comes to `accept` for `egg-bot/project`
+- **THEN** before any step it has looked up `WERKSTATT_PRINCIPAL_LOGIN` as the bot and compared the number with `WERKSTATT_PRINCIPAL_ID`; at `accept` it prints `https://github.com/egg-bot/project/invitations` for the principal's own browser, asks to confirm once it is accepted, then checks as the bot that `me` is a collaborator of the fork and asks again while not; when `me` already is one, the step is found done as before. `site.env` naming the bot as the principal stops it before anything is asked, with or without the principal's `gh`. With the principal's `gh` logged in, the invitation is accepted with it as before
 
 #### Scenario: The limit's date (runbook, step 3: "Write down: `<fork> limit until <date>`")
 

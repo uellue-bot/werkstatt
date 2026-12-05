@@ -61,6 +61,8 @@ the [label] idea. [token]: a link to GitHub's form for the machine's one token (
 bot, choose "Only select repositories" and every fork listed), then paste it (not shown);
 [machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
 setup-dev, [token-in] the token into the machine; then werkstatt-done runs there.
+Without your own gh login, [accept] prints the invitation's link for your browser; after y the
+bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
 with its own name. A step found done is said and not asked. Nothing is deleted: run the same
 command again to go on. Not checked: the token's reach beyond the forks.
@@ -722,6 +724,7 @@ class Create:
         self.added = []        # the upstreams of --add-repo, in the order given
         self.repos = []        # Repo per repository of the machine, the primary first
         self.cloned = set()    # added upstreams devvm lists as cloned, in one form
+        self.principal_gh = True   # your own gh is logged in as the principal (check_accounts)
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
@@ -749,15 +752,31 @@ class Create:
 
     def check_accounts(self):
         bot_token()   # a missing or unfit token file stops here, naming werkstatt init
+        if self.me_id == self.bot_id or self.me.lower() == self.bot.lower():
+            raise Stop(f"site.env names the bot ({self.bot}, account number {self.bot_id}) as the principal. Nothing "
+                       "was made. Run werkstatt init.")
         for who, want, login, name in (("bot", self.bot_id, self.bot, "WERKSTATT_BOT"),
                                        ("principal", self.me_id, self.me, "WERKSTATT_PRINCIPAL")):
             got = account(who)
             where = f"the token in {paths()['token']}" if who == "bot" else "your own gh login"
+            if got is None and who == "principal":
+                # Without your own gh login (the principal, 2026-12-05): the login of site.env, looked up
+                # as the bot; [accept] is then done in your browser and checked as the bot
+                self.principal_gh = False
+                status, _, got = gh_api("bot", f"users/{self.me}")
+                where = f"GitHub's account {self.me} (your own gh is not logged in)"
+                if status != 200 or not isinstance(got, dict) or not isinstance(got.get("id"), int):
+                    raise Stop(f"Your own gh is not logged in, and GitHub knows no account {self.me} (answer {status}); "
+                               f"site.env names {name}_LOGIN={login}. Nothing was made. Run werkstatt init.")
             if got is None:
                 raise Stop(f"GitHub does not answer for {where}. Run werkstatt init.")
             if got["id"] != want or str(got.get("login", "")).lower() != login.lower():
                 raise Stop(f"{where} is account number {got['id']} ({shown(got.get('login'))}); site.env names "
                            f"{name}_ID={want} ({name}_LOGIN={login}). Nothing was made. Run werkstatt init.")
+        if not self.principal_gh:
+            say(f"Your own gh is not logged in: you are {self.me}, account number {self.me_id}, as site.env names "
+                "and GitHub confirms; at [accept] you accept the invitation in your browser. gh auth login lets "
+                "werkstatt accept it as you.")
 
     def parameters(self, name, upstream, source, claude_token):
         def name_why(v):
@@ -900,6 +919,9 @@ class Create:
                "the invitation")
             self.made = True
         self.exists.append(f"an open invitation of {self.me} to {r.fork_full}")
+        if not self.principal_gh:
+            self.accept_in_browser(r, accept)
+            return
         mine = ok(gh_api("principal", "user/repository_invitations"), "your invitations") or []
         found = [i for i in mine if (i.get("repository") or {}).get("id") == r.fork.get("id")
                  and isinstance(i.get("id"), int)]
@@ -912,6 +934,26 @@ class Create:
             raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
                        "the limit set and the invitation open, your own comments on the fork would be shut out).")
         ok(gh_api("principal", f"user/repository_invitations/{found[0]['id']}", "PATCH"), "the acceptance")
+        self.made = True
+        self.exists[-1] = f"{self.me} a collaborator of {r.fork_full}"
+
+    def accept_in_browser(self, r, accept):
+        """[accept] without your own gh login: you accept at the link in your browser; the bot then checks
+        that you are a collaborator of the fork, and asks again while you are not."""
+        link = f"https://github.com/{r.fork_full}/invitations"
+        say(f"[{accept}] Your own gh is not logged in: open {link} in your own browser, logged in as {self.me}, "
+            "and accept the invitation there.")
+        while True:
+            try:
+                confirm(accept, f"Is the invitation to {r.fork_full} accepted, as {self.me}?")
+            except Stop:
+                raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
+                           "the limit set and the invitation open, your own comments on the fork would be shut out).")
+            status, _, _ = gh_api("bot", f"repos/{r.fork_full}/collaborators/{self.me}")
+            if status == 204:
+                break
+            say(f"[{accept}] GitHub shows {self.me} not as a collaborator of {r.fork_full} yet (answer {status}); "
+                f"accept the invitation at {link}.")
         self.made = True
         self.exists[-1] = f"{self.me} a collaborator of {r.fork_full}"
 
