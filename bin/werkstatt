@@ -38,7 +38,9 @@ profile logged in as the bot, make the token and paste it (not shown). The token
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
 Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
 your login and number (from your own gh login), and the Werkstatt version to enrol
-(https://github.com/OWNER/REPO@REF). At [init] y it writes ~/.config/werkstatt/bot-token
+(https://github.com/OWNER/REPO@REF). Without your gh login it asks [principal-login], looks it up
+on GitHub (curl, no token) and asks [principal] y: a weaker check, as a typed name proves nothing.
+At [init] y it writes ~/.config/werkstatt/bot-token
 (mode 600), site.env and enrol-params; any other answer writes nothing. Your own gh login,
 its files and ~/.gitconfig are not changed. A second run offers the file's values (Enter at
 [bot-token] keeps the token) and says which lines changed.
@@ -446,7 +448,7 @@ def admin_token_why(token, me):
     status, headers, data = gh_api("token", "user", token=token)
     if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
         return f"GitHub does not take this token (answer {status})", None, None
-    if data["id"] == me["id"]:
+    if me is not None and data["id"] == me["id"]:
         return (f"This is a token of your own account ({shown(me.get('login'))}), not the bot's; make it logged in "
                 "as the bot"), None, None
     scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
@@ -488,6 +490,65 @@ def admin_token(me, kept):
         say(f"[bot-token] {why}; it was not kept. Paste another one.")
 
 
+# A login as GitHub allows it: letters, digits and single hyphens, not at either end, at most 39
+# characters; checked before it is put into an address
+TYPED_LOGIN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+USERS = "https://api.github.com/users/"
+
+
+def typed_login_why(v):
+    if len(v) <= 39 and TYPED_LOGIN.fullmatch(v):
+        return None
+    return "not a GitHub login (letters, digits and single hyphens, not at either end, at most 39); type it again"
+
+
+def look_up_login(login):
+    """(status, data) of GitHub's public answer for users/LOGIN, asked without a login: curl, bounded in
+    time and size, sends no token (-q: no ~/.curlrc). login has passed typed_login_why."""
+    proc = run(["curl", "-q", "-sS", "--proto", "=https", "--max-redirs", "0", "--max-time", str(API_TIMEOUT),
+                "--max-filesize", str(MAX_OUTPUT), "-H", "Accept: application/vnd.github+json",
+                "-w", "\\n%{http_code}", USERS + login],
+               child_env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT + 10)
+    body, _, status = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").rpartition("\n")
+    if proc.returncode != 0 or not re.fullmatch(r"[0-9]{3}", status):
+        raise Stop(f"GitHub could not be asked for {login} ({shown(proc.stderr.decode('utf-8', 'replace')) or 'no answer'}). "
+                   "Nothing was written.")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = None
+    return int(status), data
+
+
+def typed_principal(bots):
+    """(login, number) of the principal, typed and looked up, when the principal's own gh is not logged
+    in (the principal, 2026-12-05). bots: the bot's (login, number) pairs, refused."""
+    say("[principal-login] Your own gh is not logged in, so werkstatt asks for your login. This check is weaker "
+        "than a gh login: a typed name proves nothing. gh auth login, then werkstatt init again, gives the "
+        "stronger one.")
+    while True:
+        login = ask("principal-login", "Your GitHub login (the principal)", None, typed_login_why)
+        status, data = look_up_login(login)
+        if status == 404:
+            say(f"[principal-login] GitHub knows no account {login}; type it again.")
+            continue
+        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int) \
+                or str(data.get("login", "")).lower() != login.lower():
+            message = data.get("message", "") if isinstance(data, dict) else ""
+            raise Stop(f"GitHub answered {status} {shown(message)} for {USERS}{login}. Nothing was written.")
+        number = data["id"]
+        if any(number == n or login.lower() == b.lower() for b, n in bots):
+            say(f"[principal-login] {login} (account number {number}) is the bot's account, not yours; type your own.")
+            continue
+        login = shown(data["login"])
+        try:
+            confirm("principal", f"GitHub names {login} account number {number}. Texts of this account will count "
+                    "as the principal's for werkstatt-read, so it must be your own. Take it?")
+        except Stop:
+            raise Stop("Stopped at [principal]. Nothing was written, and the token was not kept.")
+        return login, number
+
+
 def init(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_INIT, end="")
@@ -498,10 +559,7 @@ def init(argv):
     p = paths()
     refuse_links(p)
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
-    me = account("principal")
-    if me is None:
-        raise Stop("Your own gh is not logged in (gh api user failed): run gh auth login, then werkstatt init "
-                   "again. Nothing was written.")
+    me = account("principal")   # None: not logged in, or an error; the login is then asked and looked up
     kept = None
     if os.path.lexists(p["token"]):
         try:
@@ -521,10 +579,15 @@ def init(argv):
     new["WERKSTATT_BOT_EMAIL"] = ask("bot-email", "The bot's address for git commits",
                                      old.get("WERKSTATT_BOT_EMAIL") or shown(email),
                                      check_with(EMAIL, "an address such as egg@example.org"))
-    new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
-                                           shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
-    new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
-                                        check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    if me is not None:
+        new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
+                                               shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
+        new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
+                                            check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    else:
+        login, number = typed_principal([(bot_login, bot["id"]),
+                                         (new["WERKSTATT_BOT_LOGIN"], int(new["WERKSTATT_BOT_ID"]))])
+        new["WERKSTATT_PRINCIPAL_LOGIN"], new["WERKSTATT_PRINCIPAL_ID"] = login, str(number)
     new["WERKSTATT_ENROL_SOURCE"] = ask("enrol-source", "The Werkstatt version to enrol, https://github.com/OWNER/REPO@REF",
                                         old.get("WERKSTATT_ENROL_SOURCE") or DEFAULT_SOURCE,
                                         check_with(SOURCE, "https://github.com/OWNER/REPO@REF"))

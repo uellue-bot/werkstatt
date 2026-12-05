@@ -163,7 +163,7 @@ class Base(unittest.TestCase):
         os.makedirs(self.home)
         self.stubs = os.path.join(self.tmp, "stubs")
         os.mkdir(self.stubs)
-        for name in ("gh", "devvm", "git"):
+        for name in ("gh", "devvm", "git", "curl"):
             path = os.path.join(self.stubs, name)
             with open(path, "w") as f:
                 f.write(f'#!/bin/sh\nexec {sys.executable} -I {FAKE} {name} "$@"\n')
@@ -171,10 +171,12 @@ class Base(unittest.TestCase):
         self.state_file = os.path.join(self.tmp, "state.json")
         self.record_file = os.path.join(self.tmp, "record.jsonl")
         self.set_state(base_state())
-        # The stand-ins must be what the command finds, never the machine's own gh
-        found = shutil.which("gh", path=self.env()["PATH"])
-        if found != os.path.join(self.stubs, "gh"):
-            raise RuntimeError(f"the stand-in gh is not found first on the test's PATH, but {found}; stopping")
+        # The stand-ins must be what the command finds, never the machine's own gh, nor a curl that
+        # reaches the network
+        for name in ("gh", "curl"):
+            found = shutil.which(name, path=self.env()["PATH"])
+            if found != os.path.join(self.stubs, name):
+                raise RuntimeError(f"the stand-in {name} is not found first on the test's PATH, but {found}; stopping")
 
     def env(self, extra=None):
         env = {"HOME": self.home, "PATH": self.stubs + ":/usr/bin:/bin", "LANG": "C.UTF-8",
@@ -494,6 +496,100 @@ class Init(Base):
                 if path != os.path.join(self.conf, "bot-token"):
                     with open(path, errors="replace") as f:
                         self.assertNotIn(ADMIN, f.read(), path)
+
+
+class InitWithoutTheirGh(Base):
+    """init when the principal's own gh is not logged in: asks the login, looks it up without a login,
+    confirms (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?")."""
+
+    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
+             "principal-login": "me", "principal": "y", "enrol-source": "", "init": "y"}
+
+    def setUp(self):
+        super().setUp()
+        self.change_state(lambda st: st.update(principal_gh=None))
+
+    def typed(self, answers=None, **kw):
+        a = dict(self.TYPED)
+        a.update(answers or {})
+        return Session(self, ["init"], a, **kw)
+
+    def site(self):
+        with open(os.path.join(self.conf, "site.env")) as f:
+            return f.read()
+
+    def test_asks_looks_up_and_confirms(self):
+        s = self.typed()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, list(self.TYPED))
+        self.assertIn("WERKSTATT_PRINCIPAL_LOGIN='me'\n", self.site())
+        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
+        # No default at [principal-login]; the weaker check is said; the confirmation names the number
+        # and what the account's texts count as
+        self.assertRegex(s.out, r"\[principal-login\] Your GitHub login \(the principal\): ")
+        self.assertIn("weaker", s.out)
+        self.assertIn("gh auth login", s.out)
+        self.assertRegex(s.out, r"\[principal\][^\n]*me[^\n]*111[^\n]*werkstatt-read[^\n]*\[y/N\]")
+        # One lookup, without a token, of GitHub's public answer for the login
+        curls = self.calls("curl")
+        self.assertEqual(len(curls), 1)
+        self.assertEqual(curls[0]["args"][-1], "https://api.github.com/users/me")
+        self.assertNotIn("Authorization", json.dumps(curls[0]["args"]))
+        for var in ("GH_TOKEN", "GITHUB_TOKEN"):
+            self.assertNotIn(var, curls[0]["env"])
+
+    def test_an_unknown_login_is_refused(self):
+        s = self.typed({"principal-login": ["nobody", "me"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("principal-login"), 2)
+        self.assertIn("GitHub knows no account nobody", s.out)
+        self.assertIn("WERKSTATT_PRINCIPAL_LOGIN='me'\n", self.site())
+
+    def test_the_bots_login_is_refused(self):
+        s = self.typed({"principal-login": ["egg-bot", "Egg-Bot", "me"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("principal-login"), 3)
+        self.assertEqual(s.asked.count("principal"), 1)
+        self.assertIn("the bot's account", s.out)
+        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
+
+    def test_the_bots_number_is_refused(self):
+        # GitHub gives an account that is the bot's by number under another login
+        self.change_state(lambda st: st["users"].update({"egg-alias": {"id": 222}}))
+        s = self.typed({"principal-login": ["egg-alias", "me"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("the bot's account", s.out)
+        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
+
+    def test_a_malformed_login_is_refused_without_the_network(self):
+        bad = ["-me", "me-", "m--e", "a" * 40, "me/../x", "me?x=1", "m e", ""]
+        s = self.typed({"principal-login": bad + ["me"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("principal-login"), len(bad) + 1)
+        self.assertEqual([c["args"][-1] for c in self.calls("curl")], ["https://api.github.com/users/me"])
+
+    def test_the_answer_no_at_the_confirmation(self):
+        s = self.typed({"principal": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("init", s.asked)
+        for name in ("bot-token", "site.env", "enrol-params"):
+            self.assertFalse(os.path.exists(os.path.join(self.conf, name)), name)
+        self.assertIn("Nothing was written", s.out)
+
+    def test_github_cannot_be_asked(self):
+        self.change_state(lambda st: st.update(curl_status=6))
+        s = self.typed()
+        self.assertEqual(s.status, 1, s.out)
+        self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
+        self.assertIn("Nothing was written", s.out)
+
+    def test_with_their_gh_logged_in_nothing_changes(self):
+        self.change_state(lambda st: st.update(principal_gh="me"))
+        s = Session(self, ["init"], Init.INIT_YES)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, list(Init.INIT_YES))
+        self.assertEqual(self.calls("curl"), [])
+        self.assertNotIn("weaker", s.out)
 
 
 class AdministrativeToken(Base):
