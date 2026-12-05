@@ -571,7 +571,9 @@ def typed_principal(bots):
             raise Stop(f"GitHub's answer for {USERS}{login} holds no account number (id: {shown(data.get('id'))}). "
                        "Nothing was written.")
         if str(data.get("login", "")).lower() != login.lower():
-            raise Stop(f"GitHub answered {status} for {USERS}{login}. Nothing was written.")
+            say(f"[principal-login] GitHub names another login, {shown(data.get('login'))}, for {USERS}{login}; "
+                "type your login as GitHub names it.")
+            continue
         if any(number == n or login.lower() == b.lower() for b, n in bots):
             say(f"[principal-login] {login} (account number {number}) is the bot's account, not yours; type your own.")
             continue

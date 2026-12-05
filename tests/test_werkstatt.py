@@ -583,6 +583,33 @@ class InitWithoutTheirGh(Base):
         self.assertFalse(os.path.exists(os.path.join(self.conf, "site.env")))
         self.assertIn("Nothing was written", s.out)
 
+    def test_the_lookup_is_bounded(self):
+        s = self.typed()
+        self.assertEqual(s.status, 0, s.out)
+        args = self.calls("curl")[0]["args"]
+        self.assertEqual(args[0], "-q")   # no ~/.curlrc; curl takes -q only first
+        for flag, value in (("--proto", "=https"), ("--max-redirs", "0"), ("--max-time", "60"),
+                            ("--max-filesize", str(1024 * 1024))):
+            self.assertEqual(args[args.index(flag) + 1], value, flag)
+
+    def test_the_bots_login_is_refused_by_login_alone(self):
+        # The bot's login typed at [bot-login] names an account with another number on GitHub
+        self.change_state(lambda st: st["users"].update({"old-bot": {"id": 444}}))
+        s = self.typed({"bot-login": "old-bot", "principal-login": ["old-bot", "me"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("principal-login"), 2)
+        self.assertIn("old-bot (account number 444) is the bot's account", s.out)
+
+    def test_github_names_another_login(self):
+        # Review of 603b122, finding 3
+        self.change_state(lambda st: st.update(public_answers={"me-old": {"login": "someone", "id": 333}}))
+        s = self.typed({"principal-login": ["me-old", "me"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("principal-login"), 2)
+        self.assertEqual(s.asked.count("principal"), 1)
+        self.assertIn("GitHub names another login, someone, for https://api.github.com/users/me-old", s.out)
+        self.assertIn("WERKSTATT_PRINCIPAL_LOGIN='me'\n", self.site())
+
     def test_an_error_of_their_gh_is_not_a_missing_login(self):
         # Review of 603b122, finding 1: only "no login" (gh's exit 4) or 401 falls back
         for status in (502, 403):
@@ -1058,16 +1085,18 @@ class AcceptWithoutTheirGh(Base):
             self.assertNotIn("egg-bot/project", self.state()["repos"])
 
     def test_the_bot_is_never_the_principal(self):
-        # With the principal's gh away, a check as the bot would find the bot a "collaborator" of its own fork
+        # With the principal's gh away, a check as the bot would find the bot a "collaborator" of its own fork;
+        # by number alone, by login alone (in any case), and both
         for principal_gh in (None, "me"):
-            self.change_state(lambda st: st.update(principal_gh=principal_gh))
-            self.write_settings(SETTINGS.replace("PRINCIPAL_LOGIN='me'", "PRINCIPAL_LOGIN='egg-bot'")
-                                .replace("PRINCIPAL_ID='111'", "PRINCIPAL_ID='222'"))
-            s = self.create()
-            self.assertEqual(s.status, 1, s.out)
-            self.assertEqual(s.asked, [])
-            self.assertIn("the bot", s.out)
-            self.assertNotIn("egg-bot/project", self.state()["repos"])
+            for login, number in (("egg-bot", "222"), ("me", "222"), ("egg-bot", "111"), ("Egg-Bot", "111")):
+                self.change_state(lambda st: st.update(principal_gh=principal_gh))
+                self.write_settings(SETTINGS.replace("PRINCIPAL_LOGIN='me'", f"PRINCIPAL_LOGIN='{login}'")
+                                    .replace("PRINCIPAL_ID='111'", f"PRINCIPAL_ID='{number}'"))
+                s = self.create()
+                self.assertEqual(s.status, 1, s.out)
+                self.assertEqual(s.asked, [])
+                self.assertIn("names the bot", s.out, (principal_gh, login, number))
+                self.assertNotIn("egg-bot/project", self.state()["repos"])
 
     def test_an_error_of_their_gh_does_not_switch_to_the_browser(self):
         # Review of 603b122, finding 1
