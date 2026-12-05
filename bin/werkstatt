@@ -38,7 +38,9 @@ profile logged in as the bot, make the token and paste it (not shown). The token
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
 Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
 your login and number (from your own gh login), and the Werkstatt version to enrol
-(https://github.com/OWNER/REPO@REF). At [init] y it writes ~/.config/werkstatt/bot-token
+(https://github.com/OWNER/REPO@REF). Without your gh login it asks [principal-login], looks it up
+on GitHub (curl, no token) and asks [principal] y: a weaker check, as a typed name proves nothing.
+At [init] y it writes ~/.config/werkstatt/bot-token
 (mode 600), site.env and enrol-params; any other answer writes nothing. Your own gh login,
 its files and ~/.gitconfig are not changed. A second run offers the file's values (Enter at
 [bot-token] keeps the token) and says which lines changed.
@@ -59,6 +61,8 @@ the [label] idea. [token]: a link to GitHub's form for the machine's one token (
 bot, choose "Only select repositories" and every fork listed), then paste it (not shown);
 [machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
 setup-dev, [token-in] the token into the machine; then werkstatt-done runs there.
+Without your own gh login, [accept] prints the invitation's link for your browser; after y the
+bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
 with its own name. A step found done is said and not asked. Nothing is deleted: run the same
 command again to go on. Not checked: the token's reach beyond the forks.
@@ -115,6 +119,10 @@ class Stop(Exception):
     def __init__(self, message, status=1):
         super().__init__(message)
         self.status = status
+
+
+class NoLogin(Stop):
+    """gh has no login to act with."""
 
 
 def shown(text, limit=300):
@@ -373,6 +381,8 @@ def gh_api(who, path, method="GET", fields=(), token=None):
     m = re.match(r"HTTP/\S+ ([0-9]{3})", first)
     if not m:
         err = shown(proc.stderr.decode("utf-8", "replace"))
+        if proc.returncode == 4:   # gh help exit-codes: "an authentication issue"; gh 2.46.0 without a login
+            raise NoLogin(err)
         raise Stop(f"gh api {path} ({'as the bot' if who == 'bot' else 'as you' if who == 'principal' else 'with the pasted token'}) "
                    f"failed: {err or 'no answer'}")
     headers = {}
@@ -394,14 +404,37 @@ def ok(answer, what):
     return data
 
 
+def account_number(data):
+    """The account number of GitHub's answer for an account: an int above 0, else None."""
+    n = data.get("id") if isinstance(data, dict) else None
+    return n if type(n) is int and n > 0 else None
+
+
 def account(who):
     """The account of a login, or None when gh has none or GitHub does not answer for it."""
     try:
         status, _, data = gh_api(who, "user")
     except Stop:
         return None
-    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
+    if status != 200 or account_number(data) is None:
         return None
+    return data
+
+
+def principal_account():
+    """The account your own gh is logged in with, or None only when it has no login: gh reports none
+    (exit 4) or GitHub answers 401. Any other failure stops, so that an outage is not taken for a
+    missing login."""
+    try:
+        status, _, data = gh_api("principal", "user")
+    except NoLogin:
+        return None
+    if status == 401:
+        return None
+    if status != 200 or account_number(data) is None:
+        message = data.get("message", "") if isinstance(data, dict) else ""
+        raise Stop(f"Your own gh answered {status} {shown(message)} to gh api user; that is not a missing login. "
+                   "Try again later. Nothing was written or made.")
     return data
 
 
@@ -446,7 +479,7 @@ def admin_token_why(token, me):
     status, headers, data = gh_api("token", "user", token=token)
     if status != 200 or not isinstance(data, dict) or not isinstance(data.get("id"), int):
         return f"GitHub does not take this token (answer {status})", None, None
-    if data["id"] == me["id"]:
+    if me is not None and data["id"] == me["id"]:
         return (f"This is a token of your own account ({shown(me.get('login'))}), not the bot's; make it logged in "
                 "as the bot"), None, None
     scopes = [s.strip() for s in headers.get("x-oauth-scopes", "").split(",") if s.strip()]
@@ -488,6 +521,71 @@ def admin_token(me, kept):
         say(f"[bot-token] {why}; it was not kept. Paste another one.")
 
 
+# A login as GitHub allows it: letters, digits and single hyphens, not at either end, at most 39
+# characters; checked before it is put into an address
+TYPED_LOGIN = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+USERS = "https://api.github.com/users/"
+
+
+def typed_login_why(v):
+    if len(v) <= 39 and TYPED_LOGIN.fullmatch(v):
+        return None
+    return "not a GitHub login (letters, digits and single hyphens, not at either end, at most 39); type it again"
+
+
+def look_up_login(login):
+    """(status, data) of GitHub's public answer for users/LOGIN, asked without a login: curl, bounded in
+    time and size, sends no token (-q: no ~/.curlrc). login has passed typed_login_why."""
+    proc = run(["curl", "-q", "-sS", "--proto", "=https", "--max-redirs", "0", "--max-time", str(API_TIMEOUT),
+                "--max-filesize", str(MAX_OUTPUT), "-H", "Accept: application/vnd.github+json",
+                "-w", "\\n%{http_code}", USERS + login],
+               child_env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=API_TIMEOUT + 10)
+    body, _, status = proc.stdout[:MAX_OUTPUT].decode("utf-8", "replace").rpartition("\n")
+    if proc.returncode != 0 or not re.fullmatch(r"[0-9]{3}", status):
+        raise Stop(f"GitHub could not be asked for {login} ({shown(proc.stderr.decode('utf-8', 'replace')) or 'no answer'}). "
+                   "Nothing was written.")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = None
+    return int(status), data
+
+
+def typed_principal(bots):
+    """(login, number) of the principal, typed and looked up, when the principal's own gh is not logged
+    in (the principal, 2026-12-05). bots: the bot's (login, number) pairs, refused."""
+    say("[principal-login] Your own gh is not logged in, so werkstatt asks for your login. This check is weaker "
+        "than a gh login: a typed name proves nothing. gh auth login, then werkstatt init again, gives the "
+        "stronger one.")
+    while True:
+        login = ask("principal-login", "Your GitHub login (the principal)", None, typed_login_why)
+        status, data = look_up_login(login)
+        if status == 404:
+            say(f"[principal-login] GitHub knows no account {login}; type it again.")
+            continue
+        if status != 200 or not isinstance(data, dict):
+            message = data.get("message", "") if isinstance(data, dict) else ""
+            raise Stop(f"GitHub answered {status} {shown(message)} for {USERS}{login}. Nothing was written.")
+        number = account_number(data)
+        if number is None:
+            raise Stop(f"GitHub's answer for {USERS}{login} holds no account number (id: {shown(data.get('id'))}). "
+                       "Nothing was written.")
+        if str(data.get("login", "")).lower() != login.lower():
+            say(f"[principal-login] GitHub names another login, {shown(data.get('login'))}, for {USERS}{login}; "
+                "type your login as GitHub names it.")
+            continue
+        if any(number == n or login.lower() == b.lower() for b, n in bots):
+            say(f"[principal-login] {login} (account number {number}) is the bot's account, not yours; type your own.")
+            continue
+        login = shown(data["login"])
+        try:
+            confirm("principal", f"GitHub names {login} account number {number}. Texts of this account will count "
+                    "as the principal's for werkstatt-read, so it must be your own. Take it?")
+        except Stop:
+            raise Stop("Stopped at [principal]. Nothing was written, and the token was not kept.")
+        return login, number
+
+
 def init(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_INIT, end="")
@@ -498,10 +596,7 @@ def init(argv):
     p = paths()
     refuse_links(p)
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
-    me = account("principal")
-    if me is None:
-        raise Stop("Your own gh is not logged in (gh api user failed): run gh auth login, then werkstatt init "
-                   "again. Nothing was written.")
+    me = principal_account()   # None: not logged in; the login is then asked and looked up
     kept = None
     if os.path.lexists(p["token"]):
         try:
@@ -521,10 +616,15 @@ def init(argv):
     new["WERKSTATT_BOT_EMAIL"] = ask("bot-email", "The bot's address for git commits",
                                      old.get("WERKSTATT_BOT_EMAIL") or shown(email),
                                      check_with(EMAIL, "an address such as egg@example.org"))
-    new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
-                                           shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
-    new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
-                                        check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    if me is not None:
+        new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
+                                               shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
+        new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
+                                            check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    else:
+        login, number = typed_principal([(bot_login, bot["id"]),
+                                         (new["WERKSTATT_BOT_LOGIN"], int(new["WERKSTATT_BOT_ID"]))])
+        new["WERKSTATT_PRINCIPAL_LOGIN"], new["WERKSTATT_PRINCIPAL_ID"] = login, str(number)
     new["WERKSTATT_ENROL_SOURCE"] = ask("enrol-source", "The Werkstatt version to enrol, https://github.com/OWNER/REPO@REF",
                                         old.get("WERKSTATT_ENROL_SOURCE") or DEFAULT_SOURCE,
                                         check_with(SOURCE, "https://github.com/OWNER/REPO@REF"))
@@ -659,6 +759,7 @@ class Create:
         self.added = []        # the upstreams of --add-repo, in the order given
         self.repos = []        # Repo per repository of the machine, the primary first
         self.cloned = set()    # added upstreams devvm lists as cloned, in one form
+        self.principal_gh = True   # your own gh is logged in as the principal (check_accounts)
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
@@ -686,15 +787,31 @@ class Create:
 
     def check_accounts(self):
         bot_token()   # a missing or unfit token file stops here, naming werkstatt init
+        if self.me_id == self.bot_id or self.me.lower() == self.bot.lower():
+            raise Stop(f"site.env names the bot ({self.bot}, account number {self.bot_id}) as the principal. Nothing "
+                       "was made. Run werkstatt init.")
         for who, want, login, name in (("bot", self.bot_id, self.bot, "WERKSTATT_BOT"),
                                        ("principal", self.me_id, self.me, "WERKSTATT_PRINCIPAL")):
-            got = account(who)
+            got = account(who) if who == "bot" else principal_account()
             where = f"the token in {paths()['token']}" if who == "bot" else "your own gh login"
+            if got is None and who == "principal":
+                # Without your own gh login (the principal, 2026-12-05): the login of site.env, looked up
+                # as the bot; [accept] is then done in your browser and checked as the bot
+                self.principal_gh = False
+                status, _, got = gh_api("bot", f"users/{self.me}")
+                where = f"GitHub's account {self.me} (your own gh is not logged in)"
+                if status != 200 or account_number(got) is None:
+                    raise Stop(f"Your own gh is not logged in, and GitHub knows no account {self.me} (answer {status}); "
+                               f"site.env names {name}_LOGIN={login}. Nothing was made. Run werkstatt init.")
             if got is None:
                 raise Stop(f"GitHub does not answer for {where}. Run werkstatt init.")
             if got["id"] != want or str(got.get("login", "")).lower() != login.lower():
                 raise Stop(f"{where} is account number {got['id']} ({shown(got.get('login'))}); site.env names "
                            f"{name}_ID={want} ({name}_LOGIN={login}). Nothing was made. Run werkstatt init.")
+        if not self.principal_gh:
+            say(f"Your own gh is not logged in: you are {self.me}, account number {self.me_id}, as site.env names "
+                "and GitHub confirms; at [accept] you accept the invitation in your browser. gh auth login lets "
+                "werkstatt accept it as you.")
 
     def parameters(self, name, upstream, source, claude_token):
         def name_why(v):
@@ -837,6 +954,9 @@ class Create:
                "the invitation")
             self.made = True
         self.exists.append(f"an open invitation of {self.me} to {r.fork_full}")
+        if not self.principal_gh:
+            self.accept_in_browser(r, accept)
+            return
         mine = ok(gh_api("principal", "user/repository_invitations"), "your invitations") or []
         found = [i for i in mine if (i.get("repository") or {}).get("id") == r.fork.get("id")
                  and isinstance(i.get("id"), int)]
@@ -849,6 +969,26 @@ class Create:
             raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
                        "the limit set and the invitation open, your own comments on the fork would be shut out).")
         ok(gh_api("principal", f"user/repository_invitations/{found[0]['id']}", "PATCH"), "the acceptance")
+        self.made = True
+        self.exists[-1] = f"{self.me} a collaborator of {r.fork_full}"
+
+    def accept_in_browser(self, r, accept):
+        """[accept] without your own gh login: you accept at the link in your browser; the bot then checks
+        that you are a collaborator of the fork, and asks again while you are not."""
+        link = f"https://github.com/{r.fork_full}/invitations"
+        say(f"[{accept}] Your own gh is not logged in: open {link} in your own browser, logged in as {self.me}, "
+            "and accept the invitation there.")
+        while True:
+            try:
+                confirm(accept, f"Is the invitation to {r.fork_full} accepted, as {self.me}?")
+            except Stop:
+                raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
+                           "the limit set and the invitation open, your own comments on the fork would be shut out).")
+            status, _, _ = gh_api("bot", f"repos/{r.fork_full}/collaborators/{self.me}")
+            if status == 204:
+                break
+            say(f"[{accept}] GitHub shows {self.me} not as a collaborator of {r.fork_full} yet (answer {status}); "
+                f"accept the invitation at {link}.")
         self.made = True
         self.exists[-1] = f"{self.me} a collaborator of {r.fork_full}"
 
