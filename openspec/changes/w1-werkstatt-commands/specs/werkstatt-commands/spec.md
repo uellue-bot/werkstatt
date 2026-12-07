@@ -23,7 +23,12 @@
 
 ### Requirement: `werkstatt init` takes the bot's administrative token and writes the settings
 
-`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) are exactly `repo`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, number, name and address from the token's account, the principal's login and number from the principal's own `gh` login (without that login: typed, looked up and confirmed, as the scenario below has it), and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
+`werkstatt init` SHALL print a pre-filled link to GitHub's form for a classic personal access token with the scope `repo` and a description naming Werkstatt and the date, SHALL read the token at the prompt `[bot-token]` without echo, and SHALL take it only when GitHub reports it as an account that is not the principal's and its scopes (the header `X-OAuth-Scopes`) are exactly `repo`; a fine-grained token SHALL be refused. It SHALL then ask for each setting with a default: the bot's login, name and address from the token's account, the principal's login from the principal's own `gh` login (without that login: typed, looked up and confirmed, as the scenario below has it), and the Werkstatt version to enrol by default (review: "`werkstatt init` to set up bot account identity and administrative token"; the principal, 2026-12-04: "First, we keep the bot's token ourselves in a file and pass it to gh."; decisions 2 and 3). It SHALL NOT ask for the account numbers: it SHALL take them from GitHub, the bot's from the token's account and the principal's from the principal's `gh` login or GitHub's answer for the typed login, and keep them in the settings (the principal, 2026-12-07, `uellue-bot/werkstatt#35`: "GitHub account number we don't need to confirm with the user, I cannot really check that. The name counts"). At `[bot-login]` and `[principal-login]` it SHALL take only the login of the account looked up, letters compared without case, and refuse another, naming both, since another login would be stored with that account's number (review of these fixes, finding 3). It SHALL write the token to `~/.config/werkstatt/bot-token` (mode 600, never through a link), the settings and `~/.config/werkstatt/enrol-params` (the lines `bot_name`, `bot_email`, `bot_login`, `principal_id`, `principal_login` of the README) once, at the end, after a confirmation that shows them and the token's scopes. It SHALL run no `gh auth` command. On a second run it SHALL offer the files' values, Enter at `[bot-token]` keeping the token, which is checked again, and say which lines changed.
+
+#### Scenario: init checks every dependency first (the principal, 2026-12-07, `uellue-bot/werkstatt#38`: "Generally, `werkstatt init` should check for all dependencies being in place, first"; on Claude Code: "Yes, it should name the mising Claude and point out that some Claude somewhere will be needed to create the token -- doesn't have to be on that machine.")
+
+- **WHEN** `werkstatt init` starts on a workstation where `git`, `gh`, `curl` or devvm is missing, or `devvm ls -a` (run in `/` and without any `GIT_*` variable, so that no project's `.devvm/` is read; the latter: review of these fixes, finding 2) fails because devvm's own prerequisites are missing
+- **THEN** before its first question and before any call of `gh`, `init` lists every missing one in one go, each with the command to install it on Debian (`sudo apt install …`; devvm's first install of the README; devvm's own report as devvm prints it), and stops with nothing written; a missing Claude Code is named, with the line that a Claude Code on this or another machine is needed to make the Claude token, and does not stop `init`
 
 #### Scenario: A first init (review; the principal, 2026-12-04)
 
@@ -53,7 +58,7 @@
 #### Scenario: init without the principal's own gh login (the principal, 2026-12-05: "You mean it will just fail if I'm not logged in with `gh`? Can it not ask me for my GitHub username in that case?"; security)
 
 - **WHEN** the principal's own `gh` is not logged in or answers with an error, and the principal runs `werkstatt init`
-- **THEN** `init` does not stop: it says that its check is weaker than a `gh` login and that `gh auth login` gives the stronger one; it asks `[principal-login]` with no default; it refuses a login outside GitHub's form (letters, digits, single hyphens, at most 39 characters) without asking GitHub; it looks a login up without a token at `https://api.github.com/users/LOGIN`, refuses one GitHub does not know and one that is the bot's by login or number, and asks again; it shows the login and number GitHub gives and asks `[principal]` `y`, saying that this account's texts will count as the principal's for `werkstatt-read`; any other answer writes nothing. With the principal's `gh` logged in, nothing of this is asked and GitHub is not asked without a login
+- **THEN** `init` does not stop: it says that its check is weaker than a `gh` login and that `gh auth login` gives the stronger one; it asks `[principal-login]` with no default; it refuses a login outside GitHub's form (letters, digits, single hyphens, at most 39 characters) without asking GitHub; it looks a login up without a token at `https://api.github.com/users/LOGIN`, refuses one GitHub does not know and one that is the bot's by login or number, and asks again; it shows the login GitHub gives, not the number (`uellue-bot/werkstatt#35`, 2026-12-07), and asks `[principal]` `y`, saying that this account's texts will count as the principal's for `werkstatt-read`; any other answer writes nothing. With the principal's `gh` logged in, nothing of this is asked and GitHub is not asked without a login
 
 #### Scenario: The answer no (answer 5)
 
@@ -81,25 +86,25 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: Every parameter shows its default and every step asks
 
-`werkstatt create` SHALL show each parameter with its default where it has one, keep it on Enter and take a typed value instead; and SHALL, before each step that makes or changes something, say what it will do, where and as which account, and go on only at the answer `y`. Any other answer, or the end of input, SHALL stop the command with a list of what exists so far and the command to go on. Each question SHALL carry its name of the table below in brackets. A step whose work is found done SHALL say so and ask nothing. No option answers a question (answer 5; decision 5).
+`werkstatt create` SHALL show each parameter with its default where it has one, keep it on Enter and take a typed value instead; and SHALL, before each step that makes or changes something, say what it will do, where and as which account, and go on only at the answer `y`. Any other answer, or the end of input, SHALL stop the command with a list of what exists so far and the command to go on. Each question SHALL carry its name of the table below in brackets. A step whose work is found done SHALL say so and ask nothing. A parameter that an option gives (`-n`, `--from`, `--werkstatt`, `--claude-token-file`) SHALL NOT be asked again, and `create` SHALL show every parameter's value in a summary before its first step; no option answers a step's question (the principal, 2026-12-07, `uellue-bot/werkstatt#36`: "VM name and upstream repo doesn't need to be repeated.", which reverses answer 5's confirmation of every parameter and the double check kept on 2026-12-05; decision 5 for the steps).
 
 #### Scenario: The parameters and steps of create (answer 5; the steps: runbook `new-repository.md`, steps 2 to 4, 7 and 8)
 
 - **WHEN** `werkstatt create -n agent-1 --from https://github.com/me/project` runs for a public repository that `egg-bot` has not forked
-- **THEN** it asks, in this order:
+- **THEN** it asks, in this order, `name` and `from` only when `-n` and `--from` are not given, `werkstatt` only without `--werkstatt`, `claude-token` only without `--claude-token-file` (`uellue-bot/werkstatt#36`), and shows the four values before `fork`:
 
 | Name | Parameter or step | Default, or as whom |
 |---|---|---|
-| `name` | the machine's name | `-n`; else the upstream's repository name |
-| `from` | the upstream | `--from`; no default |
-| `werkstatt` | the Werkstatt version | `--werkstatt`; else `WERKSTATT_ENROL_SOURCE`; shown with the full commit id |
-| `claude-token` | the Claude token's file | `--claude-token-file`; else none |
+| `name` | the machine's name | the upstream's repository name |
+| `from` | the upstream | no default |
+| `werkstatt` | the Werkstatt version | `WERKSTATT_ENROL_SOURCE`; shown with the full commit id |
+| `claude-token` | the Claude token's file | none |
 | `fork` | fork upstream as `egg-bot/project` | the bot |
 | `issues` | switch Issues on, on the fork | the bot |
 | `invite` | invite `me` to the fork with write access | the bot |
 | `accept` | accept that invitation | the principal |
 | `limit` | limit comments on the fork to collaborators for six months | the bot |
-| `label` | make the label `idea` on the fork | the bot |
+| `label` | make the label `idea` on the fork; the question says that it is for parking ideas as issues and that no issue is opened (`uellue-bot/werkstatt#40`, 2026-12-07) | the bot |
 | `token` | the machine's GitHub token: the link, then the prompt | the principal, in the browser as the bot |
 | `machine` | `devvm -n agent-1 create --agent --from https://github.com/me/project` | the workstation |
 | `enrol` | `devvm -n agent-1 setup-dev` with the enrolment's four options | the workstation |
@@ -130,7 +135,7 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 #### Scenario: Nothing is deleted (decision 10)
 
 - **WHEN** `create` stops at any step, by an answer, an error or an interrupt
-- **THEN** it has deleted nothing on GitHub and no machine; its last lines list what exists, and for a token already made the page where the bot deletes it
+- **THEN** it has deleted nothing on GitHub, no machine, and no file but a Claude token's file at `[delete-claude-token]` `y`; its last lines list what exists, and for a token already made the page where the bot deletes it
 
 ### Requirement: An upstream is an existing public repository on GitHub, named in one form
 
@@ -242,6 +247,11 @@ At `token`, `create` SHALL print a link to `https://github.com/settings/personal
 - **WHEN** `devvm create` ends with status 1, or the principal answers devvm's question about the definition with `n`
 - **THEN** `create` ends with that status, runs no later step, and lists what exists
 
+#### Scenario: The Claude token's file (the principal, 2026-12-07, `uellue-bot/werkstatt#39`: "Yes, offering to make it readable for user only is friendlier"; "it would be nice to offer deleting the file. In many cases it will just be a temporary file.")
+
+- **WHEN** the file named at `claude-token` or by `--claude-token-file` starts with `~` or `~/`, or others can read it
+- **THEN** `~` and `~/` stand for the home folder; for a file others can read, `create` asks `[claude-token-mode]` whether to make it readable for the principal only (`chmod 600`, `[Y/n]`), sets mode 600 on `y` or Enter before devvm reads it, and on any other answer asks for another file; after `enrol` has succeeded, it says that the token now lies in the machine and asks `[delete-claude-token]` whether to delete the file (`[y/N]`), deleting it only on `y`. A symbolic link at the path is refused; the mode is changed through the file opened without following a link; and the file is deleted only while it is still the one chosen (the same device and inode, no link) (review of these fixes, finding 1)
+
 #### Scenario: Run again by hand (requirement D2; README, "After `devvm reset`")
 
 - **WHEN** the principal later runs `devvm -n agent-1 setup-dev` without options
@@ -260,3 +270,12 @@ After `token-in`, `create` SHALL run `werkstatt-done` in the machine, show its o
 
 - **WHEN** `werkstatt-done` ends with a status that is not 0
 - **THEN** `create` ends with that status and says that the machine exists and is not ready
+
+### Requirement: werkstatt says which version runs
+
+`werkstatt --version` SHALL print the commit of the clone it runs from, that commit's date, and whether it is a release (the tip of `stable` of `origin` or an ancestor of it, as `werkstatt-update --status` judges it) or a candidate, from the clone's own refs and without the network (`uellue-bot/werkstatt#34`, asked for by the principal during the field test of 2026-12-07; the same for devvm: `uellue-bot/devvm#16`).
+
+#### Scenario: A release, a candidate, not known
+
+- **WHEN** `werkstatt --version` runs from a clone whose `refs/werkstatt-update/release`, or else `refs/remotes/origin/stable`, is HEAD or a descendant of it; or is not; or neither ref exists
+- **THEN** it prints the full commit id and date and says, in turn, a release, a candidate, or that whether it is a release is not known; it reaches no network

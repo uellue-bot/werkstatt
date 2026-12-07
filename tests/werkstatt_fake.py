@@ -29,7 +29,7 @@ def save(state):
 
 def record(name, args, stdin):
     with open(os.environ["FAKE_RECORD"], "a") as f:
-        f.write(json.dumps({"prog": name, "args": args, "env": dict(os.environ), "stdin": stdin,
+        f.write(json.dumps({"prog": name, "args": args, "env": dict(os.environ), "stdin": stdin, "cwd": os.getcwd(),
                             "core": resource.getrlimit(resource.RLIMIT_CORE)}) + "\n")
 
 
@@ -278,6 +278,13 @@ def gh(state, args):
 # --- devvm and git ------------------------------------------------------------------------------
 
 def devvm(state, args, stdin):
+    if args == ["ls", "-a"]:   # devvm checks its own prerequisites first; state["devvm_missing"]: its hints
+        if state.get("devvm_missing"):
+            for line in state["devvm_missing"]:
+                print(line, file=sys.stderr)
+            return 1
+        print("  VM                           STATE      IP               USED  SNAPSHOTS")
+        return 0
     if args[:1] != ["-n"] or len(args) < 3:
         print(f"fake devvm: not handled: {args}", file=sys.stderr)
         return 2
@@ -313,6 +320,15 @@ def devvm(state, args, stdin):
         print(f"Cloned {rest[0]}")
         return 0
     if cmd == "setup-dev":
+        swap = state.get("swap_token_file")   # [path, "file" or a link's target]: put there during the enrolment
+        if swap:
+            new = swap[0] + ".new"   # made while the old file exists, so that it gets another inode
+            if swap[1] == "file":
+                with open(new, "w") as f:
+                    f.write("another file\n")
+            else:
+                os.symlink(swap[1], new)
+            os.replace(new, swap[0])
         vms[vm]["enrolled"] = rest
         e = vms[vm].setdefault("enrolment", {})
         for key in ("remote", "commit", "script", "params"):
