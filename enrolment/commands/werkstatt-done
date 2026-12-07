@@ -237,15 +237,15 @@ def pushes_of(record, token):
                       "cannot show that its token is kept out of the principal's repository"))
     else:
         rc, _, err = push(record["upstream"], checkout)
-        first = printable(err.strip().splitlines()[-1] if err.strip() else "")
         if rc == 0:
             items.append(("FAILED", up, f"{printable(record['upstream'])} would accept a push: the token can "
                                         "write to the principal's repository. Make a token for the fork only"))
-        elif refused(record["upstream"], err):
-            words, said = refused(record["upstream"], err)
+        elif found := refused(record["upstream"], err):
+            words, said = found
             items.append(("passed", up, f"refused by {printable(record['upstream'])}: {words}; GitHub said: "
                                         f"{printable(said)}"))
         else:
+            first = printable(err.strip().splitlines()[-1] if err.strip() else "")
             items.append(("FAILED", up, f"the dry run failed, but not as a refusal: {first}"))
     rc, _, err = push(record["fork"], checkout)
     if rc == 0:
