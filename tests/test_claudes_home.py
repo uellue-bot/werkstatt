@@ -466,7 +466,11 @@ class PlacingStep(Scratch):
                       "settings, credentials or instruction text outside the checkout",
                       "Allowed without asking", "rebuilding the history of this machine's own branches",
                       "deleting its branches that are no longer used", "merging within the bot's forks",
-                      "their `main` left out"):
+                      "their `main` left out",
+                      # The review of f4ba78d, point 4: kaizen's rule to close after a Closes line landed upstream
+                      # needs the principal's word in a machine, so the two parts do not contradict each other
+                      "also where the kaizen plugin's standing instructions below say to close one",
+                      "after a `Closes` line landed on upstream's default branch"):
             self.assertIn(words, text)
         # Each line of Werkstatt's own lines has its source (change 3-claudes-home)
         with open(os.path.join(ENROLMENT, "instructions.d", "10-werkstatt.md")) as f:
