@@ -465,6 +465,30 @@ class Init(Base):
                 self.assertEqual(r["args"], ["api", "-i", "-X", "GET", "user"])
                 self.assertNotIn("GH_CONFIG_DIR", r["env"])
 
+    def test_the_logins_are_confirmed_not_edited(self):
+        # Issue 45 (the principal, 2026-12-07: "it is good to confirm the login, it should just be clear that we
+        # can't change it, so options are accept or abort"): the login comes from the token or your gh login
+        s = self.init()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[bot-login] The token belongs to the GitHub account egg-bot. Is that the bot? [Y/n]", s.out)
+        self.assertIn("[principal-login] Your own gh is logged in as the GitHub account me. Is that you, the "
+                      "principal? [Y/n]", s.out)
+        for answers in ({"bot-login": "y"}, {"principal-login": "Y"}):
+            shutil.rmtree(self.conf, ignore_errors=True)
+            s = self.init(answers)
+            self.assertEqual(s.status, 0, s.out)
+        # Anything but Enter or y stops, writes nothing and says why; a typed login is no way out
+        for name, said in (("bot-login", "logged in as the bot"), ("principal-login", "gh auth login")):
+            for answer in ("n", "egg-bot", "someone"):
+                shutil.rmtree(self.conf, ignore_errors=True)
+                s = self.init({name: answer})
+                self.assertEqual(s.status, 1, s.out)
+                self.assertEqual(s.asked[-1], name, answer)
+                self.assertIn(f"Stopped at [{name}]", s.out)
+                self.assertIn("Nothing was written", s.out)
+                self.assertIn(said, s.out)
+                self.assertFalse(os.path.exists(self.conf), answer)
+
     def test_the_answer_no(self):
         s = self.init({"init": "n"})
         self.assertEqual(s.status, 1, s.out)
@@ -614,22 +638,16 @@ class InitWithoutTheirGh(Base):
                             ("--max-filesize", str(1024 * 1024))):
             self.assertEqual(args[args.index(flag) + 1], value, flag)
 
-    def test_a_typed_login_must_be_the_accounts(self):
-        # Review of the field-test fixes, finding 3: a login other than the account looked up would be stored
-        # with that account's number; it is refused, naming both (letters compare without case)
-        self.change_state(lambda st: st["users"].update({"old-bot": {"id": 444}}))
-        s = self.typed({"bot-login": ["old-bot", "Egg-Bot"]})
+    def test_the_bots_login_is_confirmed_here_too(self):
+        # Issue 45: without your gh login, [bot-login] is still a confirmation; only [principal-login] is typed
+        s = self.typed()
         self.assertEqual(s.status, 0, s.out)
-        self.assertEqual(s.asked.count("bot-login"), 2)
-        self.assertRegex(s.out, r"\[bot-login\][^\n]*old-bot[^\n]*egg-bot")
-        self.assertIn("WERKSTATT_BOT_ID='222'\n", self.site())
-        # With your gh logged in, [principal-login] likewise
-        self.set_state(base_state())
-        s = Session(self, ["init"], dict(Init.INIT_YES, **{"principal-login": ["someone", "ME"]}))
-        self.assertEqual(s.status, 0, s.out)
-        self.assertEqual(s.asked.count("principal-login"), 2)
-        self.assertRegex(s.out, r"\[principal-login\][^\n]*someone[^\n]*me")
-        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
+        self.assertIn("[bot-login] The token belongs to the GitHub account egg-bot. Is that the bot? [Y/n]", s.out)
+        shutil.rmtree(self.conf)
+        s = self.typed({"bot-login": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("principal-login", s.asked)
+        self.assertFalse(os.path.exists(self.conf))
 
     def test_github_names_another_login(self):
         # Review of 603b122, finding 3
