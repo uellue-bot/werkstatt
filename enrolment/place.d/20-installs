@@ -17,6 +17,9 @@ enrolment/installs of this tree lists, and nothing else:
                      into ~/.local, when ~/.local/bin/node is not there
   npm=PACKAGE        installed with npm into ~/.local, when ~/.local/bin/openspec is not there;
                      OPENSPEC_TELEMETRY=0 at the top of ~/.bashrc
+Before these, whatever the list holds, it puts the line that adds ~/.local/bin and ~/bin to the
+PATH at the top of ~/.bashrc, once, as devvm's guest/setup-dev.sh does, so that every shell
+of the user, and devvm ssh CMD, find what is installed there.
 
 It reads nothing from standard input; every command it runs gets an empty one. Exit status 0 when
 installed, 1 when not, 2 on wrong arguments.
@@ -43,6 +46,12 @@ SECONDS = 900
 MAX_JSON = 4 * 1024 * 1024
 # Lines put at the top of ~/.bashrc, before its early return for shells that are not interactive
 TELEMETRY_LINE = "export OPENSPEC_TELEMETRY=0  # Werkstatt's enrolment"
+# The tools go into ~/.local/bin, which Debian's ~/.profile adds to the PATH only in login shells and only if it
+# existed at login. devvm's guest/setup-dev.sh writes this line since devvm's c951bbe (uellue-bot/devvm#13); in
+# an agent machine setup-dev runs this enrolment instead, so it writes the same line (the guard, with ~/bin,
+# keeps a second copy out of the PATH).
+PATH_LINE = ('[[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]] || export PATH="$HOME/.local/bin:$HOME/bin:$PATH"'
+             "  # Werkstatt's enrolment, as devvm setup-dev")
 
 
 class Refused(Exception):
@@ -245,6 +254,11 @@ class Installs:
                          os.path.join(local_bin, b), what=f"linking {b}")
         return f"Node.js {version} installed, checksum verified."
 
+    def path_line(self):
+        self.as_user("python3", "-I", "-c", TOP_OF_BASHRC, os.path.join(self.home, ".bashrc"), PATH_LINE,
+                     what="the PATH line in ~/.bashrc")
+        return "~/.local/bin is on the PATH of every shell of the user (the line at the top of ~/.bashrc)."
+
     def npm(self, package):
         self.as_user("python3", "-I", "-c", TOP_OF_BASHRC, os.path.join(self.home, ".bashrc"), TELEMETRY_LINE,
                      what="OPENSPEC_TELEMETRY=0 in ~/.bashrc")
@@ -299,7 +313,7 @@ def install(plan, user, home, say=say_now):
     """Each item of the plan, said as it starts and its result as it ends: the installs take minutes, and
     the output reaches the person only as it is flushed (uellue-bot/werkstatt#46)."""
     i = Installs(user, home)
-    items = []
+    items = [("the PATH line at the top of ~/.bashrc", i.path_line, ())]
     if plan["apt"]:
         items.append((f"Debian packages {' '.join(plan['apt'])}", i.apt, (plan["apt"],)))
     if plan["claude"]:

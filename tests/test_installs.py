@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -77,12 +78,35 @@ class Installs(unittest.TestCase):
                 return do
         self.step.Installs = Stand
         self.step.install(self.step.read_installs(REPO), "egg", self.tmp, said.append)
-        self.assertEqual(said[:3], ["Installing Debian packages xvfb xterm xdotool imagemagick gh ...",
-                                    "(doing apt)", "apt done."])
-        self.assertEqual(said[3], "Installing Claude Code, channel stable ...")
+        # devvm#13's review: ~/.local/bin on the PATH of every shell, first, as the tools below go there
+        self.assertEqual(said[:3], ["Installing the PATH line at the top of ~/.bashrc ...", "(doing path_line)",
+                                    "path_line done."])
+        self.assertEqual(said[3:6], ["Installing Debian packages xvfb xterm xdotool imagemagick gh ...",
+                                     "(doing apt)", "apt done."])
+        self.assertEqual(said[6], "Installing Claude Code, channel stable ...")
         self.assertIn("Installing the plugin kaizen@uellue ...", said)
         self.assertIn("Installing Node.js 22 ...", said)
         self.assertEqual(said[-3:], ["Installing @fission-ai/openspec with npm ...", "(doing npm)", "npm done."])
+
+    def test_the_path_line_at_the_top_of_bashrc_once(self):
+        # In an agent machine setup-dev runs Werkstatt's enrolment, not devvm's guest/setup-dev.sh, so the enrolment
+        # writes the same PATH line devvm's script writes since devvm's c951bbe (devvm#13), once, at the top
+        self.assertIn('[[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]] || '
+                      'export PATH="$HOME/.local/bin:$HOME/bin:$PATH"', self.step.PATH_LINE)
+        bashrc = os.path.join(self.tmp, ".bashrc")
+        with open(bashrc, "w") as f:
+            f.write("# Debian's .bashrc\ncase $- in *i*) ;; *) return;; esac\n")
+        for _ in range(2):
+            subprocess.run(["python3", "-I", "-c", self.step.TOP_OF_BASHRC, bashrc, self.step.PATH_LINE], check=True)
+        with open(bashrc) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(lines[0], self.step.PATH_LINE)
+        self.assertEqual(lines.count(self.step.PATH_LINE), 1)
+        self.assertEqual(lines[1:], ["# Debian's .bashrc", "case $- in *i*) ;; *) return;; esac"])
+        # And bash, given the line, has ~/.local/bin first, once, also when it runs twice
+        out = subprocess.run(["bash", "--norc", "-c", f'{self.step.PATH_LINE}\n{self.step.PATH_LINE}\necho "$PATH"'],
+                             env={"HOME": "/home/egg", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip(), "/home/egg/.local/bin:/home/egg/bin:/usr/bin:/bin")
 
     def test_the_installed_commit_is_read_from_claudes_record(self):
         folder = os.path.join(self.tmp, ".claude", "plugins")
