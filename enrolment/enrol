@@ -47,7 +47,7 @@ STEP_WORDS = {
     "40-reading-helper": "werkstatt-read, its hook and the principal's account",
     "50-submodules": "the checkouts' submodules",
 }
-TOKEN =re.compile(r"[A-Za-z0-9._~+/=-]{8,4096}")
+TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{8,4096}")
 SKIPPED = 3
 MAX_PAIRS = 32     # repositories of one machine
 

@@ -640,9 +640,9 @@ def check_dependencies():
             missing.append("devvm's own prerequisites, as devvm ls -a reports them:\n"
                            + "\n".join("    " + shown(line, 1000) for line in said[:40]))
     # devvm setup asks for the public key that may log in to the VMs, and stops without one
-    # (uellue-bot/devvm#18; uellue-bot/werkstatt#43)
-    if not devvm_ready and not glob.glob(os.path.join(os.path.expanduser("~"), ".ssh", "*.pub")):
-        missing.append("an SSH key, before devvm setup, which asks for its public key (~/.ssh/*.pub; none there):\n"
+    # (uellue-bot/devvm#18; uellue-bot/werkstatt#43); it offers ~/.ssh/id_*.pub, as this looks for
+    if not devvm_ready and not glob.glob(os.path.join(os.path.expanduser("~"), ".ssh", "id_*.pub")):
+        missing.append("an SSH key, before devvm setup, which offers its public key (~/.ssh/id_*.pub; none there):\n"
                        "    ssh-keygen -t ed25519")
     if not shutil.which("claude"):
         say("Claude Code is not installed here. It is needed somewhere to make the Claude token that create asks "

@@ -823,6 +823,11 @@ class InitChecksDependencies(Base):
             self.assertEqual("ssh-keygen -t ed25519" in s.out, named, s.out)
             if named:
                 self.assertRegex(s.out, r"- an SSH key[^\n]*devvm setup")
+        # devvm setup offers only ~/.ssh/id_*.pub (review of batch A, point 4): another key does not count
+        os.rename(os.path.join(self.home, ".ssh", "id_ed25519.pub"), os.path.join(self.home, ".ssh", "work.pub"))
+        s = Session(self, ["init"], {})
+        self.assertIn("ssh-keygen -t ed25519", s.out)
+        self.assertIn("~/.ssh/id_*.pub", s.out)
         # With devvm set up, no key is looked for
         self.change_state(lambda st: st.pop("devvm_missing"))
         shutil.rmtree(os.path.join(self.home, ".ssh"))
