@@ -378,20 +378,88 @@ def instruction_text(*, commit, repos, frags, pin, kaizen, date, machine):
     for name, text in frags:
         lines += ["", f"### {name}", "", text]
     lines += [""] + repositories_part(machine)
+    # uellue-bot/werkstatt#69: an instruction an earlier part holds is not placed again
+    seen = set(left_out("\n".join(lines), set(), marked=False)[3])
+    kept, items, _, keys = left_out(kaizen, seen, marked=False)
     lines += [
         "",
         f"## The kaizen plugin's standing instructions ({pin['repository']} at {pin['commit']}, "
         f"{pin['path']})",
         "",
-        kaizen,
     ]
+    if items:
+        lines += [left_out_line(items, [], "of the plugin's text below"), ""]
+    lines.append(kept)
+    seen.update(keys)
     for n, r in enumerate(repos):
         lines.append("")
-        lines += part_lines(r, last=n == len(repos) - 1)
+        lines += part_lines(r, last=n == len(repos) - 1, seen=seen)
     return "\n".join(lines) + "\n"
 
 
-def part_lines(r, last):
+ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(?=\S)")
+KAIZEN_MARK = re.compile(r"[ \t]*Kaizen standing instructions, version ([^\s:]+)")
+NOT_CONTINUED = ("#", "```", "~~~", "<!--")
+
+
+def left_out(text, seen, marked=True):
+    """(text kept, first lines of the items left out, (version, first, last line) of each block of the kaizen
+    standing instructions left out, keys of the items kept) for an instruction text (uellue-bot/werkstatt#69).
+    An instruction is a list item with the lines that continue it; its key is its words without the marker and
+    with every run of white space made one space, so that a copy wrapped otherwise is the same. An item whose
+    key is in seen is left out. With marked, so is a block whose first line is "Kaizen standing instructions,
+    version ...", with the fence around it: the plugin's own block is placed above. Lines count from 1.
+    Nothing else of the text is changed."""
+    lines, out, items, blocks, keys = text.splitlines(), [], [], [], []
+    i, n = 0, len(lines)
+    while i < n:
+        line = lines[i]
+        if marked and KAIZEN_MARK.match(line):
+            j = i + 1
+            while j < n and lines[j].strip() and not lines[j].lstrip().startswith(("```", "~~~")):
+                j += 1
+            first, last = i, j - 1
+            if i > 0 and out and lines[i - 1].lstrip().startswith(("```", "~~~")) and j < n \
+                    and lines[j].lstrip().startswith(("```", "~~~")):
+                out.pop()
+                first, last = i - 1, j
+            blocks.append((KAIZEN_MARK.match(line).group(1), first + 1, last + 1))
+            i = last + 1
+            continue
+        if ITEM.match(line):
+            j = i + 1
+            while j < n and lines[j].strip() and not ITEM.match(lines[j]) \
+                    and not lines[j].lstrip().startswith(NOT_CONTINUED):
+                j += 1
+            key = " ".join(" ".join([line[ITEM.match(line).end():], *lines[i + 1:j]]).split())
+            if key in seen:
+                items.append(i + 1)
+            else:
+                out += lines[i:j]
+                keys.append(key)
+            i = j
+            continue
+        out.append(line)
+        i += 1
+    return "\n".join(out), items, blocks, keys
+
+
+def left_out_line(items, blocks, where):
+    """The one line a part gets when something of it was left out."""
+    def numbers(ns):
+        return ", ".join(map(str, ns[:-1])) + " and " + str(ns[-1]) if len(ns) > 1 else str(ns[0])
+    said = []
+    if items:
+        said.append(f"{len(items)} instruction{'s' if len(items) > 1 else ''}, word for word "
+                    f"(line{'s' if len(items) > 1 else ''} {numbers(items)} {where})")
+    for version, first, last in blocks:
+        said.append(f"its copy of the kaizen standing instructions, version {printable(version)} (lines {first} to "
+                    f"{last} {where}), in place of which the plugin's standing instructions above hold")
+    return ("The enrolment left out of this part what an earlier part of this file already holds: "
+            + "; and ".join(said) + ".")
+
+
+def part_lines(r, last, seen):
     up_commit, _, up_text = r["rules"]
     upstream, checkout, bot_fork = r["upstream"], r["checkout"], r["bot_fork"]
     where = f"for work in `{checkout}`"
@@ -418,11 +486,17 @@ def part_lines(r, last):
     if up_text is None:
         lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
     else:
+        kept, items, blocks, keys = left_out(up_text, seen)
+        seen.update(keys)
         until = "the end of this file" if last else "the next heading of this file's parts (##)"
+        if items or blocks:
+            lines += [left_out_line(items, blocks, "of its CLAUDE.md"), ""]
         lines += [f"These rules hold {where}. Everything from here to {until} is the repository's own "
-                  "CLAUDE.md, as its default branch holds it; the enrolment moved its headings three levels "
-                  "down, so none of them is a heading of this file's parts.", ""]
-        lines.append(demoted(up_text).rstrip("\n"))
+                  "CLAUDE.md, as its default branch holds it" + (", less what the line above names" if items or
+                                                                 blocks else "")
+                  + "; the enrolment moved its headings three levels down, so none of them is a heading of this "
+                  "file's parts.", ""]
+        lines.append(demoted(kept).rstrip("\n"))
     return lines
 
 

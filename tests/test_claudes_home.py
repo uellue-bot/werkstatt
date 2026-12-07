@@ -1193,6 +1193,82 @@ class TwoRepositories(Scratch):
                            if n.endswith(".md"))
         self.assertEqual([l for l in lines if l.startswith("### ")], ["### " + n for n in fragments])
 
+    # Issue 69 (the principal, 2026-12-07: "No duplicate instructions loaded, incl when several repos are in play
+    # ... For now we avoid actual duplication, i.e. two times the same instruction in the same file."): an
+    # instruction, a list item or the block of the kaizen standing instructions marked by its first line, that an
+    # earlier part holds is not placed again, and the part says so in one line.
+
+    def instructions(self, text):
+        """Every list item of the text, its lines joined and its spaces made one; with the part it is in."""
+        items, part, current = [], None, None
+        for line in text.split("\n") + [""]:
+            if line.startswith("## "):
+                part = line
+            if re.match(r"\s*([-*+]|[0-9]+[.)])\s+\S", line):
+                current = [part, line]
+                items.append(current)
+            elif current and line.strip() and not line.lstrip().startswith(("#", "```", "<!--")):
+                current.append(line)
+            else:
+                current = None
+        return [(i[0], " ".join(" ".join(i[1:]).split())) for i in items]
+
+    def test_a_copy_of_the_kaizen_standing_instructions_is_left_out(self):
+        rules = ("Our intro.\n\n```text\nKaizen standing instructions, version 0.5: old copy.\n- Old kaizen line.\n"
+                 "- Another old line.\n```\n\n- OUR OWN RULE.\n")
+        commit_files(self.upstream, {"CLAUDE.md": rules}, "kaizen copy")
+        self.place()
+        text, parts = self.parts()
+        part = text[text.index(parts[3]):]
+        self.assertIn("OUR OWN RULE", part)
+        self.assertIn("Our intro.", part)
+        self.assertNotIn("Old kaizen line", text)
+        self.assertNotIn("```text", part)
+        notes = [line for line in part.split("\n") if line.startswith("The enrolment left out of this part")]
+        self.assertEqual(len(notes), 1, part)
+        self.assertIn("its copy of the kaizen standing instructions, version 0.5 (lines 3 to 7 of its CLAUDE.md)",
+                      notes[0])
+        self.assertIn("the plugin's standing instructions above hold", notes[0])
+
+    def test_an_instruction_already_above_is_left_out(self):
+        werkstatt_line = ("Never ask for a password, a passphrase or a token, and never ask anyone to type or paste "
+                          "one into this machine. If a step needs one, stop and say which step and why.")
+        wrapped = werkstatt_line.replace(" and never", "\n  and never").replace(" If a", "\n    If a")
+        rules = f"Intro.\n\n- {wrapped}\n- OUR OWN RULE.\n* Line one of kaizen.\n"
+        commit_files(self.upstream, {"CLAUDE.md": rules}, "copies")
+        self.place()
+        text, parts = self.parts()
+        part = text[text.index(parts[3]):]
+        self.assertIn("OUR OWN RULE", part)
+        self.assertNotIn("Line one of kaizen", part)
+        self.assertNotIn("and never ask anyone", part)
+        notes = [line for line in part.split("\n") if line.startswith("The enrolment left out of this part")]
+        self.assertEqual(len(notes), 1, part)
+        self.assertIn("2 instructions, word for word (lines 3 and 7 of its CLAUDE.md)", notes[0])
+        keys = [key for _, key in self.instructions(text)]
+        self.assertEqual(len(keys), len(set(keys)), [k for k in keys if keys.count(k) > 1])
+
+    def test_an_instruction_of_an_earlier_repository_is_left_out(self):
+        commit_files(self.upstream, {"CLAUDE.md": "- SHARED RULE.\n- MAIN ONLY.\n"}, "shared")
+        commit_files(self.lib, {"CLAUDE.md": "- SHARED RULE.\n- LIB ONLY.\n"}, "shared")
+        self.write_params(f"bot_login=egg-bot\nrules_1={self.upstream_url} yes\nrules_2={self.lib} yes\n")
+        self.place_two()
+        text, parts = self.parts()
+        main, lib = text[text.index(parts[3]):text.index(parts[4])], text[text.index(parts[4]):]
+        self.assertIn("- SHARED RULE.", main)
+        self.assertNotIn("SHARED RULE", lib)
+        self.assertIn("LIB ONLY", lib)
+        self.assertNotIn("The enrolment left out", main)
+        self.assertIn("1 instruction, word for word (line 1 of its CLAUDE.md)", lib)
+
+    def test_without_duplicates_nothing_is_said(self):
+        self.write_params(f"bot_login=egg-bot\nrules_1={self.upstream_url} yes\nrules_2={self.lib} yes\n")
+        self.place_two()
+        text, _ = self.parts()
+        self.assertNotIn("The enrolment left out", text)
+        self.assertIn("MAIN RULES", text)
+        self.assertIn("LIB RULES", text)
+
     def test_the_record_for_the_starter(self):
         self.place_two()
         rec = self.record()
