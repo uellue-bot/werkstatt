@@ -1511,7 +1511,11 @@ class Token(Base):
                                       "vulnerability_alerts", "deployments", "security_events",
                                       "repository_advisories"})
         self.assertNotIn(ADMIN, link)
-        self.assertIn("Only select repositories", s.out)
+        # Issue 67: one token for every repository of the bot; GitHub's form takes no parameter for the
+        # repository access ("Managing your personal access tokens", read 2026-12-07), so create says what to choose
+        self.assertIn('choose "All repositories"', s.out)
+        self.assertNotIn("Only select repositories", s.out)
+        self.assertIn("can push to every fork of egg-bot", s.out)
 
     def test_the_token_is_pasted_once(self):
         s = self.create()
@@ -1894,8 +1898,8 @@ class SeveralRepositories(Base):
         link = next(line for line in s.out.splitlines() if line.startswith("https://github.com/settings/"))
         self.assertIn("egg-bot/project, egg-bot/lib",
                       urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["description"][0])
-        self.assertIn("select each of these: egg-bot/project, egg-bot/lib", s.out)
-        devvm = [r["args"] for r in self.calls("devvm") if r["args"][2] in ("create", "add-work", "setup-dev")]
+        self.assertIn("not only egg-bot/project, egg-bot/lib", s.out)
+        devvm =[r["args"] for r in self.calls("devvm") if r["args"][2] in ("create", "add-work", "setup-dev")]
         self.assertEqual([a[2] for a in devvm], ["create", "add-work", "setup-dev"])
         self.assertEqual(devvm[0], ["-n", "agent-1", "create", "--agent", "--from", PROJECT])
         self.assertEqual(devvm[1], ["-n", "agent-1", "add-work", LIB])
@@ -2020,7 +2024,8 @@ class AddCommand(Base):
         s = self.add({"token": [GOOD, BOTH]})
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("does not reach egg-bot/lib", s.out)
-        self.assertIn("select each of these: egg-bot/project, egg-bot/lib", s.out)
+        self.assertIn("A new token for all repositories of egg-bot replaces it", s.out)
+        self.assertIn('choose "All repositories"', s.out)
         self.assertEqual(s.asked.count("token"), 2)
         self.assertIn("no write access to egg-bot/lib for this token", s.out)
         self.assertIn("still works until the bot deletes it", s.out)

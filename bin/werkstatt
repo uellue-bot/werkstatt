@@ -68,7 +68,8 @@ no option gives the value, shows them all, then
 own repositories, no for others'). Each step asked [y/N], per repository: as the bot [fork] it
 to BOT/REPO, [issues] on, [invite] you, as you [accept], as the bot [limit] comments and make
 the [label] idea. [token]: a link to GitHub's form for the machine's one token (open it as the
-bot, choose "Only select repositories" and every fork listed), then paste it (not shown);
+bot, choose "All repositories": the token then reaches every repository of the bot, so a
+turned machine can push to every fork of the bot), then paste it (not shown);
 [machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
 setup-dev, then [delete-claude-token] offers to delete the Claude token's file (y deletes),
 [token-in] the token into the machine; then werkstatt-done runs there.
@@ -76,7 +77,8 @@ Without your own gh login, [accept] prints the invitation's link for your browse
 bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
 with its own name. A step found done is said and not asked. Nothing else is deleted: run the
-same command again to go on. Not checked: the token's reach beyond the forks.
+same command again to go on. Not checked: that the token reaches all of the bot's repositories,
+not only the forks.
 
 Next: devvm -n NAME ssh, then werkstatt-claude
 """
@@ -86,8 +88,9 @@ HELP_ADD = """werkstatt add -n NAME --add-repo https://github.com/OWNER/REPO [--
 Brings further public repositories into the agent machine NAME, made by werkstatt create.
 Asks [rules OWNER/REPO] per new repository, then each step [y/N]: the steps on GitHub of create
 per repository ([fork] ... [label]); [token] only when the machine's token does not reach a
-new fork: a link for a new token for all the machine's forks, pasted once, checked against
-each, sent in at [token-in] in place of the old one, which the bot then deletes; [add-work]
+new fork (a token made for all repositories reaches it): a link for a new token for all
+repositories of the bot, pasted once, checked against each fork, sent in at [token-in] in
+place of the old one, which the bot then deletes; [add-work]
 per repository (devvm add-work), [enrol] the enrolment again with every repository, at the
 commit devvm stored for the machine; then werkstatt-done runs there.
 The machine's primary upstream, or another upstream of a name the machine holds, is refused;
@@ -1307,9 +1310,15 @@ class Create:
         forks = self.forks()
         say(f"[token] Open this link in the browser profile of {self.bot}:")
         say(self.token_link())
-        say("[token] There, under Repository access, choose \"Only select repositories\" and select "
-            + ("each of these: " if len(forks) > 1 else "") + ", ".join(forks)
-            + " (the link cannot fill that in); then Generate token and copy it.")
+        # One token for every repository of the bot (uellue-bot/werkstatt#67; the principal, 2026-12-07: "for now we
+        # go with one token that has rights on all repos in uellue-bot"). GitHub's form takes no parameter for the
+        # repository access ("Managing your personal access tokens", read 2026-12-07).
+        say("[token] There, under Repository access, choose \"All repositories\" (the link cannot fill that in); "
+            "then Generate token and copy it.")
+        say(f"[token] The token then reaches every repository of {self.bot}, those made later too, with the same "
+            f"permissions: the machine can open issues and comment on all of them, and a turned machine can push "
+            f"to every fork of {self.bot}, not only {', '.join(forks)}. It cannot write to repositories of other "
+            "owners.")
         while True:
             token = read_secret("token", f"Paste the fine-grained token for {self.name} (github_pat_…; it is not shown), "
                                          "or an empty line to stop")
@@ -1475,8 +1484,8 @@ class Create:
         if self.token_seen:
             say(f"Token:     ends {shown(self.token_end or 'on a date GitHub did not name')}")
         say(f"Start a session: devvm -n {self.name} ssh, then werkstatt-claude")
-        say("Not checked: the token's reach beyond the forks, which was set on GitHub's form; werkstatt-done "
-            "checks only the pushes to upstream.")
+        say(f"Not checked: that the token reaches all repositories of {self.bot}, as chosen on GitHub's form; "
+            "werkstatt-done checks only the pushes to upstream and to the forks.")
         if proc.returncode != 0:
             say(f"werkstatt-done ended with status {proc.returncode}: {self.name} exists and is not ready.")
         return proc.returncode
@@ -1701,7 +1710,7 @@ class Add(Create):
 
     def add_token(self, added_here):
         """[token]: asks the machine whether its token reaches each added fork (the machine's word, read as
-        data); when one is not reached, a new token for all the machine's forks, pasted once, checked
+        data); when one is not reached, a new token for all repositories of the bot, pasted once, checked
         against each and sent in in place of the old one."""
         missing = []
         for r in added_here:
@@ -1714,8 +1723,8 @@ class Add(Create):
             say(f"[token] {self.name} says its token can push to {', '.join(r.fork_full for r in added_here)}; that "
                 "is the machine's word, and werkstatt-done's pushes at the end check it.")
             return
-        say(f"[token] The token in {self.name} does not reach {', '.join(missing)}. A new token for all the "
-            f"machine's forks replaces it.")
+        say(f"[token] The token in {self.name} does not reach {', '.join(missing)}. A new token for all "
+            f"repositories of {self.bot} replaces it.")
         self.paste_token()
         self.step_token_in()
         say(f"[token-in] The old token of {self.name} still works until the bot deletes it at {TOKENS_PAGE} (the "

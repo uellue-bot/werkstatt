@@ -353,7 +353,10 @@ class Done(unittest.TestCase):
                           "scope and end date were set by hand",
                           "checked only by the two pushes",
                           "root in this machine can change",
-                          "not whose it is"):
+                          "not whose it is",
+                          # Issue 67: one token for all repositories of the bot, and what that means
+                          "reaches every repository of the bot",
+                          "can push to every fork of the bot, not only this machine's"):
                 self.assertIn(words, out)
 
     # Tests the mutation pass of the review found missing
