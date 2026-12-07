@@ -32,9 +32,11 @@ import urllib.parse
 
 HELP_INIT = """werkstatt init
 
-Takes the bot's administrative token and writes Werkstatt's settings. [bot-token]: it prints
-a link to GitHub's form for a classic token with the scope repo; open it in the browser
-profile logged in as the bot, make the token and paste it (not shown). The token must be the
+First it checks git, gh, curl, devvm and devvm's own prerequisites (devvm ls -a), lists what is
+missing with the commands to install it, and stops without writing; a missing Claude Code is
+only named. Then it takes the bot's administrative token and writes the settings. [bot-token]:
+it prints a link to GitHub's form for a classic token with the scope repo; open it in the
+browser profile logged in as the bot, make the token and paste it (not shown). The token must be the
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
 Then it asks, each with a default: the bot's login, name and address (from GitHub), your
 login (from your own gh login), and the Werkstatt version to enrol; the account numbers are
@@ -589,6 +591,44 @@ def typed_principal(bots):
         return login, number
 
 
+# devvm's first install, as the README's "First install, once, by hand" has it
+DEVVM_INSTALL = ("git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm\n"
+                 "    git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable\n"
+                 "    ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm")
+
+
+def check_dependencies():
+    """What init and create need on the workstation, all named in one go before init's first question, each
+    with the command that installs it on Debian; a stop when one is missing (the principal, 2026-12-07,
+    uellue-bot/werkstatt#38: "Generally, `werkstatt init` should check for all dependencies being in place,
+    first"). devvm's own prerequisites (libvirt, the group libvirt, devvm setup) are what devvm reports:
+    devvm ls -a checks them before it lists anything, and it runs in / so that no project's .devvm/ is read.
+    A missing Claude Code is only named: "some Claude somewhere will be needed to create the token --
+    doesn't have to be on that machine." (the principal, the same day)."""
+    missing = []
+    packages = [name for name in ("git", "gh", "curl") if not shutil.which(name)]
+    if packages:
+        missing.append(f"{', '.join(packages)}: sudo apt install {' '.join(packages)}")
+    if not shutil.which("devvm"):
+        missing.append("devvm, after git (its own prerequisites are checked once it is installed):\n    "
+                       + DEVVM_INSTALL)
+    else:
+        proc = run(["devvm", "ls", "-a"], child_env(), cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
+                   timeout=API_TIMEOUT)
+        if proc.returncode != 0:
+            said = (proc.stderr + proc.stdout)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
+            missing.append("devvm's own prerequisites, as devvm ls -a reports them:\n"
+                           + "\n".join("    " + shown(line, 1000) for line in said[:40]))
+    if not shutil.which("claude"):
+        say("Claude Code is not installed here. It is needed somewhere to make the Claude token that create asks "
+            "for (claude setup-token), on this or another machine; create can also go on without the token.")
+    if missing:
+        say("werkstatt init needs, and did not find:")
+        for item in missing:
+            say(f"- {item}")
+        raise Stop("Nothing was written. Install what is missing, then run werkstatt init again.")
+
+
 def init(argv):
     if argv in (["-h"], ["--help"]):
         print(HELP_INIT, end="")
@@ -596,6 +636,7 @@ def init(argv):
     if argv:
         print(f"werkstatt init takes no arguments, got: {' '.join(argv)}", file=sys.stderr)
         return 2
+    check_dependencies()
     p = paths()
     refuse_links(p)
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}

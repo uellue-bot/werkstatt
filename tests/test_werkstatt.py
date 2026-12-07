@@ -667,6 +667,80 @@ class InitWithoutTheirGh(Base):
         self.assertNotIn("weaker", s.out)
 
 
+class InitChecksDependencies(Base):
+    """werkstatt init checks what init and create need before its first question (the principal, 2026-12-07,
+    issue 38: "Generally, `werkstatt init` should check for all dependencies being in place, first"; a missing
+    Claude Code: "Yes, it should name the mising Claude and point out that some Claude somewhere will be needed
+    to create the token -- doesn't have to be on that machine.")."""
+
+    def only_these(self, *names):
+        """A PATH of python3 and the stand-ins NAMES, and nothing else."""
+        folder = os.path.join(self.tmp, "only")
+        os.mkdir(folder)
+        os.symlink(sys.executable, os.path.join(folder, "python3"))
+        for name in names:
+            os.symlink(os.path.join(self.stubs, name), os.path.join(folder, name))
+        return {"PATH": folder}
+
+    def add_claude(self):
+        path = os.path.join(self.stubs, "claude")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(path, 0o755)
+
+    def test_everything_missing_is_listed_and_nothing_written(self):
+        s = Session(self, ["init"], {}, env_extra=self.only_these())
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("sudo apt install git gh curl", s.out)
+        self.assertIn("git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm", s.out)
+        self.assertIn("Claude Code", s.out)
+        self.assertIn("Nothing was written", s.out)
+        self.assertFalse(os.path.exists(self.conf))
+        self.assertEqual(self.records(), [])
+
+    def test_only_what_is_missing_is_named(self):
+        self.add_claude()
+        s = Session(self, ["init"], {}, env_extra=self.only_these("git", "devvm", "claude"))
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("sudo apt install gh curl", s.out)
+        self.assertNotIn("modama-rdm/devvm", s.out)
+        self.assertNotIn("Claude Code", s.out)
+        self.assertEqual(s.asked, [])
+
+    def test_devvms_own_report_is_shown(self):
+        self.add_claude()
+        hints = ["devvm needs libvirt, virt-install and qemu-img, which are not all installed (missing: virsh).",
+                 "    sudo apt install qemu-system-x86 libvirt-daemon-system virtinst virtiofsd",
+                 "then add dev to the libvirt group: sudo usermod -aG libvirt dev,"]
+        self.change_state(lambda st: st.update(devvm_missing=hints))
+        s = Session(self, ["init"], {})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        for line in hints:
+            self.assertIn(line.strip(), s.out)
+        self.assertFalse(os.path.exists(self.conf))
+        probe = [r for r in self.calls("devvm")]
+        self.assertEqual([r["args"] for r in probe], [["ls", "-a"]])
+        self.assertEqual(probe[0]["cwd"], "/")   # no project's .devvm/ is read
+        self.assertEqual(self.calls("gh"), [])
+
+    def test_a_missing_claude_code_is_named_and_init_goes_on(self):
+        s = Session(self, ["init"], Init.INIT_YES, env_extra=self.only_these("git", "gh", "curl", "devvm"))
+        self.assertEqual(s.status, 0, s.out)
+        before = s.out[:s.out.index("[bot-token]")]
+        self.assertIn("Claude Code", before)
+        self.assertIn("claude setup-token", before)
+        self.assertIn("another machine", before)
+        self.assertTrue(os.path.exists(os.path.join(self.conf, "site.env")))
+
+    def test_with_everything_in_place_nothing_is_said(self):
+        self.add_claude()
+        s = Session(self, ["init"], Init.INIT_YES)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertTrue(s.out.startswith("[bot-token]"), s.out[:300])
+
+
 class AdministrativeToken(Base):
 
     def test_a_token_in_the_principals_environment_is_not_used_as_the_bots(self):
