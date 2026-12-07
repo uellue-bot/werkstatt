@@ -217,10 +217,9 @@ def own_folder(claude_dir, managed_dir):
                 if won:
                     line += f", but the placed settings' env wins for {fields(won)}"
                 rows.append(line)
-    for rel in ("CLAUDE.md",):
-        path = os.path.join(claude_dir, rel)
-        if os.path.lexists(path):
-            rows.append(f"  {rel}  {not_regular(path) or when(path) + '  ' + lines_of(path) + '  loads'}")
+    path = os.path.join(claude_dir, "CLAUDE.md")
+    if os.path.lexists(path):
+        rows.append(f"  CLAUDE.md  {not_regular(path) or when(path) + '  ' + lines_of(path) + '  loads'}")
     for kind, files in (("rules", True), ("skills", False), ("agents", False), ("commands", False)):
         folder = os.path.join(claude_dir, kind)
         try:
