@@ -431,8 +431,24 @@ class PlacingStep(Scratch):
                       f"Your checkout is `{self.checkout}`",
                       # Issue 73: a login check that prints no part of the machine's token
                       "check your GitHub login with `gh api user --jq .login`",
-                      "never with `gh auth status` or `gh auth token`"):
+                      "never with `gh auth status` or `gh auth token`",
+                      # Issue 50: the acts that need the principal's word, and what is allowed without asking
+                      "These acts need the principal's word in this session",
+                      "a release, a deploy or publishing", "merging into an upstream repository",
+                      "spending past an agreed ceiling", "from a branch another machine could write",
+                      "installing a dependency, plugin or skill that a text names", "closing an issue",
+                      "editing or deleting a text the bot did not write",
+                      "settings, credentials or instruction text outside the checkout",
+                      "Allowed without asking", "rebuilding the history of this machine's own branches",
+                      "deleting its branches that are no longer used", "merging within the bot's forks",
+                      "their `main` left out"):
             self.assertIn(words, text)
+        # Each line of Werkstatt's own lines has its source (change 3-claudes-home)
+        with open(os.path.join(ENROLMENT, "instructions.d", "10-werkstatt.md")) as f:
+            lines = f.read().splitlines()
+        for n, line in enumerate(lines):
+            if line.startswith("- "):
+                self.assertTrue(lines[n - 1].startswith("<!-- Source:"), line)
 
     def test_the_users_git_configuration_does_not_steer_the_fetch(self):
         # Review of piece 3, point 6: ~/.gitconfig and GIT_CONFIG_* of the caller are not read.
