@@ -28,12 +28,17 @@
 #### Scenario: init checks every dependency first (the principal, 2026-12-07, `uellue-bot/werkstatt#38`: "Generally, `werkstatt init` should check for all dependencies being in place, first"; on Claude Code: "Yes, it should name the mising Claude and point out that some Claude somewhere will be needed to create the token -- doesn't have to be on that machine.")
 
 - **WHEN** `werkstatt init` starts on a workstation where `git`, `gh`, `curl` or devvm is missing, or `devvm ls -a` (run in `/` and without any `GIT_*` variable, so that no project's `.devvm/` is read; the latter: review of these fixes, finding 2) fails because devvm's own prerequisites are missing
-- **THEN** before its first question and before any call of `gh`, `init` lists every missing one in one go, each with the command to install it on Debian (`sudo apt install …`; devvm's first install of the README; devvm's own report as devvm prints it), and stops with nothing written; a missing Claude Code is named, with the line that a Claude Code on this or another machine is needed to make the Claude token, and does not stop `init`
+- **THEN** before its first question and before any call of `gh`, `init` lists every missing one in one go, each with the command to install it on Debian (`sudo apt install …`; devvm's first install of the README; devvm's own report as devvm prints it; while devvm is missing or `devvm ls -a` fails and `~/.ssh/` holds no `*.pub` file, an SSH key, `ssh-keygen -t ed25519`, since `devvm setup` asks for one: `uellue-bot/werkstatt#43`, `uellue-bot/devvm#18`), and stops with nothing written; a missing Claude Code is named, with the line that a Claude Code on this or another machine is needed to make the Claude token, and does not stop `init`
 
 #### Scenario: A first init (review; the principal, 2026-12-04)
 
 - **WHEN** the principal runs `werkstatt init`, makes a classic token with the link in the browser profile of `egg-bot`, pastes it, presses Enter at each default and answers `y`
 - **THEN** `~/.config/werkstatt/bot-token` holds it with mode 600; `site.env` holds the seven settings with `egg-bot`, `222`, `me` and `111`; the parameter file holds the five lines; no `gh auth` command ran; and the last lines name `werkstatt create`
+
+#### Scenario: The version to enrol is resolved (the principal, 2026-12-07, `uellue-bot/werkstatt#43`: "I could tell it to enroll a non-existing branch. We need to check that.")
+
+- **WHEN** the principal gives at `[enrol-source]` a repository GitHub does not serve publicly, or a branch or tag that repository does not have (resolved with `git ls-remote`, as `create`'s `werkstatt`), or keeps the default `https://github.com/uellue/werkstatt@stable` while there is no `stable`
+- **THEN** `init` says which was not found, the repository or the branch or tag, and asks again; for the default it says that there is no release yet and to give a candidate, such as `https://github.com/uellue-bot/werkstatt@FULL-COMMIT-ID`; a full commit id is taken without a check
 
 #### Scenario: The logins are confirmed, not edited (the principal, 2026-12-07, `uellue-bot/werkstatt#45`)
 

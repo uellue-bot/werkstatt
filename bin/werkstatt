@@ -19,6 +19,7 @@ at y); after a stop, run the same command again and it goes on.
 First: werkstatt init
 """
 import datetime
+import glob
 import json
 import os
 import re
@@ -33,16 +34,18 @@ import urllib.parse
 
 HELP_INIT = """werkstatt init
 
-First it checks git, gh, curl, devvm and devvm's own prerequisites (devvm ls -a), lists what is
-missing with the commands to install it, and stops without writing; a missing Claude Code is
-only named. Then it takes the bot's administrative token and writes the settings. [bot-token]:
+First it checks git, gh, curl, devvm and devvm's own prerequisites (devvm ls -a) and, until
+devvm is set up, an SSH key; it lists what is missing with the commands to install it, and
+stops without writing; a missing Claude Code is only named. Then it takes the bot's
+administrative token and writes the settings. [bot-token]:
 it prints a link to GitHub's form for a classic token with the scope repo; open it in the
 browser profile logged in as the bot, make the token and paste it (not shown). The token must be the
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
 Then [bot-login] and [principal-login] ask you to confirm the bot's login (from the token)
 and yours (from your own gh login) [Y/n]: n stops, writing nothing. It asks, each with a
 default: the bot's name and address (from GitHub) and the Werkstatt version to enrol
-(https://github.com/OWNER/REPO@REF); the account numbers are looked up on GitHub and kept.
+(https://github.com/OWNER/REPO@REF, checked with git ls-remote; while there is no release,
+give a candidate); the account numbers are looked up on GitHub and kept.
 Without your gh login it asks [principal-login], looks it up on GitHub (curl, no token) and
 asks [principal] y: a weaker check, as a typed name proves nothing.
 At [init] y it writes ~/.config/werkstatt/bot-token
@@ -618,6 +621,7 @@ def check_dependencies():
     packages = [name for name in ("git", "gh", "curl") if not shutil.which(name)]
     if packages:
         missing.append(f"{', '.join(packages)}: sudo apt install {' '.join(packages)}")
+    devvm_ready = False
     if not shutil.which("devvm"):
         missing.append("devvm, after git (its own prerequisites are checked once it is installed):\n    "
                        + DEVVM_INSTALL)
@@ -627,10 +631,16 @@ def check_dependencies():
         env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
         proc = run(["devvm", "ls", "-a"], env, cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
                    timeout=API_TIMEOUT)
-        if proc.returncode != 0:
+        devvm_ready = proc.returncode == 0
+        if not devvm_ready:
             said = (proc.stderr + proc.stdout)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
             missing.append("devvm's own prerequisites, as devvm ls -a reports them:\n"
                            + "\n".join("    " + shown(line, 1000) for line in said[:40]))
+    # devvm setup asks for the public key that may log in to the VMs, and stops without one
+    # (uellue-bot/devvm#18; uellue-bot/werkstatt#43)
+    if not devvm_ready and not glob.glob(os.path.join(os.path.expanduser("~"), ".ssh", "*.pub")):
+        missing.append("an SSH key, before devvm setup, which asks for its public key (~/.ssh/*.pub; none there):\n"
+                       "    ssh-keygen -t ed25519")
     if not shutil.which("claude"):
         say("Claude Code is not installed here. It is needed somewhere to make the Claude token that create asks "
             "for (claude setup-token), on this or another machine; create can also go on without the token.")
@@ -639,6 +649,24 @@ def check_dependencies():
         for item in missing:
             say(f"- {item}")
         raise Stop("Nothing was written. Install what is missing, then run werkstatt init again.")
+
+
+def source_why(v):
+    """A reason to ask [enrol-source] again, or None: its form, then its branch or tag, resolved as create's
+    [werkstatt] resolves it (the principal, 2026-12-07, uellue-bot/werkstatt#43: "I could tell it to enroll a
+    non-existing branch. We need to check that."). A full commit id is taken as it is: git ls-remote lists refs."""
+    m = SOURCE.fullmatch(v)
+    if not m:
+        return "not https://github.com/OWNER/REPO@REF; type it again"
+    if FULL_ID.fullmatch(m.group(3)):
+        return None
+    commit, what, why = find_commit(m.group(1), m.group(3))
+    if commit is not None:
+        return None
+    if v == DEFAULT_SOURCE and what == "ref":
+        return (f"{why}: there is no release yet. Give the candidate you were given, such as "
+                "https://github.com/uellue-bot/werkstatt@FULL-COMMIT-ID")
+    return f"{why}; type it again, with a branch, a tag or a full commit id after @"
 
 
 def init(argv):
@@ -690,8 +718,7 @@ def init(argv):
                                          (new["WERKSTATT_BOT_LOGIN"], int(new["WERKSTATT_BOT_ID"]))])
         new["WERKSTATT_PRINCIPAL_LOGIN"], new["WERKSTATT_PRINCIPAL_ID"] = login, str(number)
     new["WERKSTATT_ENROL_SOURCE"] = ask("enrol-source", "The Werkstatt version to enrol, https://github.com/OWNER/REPO@REF",
-                                        old.get("WERKSTATT_ENROL_SOURCE") or DEFAULT_SOURCE,
-                                        check_with(SOURCE, "https://github.com/OWNER/REPO@REF"))
+                                        old.get("WERKSTATT_ENROL_SOURCE") or DEFAULT_SOURCE, source_why)
     say()
     for name in NAMES:
         say(f"  {name}='{new[name]}'")
@@ -788,6 +815,15 @@ def resolve(source, bot_login):
         say(f"[werkstatt] {remote} is the bot's own repository: agents write that repository's branches.")
     if FULL_ID.fullmatch(ref):
         return remote, ref
+    commit, _, why = find_commit(remote, ref)
+    if commit is None:
+        raise Stop(f"{why}; nothing was made. Name a branch, a tag or a full commit id after @.")
+    return remote, commit
+
+
+def find_commit(remote, ref):
+    """(commit, None, None) of the branch or tag ref of remote, by git ls-remote on the workstation, the commit
+    a full id; else (None, what, reason), what being "repository" or "ref"."""
     env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_ASKPASS="/bin/false")
@@ -795,7 +831,10 @@ def resolve(source, bot_login):
                 remote, f"refs/heads/{ref}", f"refs/tags/{ref}"], env, stdin=subprocess.DEVNULL,
                capture_output=True, timeout=API_TIMEOUT)
     if proc.returncode != 0:
-        raise Stop(f"git ls-remote {remote} failed: {shown(proc.stderr.decode('utf-8', 'replace'))}")
+        # git asks for a login where GitHub serves no public repository
+        last = (proc.stderr.decode("utf-8", "replace").strip().splitlines() or ["no message"])[-1]
+        return None, "repository", (f"{remote} was not found: GitHub serves no public repository there, or could "
+                                    f"not be reached (git ls-remote: {shown(last)})")
     found = {}
     for line in proc.stdout[:MAX_OUTPUT].decode("ascii", "replace").splitlines():
         oid, _, name = line.partition("\t")
@@ -803,9 +842,8 @@ def resolve(source, bot_login):
             found[name] = oid
     for name in (f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}", f"refs/heads/{ref}"):
         if name in found:
-            return remote, found[name]
-    raise Stop(f"{remote} has no branch or tag {shown(ref)}; nothing was made. Name a branch, a tag or a full "
-               "commit id after @.")
+            return found[name], None, None
+    return None, "ref", f"{remote} has no branch or tag {shown(ref)}"
 
 
 class Create:

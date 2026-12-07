@@ -371,7 +371,10 @@ def git(state, args):
     if args[:1] == ["ls-remote"]:
         pats = [a for a in args[1:] if a.startswith("refs/")]
         url = next(a for a in args[1:] if a.startswith("https://"))
-        for ref, oid in state.get("remotes", {}).get(url, {}).items():
+        if url not in state.get("remotes", {}):   # as git 2.47 for a repository GitHub does not serve
+            print("fatal: could not read Username for 'https://github.com': terminal prompts disabled", file=sys.stderr)
+            return 128
+        for ref, oid in state["remotes"][url].items():
             if not pats or ref in pats:
                 print(f"{oid}\t{ref}")
         return 0

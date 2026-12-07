@@ -489,6 +489,42 @@ class Init(Base):
                 self.assertIn(said, s.out)
                 self.assertFalse(os.path.exists(self.conf), answer)
 
+    def test_the_version_to_enrol_is_resolved(self):
+        # Issue 43 (the principal, 2026-12-07: "I could tell it to enroll a non-existing branch. We need to
+        # check that."): git ls-remote, as create's [werkstatt]; asked again, saying which part was not found
+        s = self.init({"enrol-source": ["https://github.com/uellue-bot/werkstatt@try-this-asdf",
+                                        "https://github.com/nobody/nothing@main",
+                                        "https://github.com/uellue/werkstatt@main"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("enrol-source"), 3)
+        self.assertRegex(s.out, r"\[enrol-source\][^\n]*https://github.com/uellue-bot/werkstatt[^\n]*not found")
+        self.assertRegex(s.out, r"\[enrol-source\][^\n]*https://github.com/nobody/nothing[^\n]*not found")
+        with open(os.path.join(self.conf, "site.env")) as f:
+            self.assertIn("WERKSTATT_ENROL_SOURCE='https://github.com/uellue/werkstatt@main'\n", f.read())
+        self.assertEqual(len([r for r in self.calls("git") if "ls-remote" in r["args"]]), 3)
+
+    def test_a_ref_that_is_not_found(self):
+        self.change_state(lambda st: st["remotes"].update({"https://github.com/uellue-bot/werkstatt": {}}))
+        s = self.init({"enrol-source": ["https://github.com/uellue-bot/werkstatt@try-this-asdf", ""]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[enrol-source] https://github.com/uellue-bot/werkstatt has no branch or tag try-this-asdf",
+                      s.out)
+        # A full commit id is taken as it is: git ls-remote lists refs only
+        shutil.rmtree(self.conf)
+        s = self.init({"enrol-source": "https://github.com/uellue-bot/werkstatt@" + "c" * 40})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("enrol-source"), 1)
+
+    def test_the_default_while_there_is_no_release(self):
+        self.change_state(lambda st: st["remotes"]["https://github.com/uellue/werkstatt"].pop("refs/heads/stable"))
+        s = self.init({"enrol-source": ["", "https://github.com/uellue/werkstatt@main"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("enrol-source"), 2)
+        said = re.search(r"\[enrol-source\] [^\n]*has no branch or tag stable[^\n]*", s.out).group(0)
+        self.assertIn("no release yet", said)
+        self.assertIn("candidate", said)
+        self.assertIn("https://github.com/uellue-bot/werkstatt@FULL-COMMIT-ID", said)
+
     def test_the_answer_no(self):
         s = self.init({"init": "n"})
         self.assertEqual(s.status, 1, s.out)
@@ -751,6 +787,29 @@ class InitChecksDependencies(Base):
         self.assertEqual([r["args"] for r in probe], [["ls", "-a"]])
         self.assertEqual(probe[0]["cwd"], "/")   # no project's .devvm/ is read
         self.assertEqual(self.calls("gh"), [])
+
+    def test_an_ssh_key_is_named_before_devvm_setup(self):
+        # Issue 43 and uellue-bot/devvm#18: devvm setup asks for a public key and stops without one
+        self.add_claude()
+        self.change_state(lambda st: st.update(devvm_missing=["devvm setup has not run yet."]))
+        # devvm's prerequisites missing, devvm missing, a key there
+        for without_devvm, key, named in ((False, False, True), (True, False, True), (False, True, False)):
+            if key:
+                os.makedirs(os.path.join(self.home, ".ssh"))
+                with open(os.path.join(self.home, ".ssh", "id_ed25519.pub"), "w") as f:
+                    f.write("ssh-ed25519 AAAA me@here\n")
+            env = self.only_these("git", "gh", "curl", "claude") if without_devvm else None
+            s = Session(self, ["init"], {}, env_extra=env)
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual("ssh-keygen -t ed25519" in s.out, named, s.out)
+            if named:
+                self.assertRegex(s.out, r"- an SSH key[^\n]*devvm setup")
+        # With devvm set up, no key is looked for
+        self.change_state(lambda st: st.pop("devvm_missing"))
+        shutil.rmtree(os.path.join(self.home, ".ssh"))
+        s = Session(self, ["init"], Init.INIT_YES)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("ssh-keygen", s.out)
 
     def test_the_probe_gets_no_git_variable(self):
         # Review of the field-test fixes, finding 2: devvm finds its project with git rev-parse, which GIT_DIR
