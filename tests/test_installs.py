@@ -36,7 +36,10 @@ class Installs(unittest.TestCase):
         with open(os.path.join(REPO, "enrolment", "kaizen.pin")) as f:
             pin = dict(line.strip().split("=", 1) for line in f if "=" in line and not line.startswith("#"))
         markets = {p[0]: p for p in plan["plugins"]}
-        self.assertEqual(markets["uellue"], ("uellue", "https://github.com/uellue/skills.git", pin["commit"], "kaizen"))
+        self.assertEqual(markets["uellue"], ("uellue", pin["repository"] + ".git", pin["commit"], "kaizen"))
+        # uellue-bot/werkstatt#49: until the plugin's release, the tip of the bot's fork's build, which holds s1 and s2
+        self.assertEqual(pin["repository"], "https://github.com/uellue-bot/skills")
+        self.assertEqual(pin["commit"], "2d0911e9ff8ec3f1a7a3a958d584afb8c1a7a777")
         self.assertRegex(markets["mattpocock"][2], "^[0-9a-f]{40}$")
         self.assertEqual(plan["node"], "22")
         self.assertEqual(plan["npm"], "@fission-ai/openspec")
