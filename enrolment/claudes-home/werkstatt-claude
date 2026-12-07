@@ -52,9 +52,11 @@ Developing a plugin in the checkout (the parameter plugin_dir):
 
 All arguments go to claude unchanged, such as --continue (the newest session again) and --resume ID;
 only a first argument --help or -h shows this text and starts no session. claude runs as a child:
-when the session ends, werkstatt-claude prints  werkstatt-claude --resume ID  for the session last
-written in its starting folder (not after -p), since Claude Code's own line names plain claude,
-which starts without the Claude token. Exit status: claude's, or 1 when no session was started.
+a new session gets an id of its own (--session-id), and when it ends, werkstatt-claude prints
+werkstatt-claude --resume ID  for it, or for the id given with --resume (not after --continue, -p,
+--fork-session or a command), since Claude Code's own line names plain claude, which starts without
+the Claude token. SIGTERM and SIGHUP reach claude too. Exit status: claude's (128 + n after signal
+n), or 1 when no session was started.
 """
 import os
 import re
@@ -62,6 +64,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import uuid
 
 RECORD = "/etc/werkstatt/claude-home"
 START_DIR = "/opt/werkstatt/claude-home"
@@ -227,18 +230,20 @@ def main(argv):
     for line in lines:
         print(line, file=sys.stderr)
     os.chdir(START_DIR)
-    before = sessions()
+    session, new = session_of(argv)
+    if new:   # before the person's arguments, which may end in a prompt
+        args[len(args) - len(argv):len(args) - len(argv)] = ["--session-id", session]
     try:
         status = run_claude(CLAUDE, args, env)   # a path: no lookup on PATH
     except OSError as e:
         print(f"werkstatt-claude: could not start {CLAUDE}: {e.strerror}", file=sys.stderr)
         return 1
-    session = None if {"-p", "--print"} & set(argv) else newest_session(before)
-    if session:
+    # A new session exists only once it has a message
+    if session and (not new or os.path.exists(os.path.join(sessions_folder(), session + ".jsonl"))):
         print(f"werkstatt-claude: to resume this session, run  werkstatt-claude --resume {session}  (not plain "
               "claude, as Claude Code's line above says: it would start without the Claude token and the rest "
               "werkstatt-claude sets up)", file=sys.stderr)
-    return status
+    return status if status >= 0 else 128 - status   # ended by signal n: 128 + n, as a shell says
 
 
 def at_terminal():
@@ -272,30 +277,39 @@ def run_claude(path, args, env):
             signal.signal(s, handler)
 
 
-def sessions():
-    """{session id: time written} of the starting folder's sessions. Claude Code keeps a session as
-    ~/.claude/projects/<the starting folder, every character but letters and digits as ->/<id>.jsonl
-    (sessions.md, "Where transcripts are stored", read 2026-12-07); only names in the form of an id count."""
-    folder = os.path.join(PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", START_DIR))
-    try:
-        names = os.listdir(folder)
-    except OSError:
-        return {}
-    found = {}
-    for name in names:
-        stem, _, ext = name.rpartition(".")
-        if ext == "jsonl" and SESSION_ID.fullmatch(stem):
-            try:
-                found[stem] = os.stat(os.path.join(folder, name)).st_mtime_ns
-            except OSError:
-                pass
-    return found
+def sessions_folder():
+    """Claude Code keeps a session as ~/.claude/projects/<the starting folder, every character but letters and
+    digits as ->/<id>.jsonl (sessions.md, "Where transcripts are stored", read 2026-12-07)."""
+    return os.path.join(PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", START_DIR))
 
 
-def newest_session(before):
-    """The session written last among those new or changed since BEFORE (sessions() then), or None."""
-    changed = [(t, sid) for sid, t in sessions().items() if before.get(sid) != t]
-    return max(changed)[1] if changed else None
+# claude's commands (claude --help, 2.1.336): no session of their own
+COMMANDS = {"agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs", "mcp",
+            "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update",
+            "upgrade"}
+# Arguments after which the starter does not know the session's id, or there is none: the newest session
+# (--continue), a session without a terminal (-p), a new id for a resumed one (--fork-session), the
+# person's own id, the version or help
+NO_ID = {"-c", "--continue", "-p", "--print", "--fork-session", "--session-id", "-v", "--version", "-h", "--help"}
+
+
+def session_of(argv):
+    """(id, new) of the session werkstatt-claude can name afterwards: a new session gets a random id of its own
+    with --session-id ("Use a specific session ID for the conversation (must be a valid UUID)", claude --help,
+    2.1.336), a session resumed by id keeps it; (None, False) where the id is not known (review of #47,
+    finding 2: the newest file of the folder can be another session's)."""
+    if argv and argv[0] in COMMANDS:
+        return None, False
+    if any(a.split("=", 1)[0] in NO_ID for a in argv):
+        return None, False
+    for i, a in enumerate(argv):
+        if a in ("-r", "--resume"):
+            given = argv[i + 1] if i + 1 < len(argv) else ""
+            return (given, False) if SESSION_ID.fullmatch(given) else (None, False)
+        if a.startswith("--resume="):
+            given = a.split("=", 1)[1]
+            return (given, False) if SESSION_ID.fullmatch(given) else (None, False)
+    return str(uuid.uuid4()), True
 
 
 if __name__ == "__main__":

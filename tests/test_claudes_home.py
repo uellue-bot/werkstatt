@@ -23,6 +23,7 @@ import time
 import re
 import unicodedata
 import unittest
+import uuid
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENROLMENT = os.path.join(REPO, "enrolment")
@@ -685,16 +686,17 @@ class Starter(Scratch):
         self.execs = []
         self.chdirs = []
 
-    def run_main(self, argv, session=None, status=0):
-        """main with claude as a stand-in that writes the session file SESSION (a name in the starting folder's
-        session folder) and ends with STATUS."""
+    def run_main(self, argv, writes=False, status=0):
+        """main with claude as a stand-in that ends with STATUS and, with WRITES, writes the session file of the
+        id given with --session-id or --resume, as Claude Code does once the session has a message."""
         out, err = io.StringIO(), io.StringIO()
 
         def fake_claude(path, args, env):
             self.execs.append((path, args, env))
-            if session:
+            sid = next((args[i + 1] for i, a in enumerate(args[:-1]) if a in ("--session-id", "--resume")), None)
+            if writes and sid:
                 os.makedirs(self.sessions, exist_ok=True)
-                with open(os.path.join(self.sessions, session), "w") as f:
+                with open(os.path.join(self.sessions, sid + ".jsonl"), "w") as f:
                     f.write("{}\n")
             return status
 
@@ -721,29 +723,42 @@ class Starter(Scratch):
     def test_the_resume_line_names_werkstatt_claude(self):
         # Issue 47 (the principal, 2026-12-07: "the default resume message after stopping a session didn't work.
         # werkstatt-claude --resume ... seems to have worked then"; plain claude missed the token)
-        sid = "0b6f5c1e-2f4d-4a7b-9c3e-123456789abc"
+        # A new session gets its id from the starter, which names that id afterwards, not the newest file's
+        # (review of #47, finding 2: with two sessions at once, one printed the other's id)
         os.makedirs(self.sessions)
-        old = os.path.join(self.sessions, "11111111-2222-4333-8444-555555555555.jsonl")
-        with open(old, "w") as f:
-            f.write("{}\n")
-        os.utime(old, (1, 1))
-        status, _, err = self.run_main([], session=sid + ".jsonl", status=5)
+        other = os.path.join(self.sessions, "11111111-2222-4333-8444-555555555555.jsonl")
+        status, _, err = self.run_main(["hello"], writes=True, status=5)
         self.assertEqual(status, 5)
+        args = self.execs[-1][1]
+        sid = args[args.index("--session-id") + 1]
+        self.assertEqual(uuid.UUID(sid).version, 4)
+        self.assertEqual(args[-1], "hello")
+        with open(other, "w") as f:   # another session, written later
+            f.write("{}\n")
         self.assertIn(f"werkstatt-claude --resume {sid}", err)
         self.assertIn("not plain claude", err)
-        # No new session: no line, not the old one's
-        status, _, err = self.run_main([])
+        self.assertNotIn("11111111", err)
+        # Without a message Claude Code keeps no session: no line
+        _, _, err = self.run_main([], writes=False)
         self.assertNotIn("--resume", err)
-        # A name that is not a session id is not printed
-        _, _, err = self.run_main([], session="x;rm -rf ~.jsonl")
-        self.assertNotIn("--resume", err)
-        # A session resumed is named again
-        _, _, err = self.run_main(["--resume", "11111111-2222-4333-8444-555555555555"],
-                                  session="11111111-2222-4333-8444-555555555555.jsonl")
-        self.assertIn("werkstatt-claude --resume 11111111-2222-4333-8444-555555555555", err)
-        # Not after a session without a terminal (-p), which Claude Code gives no hint for either
-        _, _, err = self.run_main(["-p", "hi"], session="22222222-2222-4333-8444-555555555555.jsonl")
-        self.assertNotIn("--resume", err)
+        # A session resumed by its id is named again, whatever the form
+        rid = "22222222-2222-4333-8444-555555555555"
+        for given in (["--resume", rid], ["-r", rid], [f"--resume={rid}"]):
+            _, _, err = self.run_main(given, writes=False)
+            self.assertIn(f"werkstatt-claude --resume {rid}", err, given)
+            self.assertNotIn("--session-id", self.execs[-1][1], given)
+        # Where the id is not known to the starter, or there is no session, nothing is named or added
+        for given in (["--continue"], ["-c"], ["-p", "hi"], ["--print", "hi"], ["--version"], ["-v"],
+                      ["--resume"], ["--resume", rid, "--fork-session"], ["--session-id", rid], ["mcp", "list"],
+                      ["update"]):
+            _, _, err = self.run_main(given, writes=True)
+            self.assertNotIn("--resume", err, given)
+            self.assertEqual(self.execs[-1][1].count("--session-id"), given.count("--session-id"), given)
+
+    def test_a_claude_ended_by_a_signal(self):
+        # Review of #47, finding 2: the starter ended with 241 for -15; a shell's 128 + n
+        status, _, _ = self.run_main([], status=-15)
+        self.assertEqual(status, 143)
 
     def test_claude_runs_as_a_child_with_its_status(self):
         script = os.path.join(self.tmp, "claude-stand-in")
