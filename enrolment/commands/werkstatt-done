@@ -90,6 +90,11 @@ LIMITS = [
     "machine can tell which machine signed, and GitHub shows its commits as unverified.",
     "- Nothing was observed from the workstation: every line above is the machine's own word.",
     "- The GitHub token's scope and end date were set by hand and are checked only by the two pushes.",
+    # uellue-bot/werkstatt#67: one token for all repositories of the bot, for the release
+    "- The token is made for all repositories of the bot: it reaches every repository of the bot with the same "
+    "rights, so a turned machine can push to every fork of the bot, not only this machine's. It cannot write "
+    "to repositories of other owners; an upstream that the bot owns is one of its repositories, and it can write "
+    "there too.",
     "- werkstatt-incoming is a safeguard that root in this machine can change, and it knows a foreign "
     "commit only as \"not mine, not upstream\", not whose it is.",
 ]

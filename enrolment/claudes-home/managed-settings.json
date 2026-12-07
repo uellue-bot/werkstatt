@@ -4,6 +4,9 @@
   "disableRemoteControl": true,
   "autoUpdatesChannel": "stable",
   "strictPluginOnlyCustomization": true,
+  "permissions": {
+    "deny": ["Bash(gh auth token *)", "Bash(gh auth status *)", "ListAgents"]
+  },
   "env": {
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "0",
     "CLAUDE_CODE_SHELL_PREFIX": "",

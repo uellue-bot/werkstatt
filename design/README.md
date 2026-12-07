@@ -1,6 +1,6 @@
 # Werkstatt's design: what is where
 
-Werkstatt is a set of tools and rules with which one person, called the principal, directs several AI coding agents: each agent works in a virtual machine of its own and acts on GitHub through a machine account. **Nothing of it is built yet.** These files were written by AI sessions (Claude Code) directed by the principal; where a file says nothing else at its top, take it as not reviewed by a person.
+Werkstatt is a set of tools and rules with which one person, called the principal, directs several AI coding agents: each agent works in a virtual machine of its own and acts on GitHub through a machine account. The pieces of the first try-out are built and merged into the forks' `build` (`../openspec/build/record.md`). These files were written by AI sessions (Claude Code) directed by the principal; where a file says nothing else at its top, take it as not reviewed by a person.
 
 ## For people
 
@@ -8,7 +8,7 @@ Three kinds of files lie here, and only the first says how things are:
 
 | Kind | Files | Standing |
 |---|---|---|
-| **Authoritative** | `design.md`, `requirements.md`, `examples.md`, `stakeholders.md`, `open-items.md`, `plan.md`, `runbooks/` | Edited in place. Each says its own part once; the others point to it. |
+| **Authoritative** | `design.md`, `requirements.md`, `examples.md`, `stakeholders.md`, `plan.md`, `runbooks/` | Edited in place. Each says its own part once; the others point to it. |
 | **Background** | `research/`, `walkthroughs/` | What was looked up and walked through, with its date. Not edited; a later finding goes into the authoritative files, not here. |
 | **Record** | `record/` | How the design came about, from 2026-11-24 to 2026-12-02: earlier versions, the failure-mode analysis, the design sheets, the reviews, the principal's words round by round. Frozen. Nothing in it is the design as it stands. |
 
@@ -23,7 +23,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 - `design.md`: how the system is meant to be built and why, in eight parts. Every statement carries a mark that says whether the principal decided it, and in which round. Read its head for the marks and for how it changes.
 - `requirements.md`: what is needed, along a demand and requirements form: the document of 2026-11-24, the requirements the principal stated since, sorted by the form's sections, and the topic of an agent's own account.
 - `examples.md`: acceptance examples with IDs (E52 to E66 so far). `stakeholders.md`: who it is for.
-- `open-items.md`: the one list of what is open, each row with where it goes.
+- The open items are on the trackers (`uellue-bot/werkstatt`, `uellue-bot/devvm`, `uellue-bot/skills`). `open-items.md`, which listed them while the design was drafted, is retired; its note says where each went (`open-items.md`, `record/open-items-check-2026-12-07.md`).
 - `plan.md`: the stages of the building, the order of pieces, what the principal does by hand, how a piece is built, what runs unattended.
 - `runbooks/agent-account.md`: how a repository is set up for an agent with its own GitHub account, as it was done by hand. `runbooks/build-machine-instructions.md`: the instruction text for sessions on the build machine, which start in a folder of their own (`plan.md`, section 2, step 8).
 - `../openspec/` (from the first piece on): the specification of each built piece. A statement about what a built piece does lives there, not in `design.md`.
@@ -33,7 +33,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 - One statement, one place. Where two files would say the same, one says it and the other points.
 - A review, a research or a walk-through writes its report into `research/`, `walkthroughs/` or the record, and proposes edits to the authoritative files. It never writes a second "design as it stands".
 - A decision of the principal's is recorded as a round with their words (the collection, `record/debriefs/fmea-collection.md`, holds rounds 1 to 119), and the authoritative line changes in the same commit, with the round in its mark. Only the principal's words decide: a short "yes" to a question with two answers, a "maybe" and a "let's try" are written down as what they are.
-- Text for people comes before text for agents. Terms are those of `GLOSSARY.md` in `uellue/skills` ("principal", "working tracker", "barrier", "safeguard", "walk-through", "hallway test"); a glossary of Werkstatt's own words is a piece of the plan.
+- Text for people comes before text for agents. Terms are those of `GLOSSARY.md` in `uellue/skills` ("principal", "working tracker", "barrier", "safeguard", "walk-through", "hallway test") and of Werkstatt's own `GLOSSARY.md` at the root of this repository (piece g, 2026-12-02).
 
 **Background, with what each was for**
 
@@ -47,7 +47,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 | `walkthroughs/` | five walk-throughs of the principal's day, a LiberTEM release and maintenance, and a colleague enrolling an agent account (2026-11-20 to 24) |
 | `record/debriefs/synthesis/walkthroughs/wt-*.md` | sixteen walk-throughs of real development work under the design (2026-12-01) |
 
-**Words the design uses.** Looked up in the design sheets by an agent on 2026-12-02; a short aid until Werkstatt has its own list of words (piece g of the plan), not a definition. Where the sheets and a later round differ, `design.md` holds.
+**Words the design uses.** Looked up in the design sheets by an agent on 2026-12-02; a short aid from before Werkstatt had its own list of words, `GLOSSARY.md` at the root of this repository (piece g of the plan), which holds where the two differ; not a definition. Where the sheets and a later round differ, `design.md` holds.
 
 | Word | What the sheets mean by it | Sheet |
 |---|---|---|
@@ -70,7 +70,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 | the recorder | `record.sh` of the kaizen plugin: records a terminal session on the host, output and timing only | `part-5.md`, section 4 |
 | the period, rotation | the period is the life of a VM's token and key, 30 days as a trial; rotation is re-creating the VM at its end with new credentials | `part-6.md`, section 0 |
 | the template, the site file | the template is the principal's own repository of defaults, between Werkstatt (reusable by anyone) and the site file, which is the file of one workstation that the enrolment places in Claude's home | `part-3.md`, section 8 |
-| the "what is what" list | a short list of the principal's repositories, so that agents find the right one | `part-3.md`, section 8 |
+| the "what is what" list (history: dropped on 2026-12-04, "Let's just drop the 'what-is-what' for the time being", the principal; see `design.md`) | a short list of the principal's repositories, so that agents find the right one | `part-3.md`, section 8 |
 | the three standings | of a text: the terminal (sets the scope and can approve), the principal's own text on a tracker (directs work inside the scope), everything else (data) | `part-3.md`, sections 1 and 2 |
 | the private record | used for three things, which the list of words has to tell apart: a VM's own notes that the workstation pulls; the officer's record; the design record before it was published | `part-6.md`; `part-2.md` |
 | an egg, the drill | an egg is a harmless planted line that tests whether a read notices it; the drill is the standing test that plants one | `design.md`, sections 0 and 4 |
@@ -78,7 +78,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 | a try-out | the principal's own first use of what was built, on their real workstation | `plan.md`, section 4 |
 | the label command | named by a walk-through among the later pieces; not defined in the sheets | `plan.md`, piece 11 |
 
-Ids such as R12, L4-a, M2-c, F3-e and X2-a are rows of `open-items.md` (by part of the design); N1 to N27, G1 to G20 and K-numbers are of the security pass; T1 to T17 are entries of a private file on today's set-up.
+Ids such as R12, L4-a, M2-c, F3-e and X2-a are rows of the retired `open-items.md` (by part of the design; the trackers name them by id, and `git show 9c21b15:design/open-items.md` shows the list); N1 to N27, G1 to G20 and K-numbers are of the security pass; T1 to T17 are entries of a private file on today's set-up.
 
 **Names that changed.** Older files call `requirements.md` by its former name `requirements-workstreams.md`, and refer to `architecture-workstreams.md` and `workstreams-notes.md`, which now lie in `record/`. Paths that begin with `/home/dev/work/skills/` or `.claude/debriefs/` are from the machine and the private folder in which the record was kept; `record/README.md` says how they map.
 

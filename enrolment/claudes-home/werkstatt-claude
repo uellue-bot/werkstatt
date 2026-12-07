@@ -50,14 +50,21 @@ Developing a plugin in the checkout (the parameter plugin_dir):
   the session itself edits, and not from the pinned plugin. Set the line in the parameter file on
   the workstation (DEVVM_ENROL_PARAMS in ~/.config/devvm/site.env) and run the enrolment again.
 
-All arguments go to claude unchanged; only a first argument --help or -h shows this text and
-starts no session. Exit status: claude's, or 1 when no session was started.
+All arguments go to claude unchanged, such as --continue (the newest session again) and --resume ID;
+only a first argument --help or -h shows this text and starts no session. claude runs as a child:
+a new session gets an id of its own (--session-id), and when it ends, werkstatt-claude prints
+werkstatt-claude --resume ID  for it, or for the id given with --resume (not after --continue, -p,
+--fork-session or a command), since Claude Code's own line names plain claude, which starts without
+the Claude token. SIGTERM and SIGHUP reach claude too. Exit status: claude's (128 + n after signal
+n), or 1 when no session was started.
 """
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import uuid
 
 RECORD = "/etc/werkstatt/claude-home"
 START_DIR = "/opt/werkstatt/claude-home"
@@ -66,6 +73,9 @@ TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "clau
 CLAUDE = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude")
 COMPARE_SECONDS = 20
 OID = re.compile(r"[0-9a-f]{40}")
+# Claude Code's sessions, per starting folder (CLAUDE_CONFIG_DIR, which would move them, is removed below)
+PROJECTS = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+SESSION_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
 REMOVED = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS",
            "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_MANAGED_SETTINGS_PATH"}
@@ -220,11 +230,86 @@ def main(argv):
     for line in lines:
         print(line, file=sys.stderr)
     os.chdir(START_DIR)
+    session, new = session_of(argv)
+    if new:   # before the person's arguments, which may end in a prompt
+        args[len(args) - len(argv):len(args) - len(argv)] = ["--session-id", session]
     try:
-        os.execvpe(CLAUDE, args, env)   # a path: no lookup on PATH
+        status = run_claude(CLAUDE, args, env)   # a path: no lookup on PATH
     except OSError as e:
         print(f"werkstatt-claude: could not start {CLAUDE}: {e.strerror}", file=sys.stderr)
         return 1
+    # A new session exists only once it has a message
+    if session and (not new or os.path.exists(os.path.join(sessions_folder(), session + ".jsonl"))):
+        print(f"werkstatt-claude: to resume this session, run  werkstatt-claude --resume {session}  (not plain "
+              "claude, as Claude Code's line above says: it would start without the Claude token and the rest "
+              "werkstatt-claude sets up)", file=sys.stderr)
+    return status if status >= 0 else 128 - status   # ended by signal n: 128 + n, as a shell says
+
+
+def at_terminal():
+    """Whether the starter is in the foreground of its terminal, whose Ctrl-C and Ctrl-\\ then reach claude too."""
+    try:
+        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except (OSError, ValueError):
+        return False
+
+
+def run_claude(path, args, env):
+    """claude as a child, so that the resume line can follow its end; its exit status (-n: ended by signal n).
+    SIGTERM and SIGHUP to the starter are passed on to claude, which the starter then waits for, so that no
+    claude with the token outlives it (review of #47, finding 1); so are SIGINT and SIGQUIT, unless the
+    terminal sends them to claude itself. The handlers are set before claude starts; a handler, unlike SIG_IGN,
+    is not inherited across exec."""
+    child = None
+
+    def forward(signum, _frame):
+        if child is not None and child.returncode is None:
+            child.send_signal(signum)
+
+    keys = forward if not at_terminal() else (lambda *_: None)
+    handlers = {signal.SIGTERM: forward, signal.SIGHUP: forward, signal.SIGINT: keys, signal.SIGQUIT: keys}
+    old = {s: signal.signal(s, h) for s, h in handlers.items()}
+    try:
+        child = subprocess.Popen(args, executable=path, env=env)
+        return child.wait()
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+
+
+def sessions_folder():
+    """Claude Code keeps a session as ~/.claude/projects/<the starting folder, every character but letters and
+    digits as ->/<id>.jsonl (sessions.md, "Where transcripts are stored", read 2026-12-07)."""
+    return os.path.join(PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", START_DIR))
+
+
+# claude's commands (claude --help, 2.1.336): no session of their own
+COMMANDS = {"agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs", "mcp",
+            "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update",
+            "upgrade"}
+# Arguments after which the starter does not know the session's id, or there is none: the newest session
+# (--continue), a session without a terminal (-p), a new id for a resumed one (--fork-session), the
+# person's own id, the version or help
+NO_ID = {"-c", "--continue", "-p", "--print", "--fork-session", "--session-id", "-v", "--version", "-h", "--help"}
+
+
+def session_of(argv):
+    """(id, new) of the session werkstatt-claude can name afterwards: a new session gets a random id of its own
+    with --session-id ("Use a specific session ID for the conversation (must be a valid UUID)", claude --help,
+    2.1.336), a session resumed by id keeps it; (None, False) where the id is not known (review of #47,
+    finding 2: the newest file of the folder can be another session's)."""
+    if argv and argv[0] in COMMANDS:
+        return None, False
+    if any(a.split("=", 1)[0] in NO_ID for a in argv):
+        return None, False
+    for i, a in enumerate(argv):
+        if a in ("-r", "--resume"):
+            given = argv[i + 1] if i + 1 < len(argv) else ""
+            return (given, False) if SESSION_ID.fullmatch(given) else (None, False)
+        if a.startswith("--resume="):
+            given = a.split("=", 1)[1]
+            return (given, False) if SESSION_ID.fullmatch(given) else (None, False)
+    return str(uuid.uuid4()), True
 
 
 if __name__ == "__main__":

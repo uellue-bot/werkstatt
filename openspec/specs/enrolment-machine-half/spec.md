@@ -1,4 +1,12 @@
-## ADDED Requirements
+# enrolment-machine-half Specification
+
+## Purpose
+
+The script devvm runs in a new agent machine. It sets the bot's git identity, makes a signing key, installs Claude Code with pinned plugins, stores the Claude token, and places `werkstatt-incoming`, which reports commits that are neither the machine's own nor upstream's, and `werkstatt-done`, which says whether the enrolment is complete. It is for the person who enrols an agent account.
+
+Specified in the change 6-enrolment-machine-half, archived 2026-12-07.
+
+## Requirements
 
 ### Requirement: The machine half runs the placing steps of its tree
 
@@ -76,6 +84,11 @@ The machine half SHALL install what `enrolment/installs` of its tree lists and n
 
 - **WHEN** the enrolment has run
 - **THEN** each installed plugin's checkout is at the commit the list names, and `autoUpdatesChannel` is `stable`
+
+#### Scenario: What is installed is on the PATH of every shell (uellue-bot/devvm#13, its review)
+
+- **WHEN** the enrolment has run, once or more often
+- **THEN** the first line of the user's `~/.bashrc` is, once, the line devvm's `guest/setup-dev.sh` writes since devvm's `c951bbe`, `[[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]] || export PATH="$HOME/.local/bin:$HOME/bin:$PATH"`, with a comment naming Werkstatt's enrolment; in an agent machine `setup-dev` runs Werkstatt's enrolment and not devvm's script, so without it `~/.local/bin` is on the PATH of login shells only, and only when it existed at login
 
 ### Requirement: The Claude token arrives as a file from the workstation, and no step asks for a secret
 
