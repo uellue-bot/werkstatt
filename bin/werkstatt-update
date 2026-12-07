@@ -201,16 +201,21 @@ def way_out(name):
             "this one beside it" % name)
 
 
-def git_outside(*args, ok=(0,), timeout=GIT_TIMEOUT):
-    """git run outside any clone, with the settings of every git call."""
+def run_git(options, args, cwd, env, ok, timeout, data):
+    """git with options before args, stopped on a timeout or a status not in ok."""
     try:
-        proc = subprocess.run(["git", *args], cwd="/", env=base_env(SAFE_CONFIG),
-                              capture_output=True, timeout=timeout, check=False)
+        proc = subprocess.run(["git", *options, *args], cwd=cwd, env=env, capture_output=True,
+                              input=data, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         raise Stop("git %s took longer than %d seconds" % (args[0], timeout)) from None
     if proc.returncode not in ok:
         raise Stop("git %s failed: %s" % (args[0], git_message(proc)))
     return proc
+
+
+def git_outside(*args, ok=(0,), timeout=GIT_TIMEOUT):
+    """git run outside any clone, with the settings of every git call."""
+    return run_git((), args, "/", base_env(SAFE_CONFIG), ok, timeout, None)
 
 
 def data_home():
@@ -227,8 +232,6 @@ class Clone:
         self.gitdir = os.path.join(self.path, ".git")
         self.fresh_index = os.path.join(self.gitdir, "werkstatt-update.index")
         self.env = base_env(SAFE_CONFIG)
-        self.accepted = None
-        self.head = None
         self.tip = None  # the tip of stable of origin fetched in this run
         if not os.path.isdir(self.path) or os.path.islink(self.gitdir) \
                 or not os.path.isdir(self.gitdir):
@@ -242,16 +245,13 @@ class Clone:
         # A fetch by hand may move origin/stable backwards; the command's own ref it does not.
         self.accepted = self.commit_of(ACCEPTED) or self.commit_of(ORIGIN_STABLE)
 
-    def git(self, *args, ok=(0,), timeout=GIT_TIMEOUT, data=b""):
-        try:
-            proc = subprocess.run(["git", "--git-dir=" + self.gitdir, "--work-tree=" + self.path,
-                                   *args], cwd=self.path, env=self.env, capture_output=True,
-                                  input=data, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired:
-            raise Stop("git %s took longer than %d seconds" % (args[0], timeout)) from None
-        if proc.returncode not in ok:
-            raise Stop("git %s failed: %s" % (args[0], git_message(proc)))
-        return proc
+    def git(self, *args, ok=(0,), timeout=GIT_TIMEOUT, data=b"", env=None):
+        return run_git(("--git-dir=" + self.gitdir, "--work-tree=" + self.path), args,
+                       self.path, env or self.env, ok, timeout, data)
+
+    def git_fresh_index(self, *args, ok=(0,)):
+        """git judging through the index of our own, not the clone's."""
+        return self.git(*args, ok=ok, env=dict(self.env, GIT_INDEX_FILE=self.fresh_index))
 
     def refuse_own_configuration(self):
         """Stop on a key of .git/config that a first install does not set, and on an
@@ -350,15 +350,10 @@ class Clone:
         """Tracked files whose content differs from HEAD, judged through an index of our own
         built from HEAD: the clone's index may have been written to hide a change."""
         self.drop_fresh_index()
-        saved = self.env
-        self.env = dict(saved, GIT_INDEX_FILE=self.fresh_index)
-        try:
-            self.git("read-tree", "HEAD")
-            self.git("update-index", "-q", "--refresh", ok=(0, 1))
-            out = self.git("diff-files", "--name-only", "-z", "--no-ext-diff",
-                           "--ignore-submodules=none", "--").stdout
-        finally:
-            self.env = saved
+        self.git_fresh_index("read-tree", "HEAD")
+        self.git_fresh_index("update-index", "-q", "--refresh", ok=(0, 1))
+        out = self.git_fresh_index("diff-files", "--name-only", "-z", "--no-ext-diff",
+                                   "--ignore-submodules=none", "--").stdout
         return sorted(set(p for p in out.split(b"\0") if p))
 
     def refuse_forged_objects(self):
@@ -381,12 +376,7 @@ class Clone:
                        ".git is not what it claims: %s"
                        % (named_files(changed), shown(self.path), way_out(self.name)))
         # judged through the index refuse_changed just built from HEAD, not the clone's own
-        saved = self.env
-        self.env = dict(saved, GIT_INDEX_FILE=self.fresh_index)
-        try:
-            out = self.git("ls-files", "--others", "-z").stdout
-        finally:
-            self.env = saved
+        out = self.git_fresh_index("ls-files", "--others", "-z").stdout
         attributes = sorted(p for p in out.split(b"\0")
                             if p == b".gitattributes" or p.endswith(b"/.gitattributes"))
         if attributes:
