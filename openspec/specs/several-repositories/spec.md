@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change w2-several-repositories. Update Purpose after archive.
+`werkstatt create -n NAME --from URL --add-repo URL …` makes a machine with a primary repository, whose `.devvm/` defines the machine, and further repositories; `werkstatt add` adds one to an existing machine. Each repository gets its own fork, checkout and upstream. It is for the person whose work spans repositories, as Werkstatt's own three do.
+
+Specified in the change w2-several-repositories, archived 2026-12-07.
 
 ## Requirements
 

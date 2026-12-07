@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change 6-enrolment-machine-half. Update Purpose after archive.
+The script devvm runs in a new agent machine. It sets the bot's git identity, makes a signing key, installs Claude Code with pinned plugins, stores the Claude token, and places `werkstatt-incoming`, which reports commits that are neither the machine's own nor upstream's, and `werkstatt-done`, which says whether the enrolment is complete. It is for the person who enrols an agent account.
+
+Specified in the change 6-enrolment-machine-half, archived 2026-12-07.
 
 ## Requirements
 

@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change d6-reset-asks. Update Purpose after archive.
+`devvm reset` and `devvm test` first look into the VM: if a repository in the VM user's home folder has changed files or commits that are on no remote, they list them and ask before reverting. This holds for every user of devvm, so that a revert does not drop unpushed work without a word.
+
+Specified in the change d6-reset-asks, archived 2026-12-07.
 
 ## Requirements
 

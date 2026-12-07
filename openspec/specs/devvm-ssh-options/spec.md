@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change d4-ssh-options. Update Purpose after archive.
+Every SSH connection of devvm switches off agent forwarding, X11 and local commands, against `~/.ssh/config` too. `devvm ssh -A` is refused by default, and the refusal names the one line in `site.env` that allows it; into an agent machine it is always refused. It is for devvm users, so that no process in a VM can use their SSH agent unnoticed.
+
+Specified in the change d4-ssh-options, archived 2026-12-07.
 
 ## Requirements
 
