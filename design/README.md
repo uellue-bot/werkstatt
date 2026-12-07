@@ -47,7 +47,7 @@ Not reviewed by a person. Written on 2026-12-02 by the session that made the lay
 | `walkthroughs/` | five walk-throughs of the principal's day, a LiberTEM release and maintenance, and a colleague enrolling an agent account (2026-11-20 to 24) |
 | `record/debriefs/synthesis/walkthroughs/wt-*.md` | sixteen walk-throughs of real development work under the design (2026-12-01) |
 
-**Words the design uses.** Looked up in the design sheets by an agent on 2026-12-02; a short aid until Werkstatt has its own list of words (piece g of the plan), not a definition. Where the sheets and a later round differ, `design.md` holds.
+**Words the design uses.** Looked up in the design sheets by an agent on 2026-12-02; a short aid from before Werkstatt had its own list of words, `GLOSSARY.md` at the root of this repository (piece g of the plan), which holds where the two differ; not a definition. Where the sheets and a later round differ, `design.md` holds.
 
 | Word | What the sheets mean by it | Sheet |
 |---|---|---|
