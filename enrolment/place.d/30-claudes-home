@@ -10,7 +10,11 @@ pair per repository of the machine, the primary first (change w2-several-reposit
   /etc/claude-code/managed-settings.d/     made, and emptied of *-werkstatt-*.json; later
                                            steps (place.d/40-... and after) put theirs there
   /etc/claude-code/CLAUDE.md               the instruction text: enrolment/instructions.d/*.md of
-                                           this tree, the kaizen plugin's standing instructions at
+                                           this tree, a part on the machine's repositories, their
+                                           trackers and the GitHub token, made from the enrolment
+                                           record /etc/werkstatt/enrolment that place.d/10-machine
+                                           wrote (it must name this step's machine and repositories,
+                                           else nothing is placed), the kaizen plugin's standing instructions at
                                            enrolment/kaizen.pin, and a part per repository, each
                                            under a heading that names its upstream, commit and
                                            checkout, with CLAUDE.md of upstream's default branch,
@@ -60,7 +64,12 @@ COMMANDS = {"werkstatt-claude": "usr/local/bin/werkstatt-claude",
             "werkstatt-instructions-loaded": HOOK,
             "werkstatt-session-start": "opt/werkstatt/bin/werkstatt-session-start"}
 RECORD = "etc/werkstatt/claude-home"
+ENROLMENT_RECORD = "etc/werkstatt/enrolment"   # written by place.d/10-machine, which runs before this step
 OUR_DROP_INS = "*-werkstatt-*.json"
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+# The labels in use on the working trackers (uellue-bot/werkstatt#70); idea is the one create makes on each fork
+LABELS = [("release", "to be done before the release in preparation"),
+          ("idea", "an idea parked as an issue, to take up later")]
 
 MAX_TEXT = 256 * 1024     # bytes of a CLAUDE.md or of the standing instructions taken from a remote
 MAX_FETCH = 64 * 1024 * 1024   # bytes of any one file git writes while it fetches
@@ -233,6 +242,98 @@ def fork_status(url, bot_login):
     return ("yes" if owner.lower() == bot_login.lower() else "no"), f"its owner is {owner}"
 
 
+def github_full(url):
+    """OWNER/REPO of an address on github.com in one of devvm's forms, else None."""
+    parts = host_and_owner(url) if remote_form_ok(url) else None
+    if parts is None or parts[0].lower() != "github.com":
+        return None
+    path = re.sub(r"^[^/]*://[^/]*/|^[^@]*@[^:]*:", "", url).strip("/")
+    path = path[:-4] if path.endswith(".git") else path
+    return path if re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", path) else None
+
+
+def enrolment_record(root, vm, pairs):
+    """The machine's name, the bot's login and per repository (checkout, upstream, fork, whether upstream
+    is the bot's fork) from the enrolment record that place.d/10-machine wrote in this enrolment; it
+    must name the machine and the repositories this step was given, in their order."""
+    path = os.path.join(root, ENROLMENT_RECORD)
+    if not os.path.isfile(path) or os.path.islink(path):
+        raise Refused(f"/{ENROLMENT_RECORD} is missing; place.d/10-machine writes it before this step. Run the "
+                      "whole enrolment (devvm setup-dev)")
+    values = read_name_values(path)
+    if values.get("vm") != vm or not LOGIN.fullmatch(values.get("bot_login", "")):
+        raise Refused(f"/{ENROLMENT_RECORD} names another machine than --vm, or no bot_login; run the whole "
+                      "enrolment again")
+    repos = []
+    for n, (checkout, upstream) in enumerate(pairs, 1):
+        suffix = "" if n == 1 else f"_{n}"
+        fork = values.get("fork" + suffix, "")
+        if (values.get("checkout" + suffix) != checkout or values.get("upstream" + suffix) != upstream
+                or github_full(fork) is None):
+            raise Refused(f"/{ENROLMENT_RECORD} does not name repository {n} as this step was given it; run the "
+                          "whole enrolment again")
+        repos.append({"checkout": checkout, "upstream": upstream, "fork": fork,
+                      "bot_fork": values.get("upstream_is_bot_fork" + suffix) == "yes"})
+    if values.get("fork" + f"_{len(pairs) + 1}"):
+        raise Refused(f"/{ENROLMENT_RECORD} names more repositories than this step was given; run the whole "
+                      "enrolment again")
+    return {"vm": vm, "bot": values["bot_login"], "repos": repos}
+
+
+def repositories_part(machine):
+    """The part on the machine's repositories, their trackers and what the token may do (uellue-bot/werkstatt#70,
+    #67), from the enrolment record."""
+    bot, vm = machine["bot"], machine["vm"]
+    lines = [f"## Repositories, trackers and the machine's GitHub token (from /{ENROLMENT_RECORD}, written by "
+             "this enrolment)", "",
+             "<!-- Source: uellue-bot/werkstatt#70 (the principal, 2026-12-07: \"Yes, sounds good!\") and #67 (one "
+             "token for all repositories of the bot). -->",
+             f"This machine is `{vm}`. Its GitHub token acts as the bot's account `{bot}`, as in every agent "
+             "machine.", ""]
+    for r in machine["repos"]:
+        fork = github_full(r["fork"])
+        if r["bot_fork"]:
+            lines.append(f"- `{r['checkout']}`: upstream is the bot's own repository `{fork}` (remotes `origin` and "
+                         "`upstream`, one repository). Its tracker is the working tracker. The token reads and "
+                         "writes its contents, issues and pull requests.")
+            continue
+        up = github_full(r["upstream"]) or r["upstream"]
+        lines.append(f"- `{r['checkout']}`: upstream `{up}` (remote `upstream`) is not the bot's: the token cannot "
+                     "write to it, and only the principal posts to its tracker. The working tracker is the "
+                     f"bot's fork `{fork}` (remote `origin`): issues, comments, branches and draft pull requests go "
+                     "there. The token reads and writes its contents, issues and pull requests.")
+    lines += [f"- The token was made for all repositories of `{bot}`, with the same rights on each: you can open "
+              f"issues and comment on every tracker of `{bot}`, and the token could push to every fork of `{bot}`, "
+              f"also those other machines work on. It cannot write to repositories of other owners; an upstream that "
+              f"`{bot}` owns is one of its repositories, and it can write there too.",
+              f"- Findings about Werkstatt itself (its commands, the enrolment, this text) go to the working tracker "
+              f"`{bot}/werkstatt`; findings about the kaizen plugin to `{bot}/skills`.",
+              "- Labels in use on the working trackers: "
+              + "; ".join(f"`{name}`, {meaning}" for name, meaning in LABELS)
+              + ". Ask the principal before you create another label."]
+    # uellue-bot/werkstatt#71: the principal, 2026-12-07, "I think the convention is good to file. If there are
+    # existing tools, we can maybe try them, and possibly work out some best practices for you". gh search lists
+    # issues and pull requests changed since a time across trackers in one call (gh 2.46.0; --include-prs is
+    # refused by GitHub's search there, hence two commands); without titles, the reading guard lets it pass.
+    trackers = []
+    for full in [github_full(r["fork"]) for r in machine["repos"]] + [f"{bot}/werkstatt", f"{bot}/skills"]:
+        if full.lower() not in [t.lower() for t in trackers]:
+            trackers.append(full)
+    query = (" ".join(f"-R {t}" for t in trackers) + " --updated '>=2026-12-07T10:00:00Z' --sort updated --limit 100 "
+             "--json repository,number,author,updatedAt --jq '.[] | \"\\(.repository.nameWithOwner)#\\(.number) "
+             "\\(.updatedAt) \\(.author.login)\"'")
+    lines += ["<!-- Source: uellue-bot/werkstatt#71 (the principal, 2026-12-07: \"I think the convention is good to "
+              "file\"; existing tools first). -->",
+              "- Name this machine in the part for agents of every issue, pull request and comment you write, for "
+              f"example \"Written in the agent machine `{vm}`.\": every agent machine posts as `{bot}`, so the "
+              "author alone does not tell them apart.",
+              "- To see what changed on the working trackers since a time, list the issues and pull requests updated "
+              f"since then, with your time in place of the example's: `gh search issues {query}` and "
+              f"`gh search prs {query}`. Each line names an item, when it last changed and who opened it, not who "
+              "changed it; read each with `werkstatt-read OWNER/REPO NUMBER`."]
+    return lines
+
+
 def fragments(tree):
     folder = os.path.join(tree, "enrolment", "instructions.d")
     try:
@@ -249,10 +350,11 @@ def fragments(tree):
     return parts
 
 
-def instruction_text(*, commit, repos, frags, pin, kaizen, date):
-    """The file: Werkstatt's lines, the kaizen plugin's, then a part per repository in the record's
-    order (change w2-several-repositories, decision 9). Each part ends where the next ## begins;
-    every repository's text is demoted, so none can open a part or a fragment."""
+def instruction_text(*, commit, repos, frags, pin, kaizen, date, machine):
+    """The file: Werkstatt's lines, the part on the repositories and the token, the kaizen plugin's,
+    then a part per repository in the record's order (change w2-several-repositories, decision 9).
+    Each part ends where the next ## begins; every repository's text is demoted, so none can open a
+    part or a fragment."""
     checkouts = [r["checkout"] for r in repos]
     if len(repos) == 1:
         first = (f"- Your checkout is `{checkouts[0]}`. It is added to the session with `--add-dir`; the session "
@@ -276,20 +378,88 @@ def instruction_text(*, commit, repos, frags, pin, kaizen, date):
     ]
     for name, text in frags:
         lines += ["", f"### {name}", "", text]
+    lines += [""] + repositories_part(machine)
+    # uellue-bot/werkstatt#69: an instruction an earlier part holds is not placed again
+    seen = set(left_out("\n".join(lines), set(), marked=False)[3])
+    kept, items, _, keys = left_out(kaizen, seen, marked=False)
     lines += [
         "",
         f"## The kaizen plugin's standing instructions ({pin['repository']} at {pin['commit']}, "
         f"{pin['path']})",
         "",
-        kaizen,
     ]
+    if items:
+        lines += [left_out_line(items, [], "of the plugin's text below"), ""]
+    lines.append(kept)
+    seen.update(keys)
     for n, r in enumerate(repos):
         lines.append("")
-        lines += part_lines(r, last=n == len(repos) - 1)
+        lines += part_lines(r, last=n == len(repos) - 1, seen=seen)
     return "\n".join(lines) + "\n"
 
 
-def part_lines(r, last):
+ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(?=\S)")
+KAIZEN_MARK = re.compile(r"[ \t]*Kaizen standing instructions, version ([^\s:]+)")
+NOT_CONTINUED = ("#", "```", "~~~", "<!--")
+VERSION = re.compile(r"[0-9A-Za-z.+-]{1,32}")
+
+
+def left_out(text, seen, marked=True):
+    """(text kept, first lines of the items left out, (version, line) of each first line of a copy of the kaizen
+    standing instructions left out, keys of the items kept) for an instruction text (uellue-bot/werkstatt#69).
+    An instruction is a list item with the lines that continue it; its key is its words without the marker and
+    with every run of white space made one space, so that a copy wrapped otherwise is the same. An item whose
+    key is in seen is left out. With marked, so is a line that starts with "Kaizen standing instructions,
+    version ...", the first line of a copy: the plugin's own is placed above. The copy's other lines stay
+    unless they are such items, since a repository may have merged its own rules into its copy, as the
+    plugin asks (the review of f4ba78d, finding 1). Lines count from 1. Nothing else of the text is changed."""
+    lines, out, items, blocks, keys = text.splitlines(), [], [], [], []
+    i, n = 0, len(lines)
+    while i < n:
+        line = lines[i]
+        if marked and KAIZEN_MARK.match(line):
+            blocks.append((KAIZEN_MARK.match(line).group(1), i + 1))
+            i += 1
+            continue
+        if ITEM.match(line):
+            j = i + 1
+            while j < n and lines[j].strip() and not ITEM.match(lines[j]) \
+                    and not lines[j].lstrip().startswith(NOT_CONTINUED):
+                j += 1
+            key = " ".join(" ".join([line[ITEM.match(line).end():], *lines[i + 1:j]]).split())
+            if key in seen:
+                items.append(i + 1)
+            else:
+                out += lines[i:j]
+                keys.append(key)
+            i = j
+            continue
+        out.append(line)
+        i += 1
+    return "\n".join(out), items, blocks, keys
+
+
+def left_out_line(items, blocks, where, checkout=None):
+    """The one line a part gets when something of it was left out. In a repository's part it says that what
+    was left out holds for work in its checkout too: the earlier part it stays in may be another repository's,
+    whose heading names that checkout (the review of f4ba78d, point 3)."""
+    def numbers(ns):
+        return ", ".join(map(str, ns[:-1])) + " and " + str(ns[-1]) if len(ns) > 1 else str(ns[0])
+    said = []
+    if items:
+        said.append(f"{len(items)} instruction{'s' if len(items) > 1 else ''}, word for word "
+                    f"(line{'s' if len(items) > 1 else ''} {numbers(items)} {where})")
+    for version, line in blocks:
+        # The version comes from the repository's text: repeated only in a plain form (the review of f4ba78d, point 5)
+        named = f"version {version}" if VERSION.fullmatch(version) else "a version"
+        said.append(f"the first line of its copy of the kaizen standing instructions, {named} "
+                    f"(line {line} {where}), since the plugin's standing instructions above hold")
+    return ("The enrolment left out of this part what an earlier part of this file already holds: "
+            + "; and ".join(said) + "."
+            + (f" What was left out holds for work in `{checkout}` too." if checkout else ""))
+
+
+def part_lines(r, last, seen):
     up_commit, _, up_text = r["rules"]
     upstream, checkout, bot_fork = r["upstream"], r["checkout"], r["bot_fork"]
     where = f"for work in `{checkout}`"
@@ -316,11 +486,17 @@ def part_lines(r, last):
     if up_text is None:
         lines.append(f"The default branch at {up_commit} holds no CLAUDE.md.")
     else:
+        kept, items, blocks, keys = left_out(up_text, seen)
+        seen.update(keys)
         until = "the end of this file" if last else "the next heading of this file's parts (##)"
+        if items or blocks:
+            lines += [left_out_line(items, blocks, "of its CLAUDE.md", checkout), ""]
         lines += [f"These rules hold {where}. Everything from here to {until} is the repository's own "
-                  "CLAUDE.md, as its default branch holds it; the enrolment moved its headings three levels "
-                  "down, so none of them is a heading of this file's parts.", ""]
-        lines.append(demoted(up_text).rstrip("\n"))
+                  "CLAUDE.md, as its default branch holds it" + (", less what the line above names" if items or
+                                                                 blocks else "")
+                  + "; the enrolment moved its headings three levels down, so none of them is a heading of this "
+                  "file's parts.", ""]
+        lines.append(demoted(kept).rstrip("\n"))
     return lines
 
 
@@ -447,6 +623,7 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date, more=()):
         raise Refused("the parameter plugin_dir must be a folder of the checkout, given relative to it "
                       "(letters, digits, '.', '_', '-' and '/', no '..'), such as plugins/kaizen")
     placed, why_not, notes = rules_answers(values, pairs)
+    machine = enrolment_record(root, vm, pairs)
     pin = read_pin(tree)
     with open(os.path.join(tree, "enrolment", "claudes-home", "managed-settings.json"), "rb") as f:
         settings = f.read()
@@ -463,7 +640,8 @@ def place(*, root, tree, vm, commit, checkout, upstream, params, date, more=()):
                           "placed": placed[n], "why_not": why_not, "bot_fork": bot_fork, "fork_why": fork_why})
         kaizen = kaizen_standing_instructions(pin, scratch)
 
-    text = instruction_text(commit=commit, repos=repos, frags=frags, pin=pin, kaizen=kaizen, date=date)
+    text = instruction_text(commit=commit, repos=repos, frags=frags, pin=pin, kaizen=kaizen, date=date,
+                            machine=machine)
 
     def at(rel):
         return os.path.join(root, rel)

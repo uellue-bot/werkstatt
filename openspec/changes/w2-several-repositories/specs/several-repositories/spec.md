@@ -45,12 +45,12 @@
 
 ### Requirement: One token reaches every fork of the machine
 
-At `create`, the link SHALL carry a description that names every fork, and `create` SHALL list each fork to select under "Only select repositories" and send the token on only when GitHub reports write access to each. At `add`, `werkstatt` SHALL ask the machine, as data, whether its token can push to each new fork; when it cannot, it SHALL print the link for all the machine's forks, read the new token at the workstation's prompt without echo, check it against every fork, send it in on standard input in place of the old one, and name the page where the bot deletes the old one (answer 3; w1 decision 7; decision 5; question 4).
+At `create`, the link SHALL carry a description that names every fork, and `create` SHALL say to choose "All repositories" (`uellue-bot/werkstatt#67`, the token for all repositories of the bot, as in w1's requirement on the token) and send the token on only when GitHub reports write access to each fork. At `add`, `werkstatt` SHALL ask the machine, as data, whether its token can push to each new fork; when it cannot (a token made for selected repositories before), it SHALL print the link for a token for all repositories of the bot, read the new token at the workstation's prompt without echo, check it against every fork, send it in on standard input in place of the old one, and name the page where the bot deletes the old one (answer 3; w1 decision 7; decision 5; question 4).
 
 #### Scenario: A new token for all forks (E53; question 4)
 
 - **WHEN** the machine's token does not reach `egg-bot/lib` at `add`
-- **THEN** `add` says so, prints the link and both forks to select, takes the pasted token once, refuses it with the name of each fork it does not reach, and after the replacement says that the old token still works until the bot deletes it
+- **THEN** `add` says so, prints the link and says to choose "All repositories", takes the pasted token once, refuses it with the name of each fork it does not reach, and after the replacement says that the old token still works until the bot deletes it
 
 #### Scenario: The machine's answer is not trusted alone (assumed; security)
 

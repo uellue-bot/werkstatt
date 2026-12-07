@@ -77,6 +77,11 @@ The machine half SHALL install what `enrolment/installs` of its tree lists and n
 - **WHEN** the enrolment has run
 - **THEN** each installed plugin's checkout is at the commit the list names, and `autoUpdatesChannel` is `stable`
 
+#### Scenario: What is installed is on the PATH of every shell (uellue-bot/devvm#13, its review)
+
+- **WHEN** the enrolment has run, once or more often
+- **THEN** the first line of the user's `~/.bashrc` is, once, the line devvm's `guest/setup-dev.sh` writes since devvm's `c951bbe`, `[[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]] || export PATH="$HOME/.local/bin:$HOME/bin:$PATH"`, with a comment naming Werkstatt's enrolment; in an agent machine `setup-dev` runs Werkstatt's enrolment and not devvm's script, so without it `~/.local/bin` is on the PATH of login shells only, and only when it existed at login
+
 ### Requirement: The Claude token arrives as a file from the workstation, and no step asks for a secret
 
 The machine half SHALL read the Claude token only from standard input when `--claude-token-stdin` is given, SHALL store it in a file only the machine's user reads, and SHALL NOT export it from a shell profile. No step SHALL read from a terminal or ask for a password, a passphrase, a token or a login (D 106: 265, a trial; `design/plan.md`, section 7; answer 31 E).
