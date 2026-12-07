@@ -35,6 +35,11 @@
 - **WHEN** the principal runs `werkstatt init`, makes a classic token with the link in the browser profile of `egg-bot`, pastes it, presses Enter at each default and answers `y`
 - **THEN** `~/.config/werkstatt/bot-token` holds it with mode 600; `site.env` holds the seven settings with `egg-bot`, `222`, `me` and `111`; the parameter file holds the five lines; no `gh auth` command ran; and the last lines name `werkstatt create`
 
+#### Scenario: No bot account yet (the principal, 2026-12-07, `uellue-bot/werkstatt#44`: "how is the situation handled where users don't have a bot account yet?"; the lean asked there: "Sounds good!")
+
+- **WHEN** `bot-token` holds no token and the principal answers `[bot-account] Does the bot have a GitHub account already? [Y/n]` with anything but Enter or `y`
+- **THEN** `init` prints the short steps to make one (a browser profile of its own, sign-up at `https://github.com/signup` with an address of its own, two-factor authentication, `werkstatt init` again) and stops before the token step with nothing written; the README holds the same steps. With a token kept, the question is not asked
+
 #### Scenario: The version to enrol is resolved (the principal, 2026-12-07, `uellue-bot/werkstatt#43`: "I could tell it to enroll a non-existing branch. We need to check that.")
 
 - **WHEN** the principal gives at `[enrol-source]` a repository GitHub does not serve publicly, or a branch or tag that repository does not have (resolved with `git ls-remote`, as `create`'s `werkstatt`), or keeps the default `https://github.com/uellue/werkstatt@stable` while there is no `stable`

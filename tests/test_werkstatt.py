@@ -316,7 +316,7 @@ class Init(Base):
 
     # No question about account numbers (the principal, 2026-12-07, issue 35: "GitHub account number we
     # don't need to confirm with the user, I cannot really check that. The name counts")
-    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
+    INIT_YES = {"bot-account": "", "bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
                 "principal-login": "", "enrol-source": "", "init": "y"}
 
     def init(self, answers=None, **kw):
@@ -489,6 +489,25 @@ class Init(Base):
                 self.assertIn(said, s.out)
                 self.assertFalse(os.path.exists(self.conf), answer)
 
+    def test_without_a_bot_account_the_steps_to_make_one(self):
+        # Issue 44 (the principal, 2026-12-07: "how is the situation handled where users don't have a bot account
+        # yet?"; the lean "Sounds good!"): asked before the token step; on no, the short steps and a stop
+        s = self.init({"bot-account": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, ["bot-account"])
+        self.assertIn("[bot-account] Does the bot have a GitHub account already? [Y/n]", s.out)
+        for said in ("https://github.com/signup", "browser profile", "address of its own", "two-factor",
+                     "werkstatt init again", "Nothing was written"):
+            self.assertIn(said, s.out)
+        self.assertFalse(os.path.exists(self.conf))
+        self.assertFalse(self.bot_calls())
+        # Enter or y goes on to the token; with a token kept, the question is not asked again
+        s = self.init()
+        self.assertEqual(s.status, 0, s.out)
+        s = self.init({"bot-token": ""})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("bot-account", s.asked)
+
     def test_the_version_to_enrol_is_resolved(self):
         # Issue 43 (the principal, 2026-12-07: "I could tell it to enroll a non-existing branch. We need to
         # check that."): git ls-remote, as create's [werkstatt]; asked again, saying which part was not found
@@ -581,7 +600,7 @@ class InitWithoutTheirGh(Base):
     """init when the principal's own gh is not logged in: asks the login, looks it up without a login,
     confirms (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?")."""
 
-    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
+    TYPED = {"bot-account": "", "bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
              "principal-login": "me", "principal": "y", "enrol-source": "", "init": "y"}
 
     def setUp(self):
@@ -836,7 +855,7 @@ class InitChecksDependencies(Base):
         self.add_claude()
         s = Session(self, ["init"], Init.INIT_YES)
         self.assertEqual(s.status, 0, s.out)
-        self.assertTrue(s.out.startswith("[bot-token]"), s.out[:300])
+        self.assertTrue(s.out.startswith("[bot-account]"), s.out[:300])
 
 
 class Version(Base):

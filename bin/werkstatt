@@ -37,7 +37,8 @@ HELP_INIT = """werkstatt init
 First it checks git, gh, curl, devvm and devvm's own prerequisites (devvm ls -a) and, until
 devvm is set up, an SSH key; it lists what is missing with the commands to install it, and
 stops without writing; a missing Claude Code is only named. Then it takes the bot's
-administrative token and writes the settings. [bot-token]:
+administrative token and writes the settings. [bot-account]: without a bot account, n prints
+the steps to make one and stops. [bot-token]:
 it prints a link to GitHub's form for a classic token with the scope repo; open it in the
 browser profile logged in as the bot, make the token and paste it (not shown). The token must be the
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
@@ -651,6 +652,15 @@ def check_dependencies():
         raise Stop("Nothing was written. Install what is missing, then run werkstatt init again.")
 
 
+# The README's "No bot account yet", short
+BOT_ACCOUNT_STEPS = """Nothing was written. The bot is a GitHub account of its own, which you make and control:
+  1. Open a new browser profile, so that your own GitHub login stays in yours, and sign up there at
+     https://github.com/signup with an address of its own that reaches you and a login that says it is
+     a bot, such as yourname-bot.
+  2. In its settings, switch on two-factor authentication; you keep its password and second factor.
+  3. Run werkstatt init again, and make the token in that browser profile."""
+
+
 def source_why(v):
     """A reason to ask [enrol-source] again, or None: its form, then its branch or tag, resolved as create's
     [werkstatt] resolves it (the principal, 2026-12-07, uellue-bot/werkstatt#43: "I could tell it to enroll a
@@ -687,6 +697,10 @@ def init(argv):
             kept = read_bot_token()
         except Stop as e:
             say(f"[bot-token] {e}")
+    if kept is None:
+        # The principal, 2026-12-07, uellue-bot/werkstatt#44: "how is the situation handled where users don't
+        # have a bot account yet?"; the lean asked there, "Sounds good!"
+        accept("bot-account", "Does the bot have a GitHub account already?", BOT_ACCOUNT_STEPS)
     token, bot, scopes = admin_token(me, kept)
     bot_login, bot_id = shown(bot.get("login", "")), str(bot["id"])
     email = bot.get("email") or f"{bot_id}+{bot_login}@users.noreply.github.com"
