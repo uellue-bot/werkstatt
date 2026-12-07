@@ -151,11 +151,34 @@ class Scratch(unittest.TestCase):
         with open(self.params, "w") as f:
             f.write(text)
 
-    def place(self, **kw):
+    def place(self, enrolment_record=True, **kw):
         args = dict(root=self.root, tree=self.tree, vm="w1", commit=COMMIT, checkout=self.checkout,
                     upstream=self.upstream_url, params=self.params, date="2026-12-03 10:00 UTC")
         args.update(kw)
+        if enrolment_record:
+            self.write_enrolment_record(args["vm"], [(args["checkout"], args["upstream"]), *args.get("more", ())])
         return self.step.place(**args)
+
+    def write_enrolment_record(self, vm, pairs, bot="egg-bot"):
+        """The record place.d/10-machine writes before this step, in its form."""
+        lines = [f"vm={vm}", f"commit={COMMIT}"]
+        for n, (checkout, upstream) in enumerate(pairs, 1):
+            suffix = "" if n == 1 else f"_{n}"
+            m = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([^/]+)/([^/]+)", upstream)
+            own = bool(m) and m.group(1).lower() == bot
+            fork = upstream if own else f"https://github.com/{bot}/{os.path.basename(upstream.rstrip('/'))}"
+            lines += [f"upstream{suffix}={upstream}", f"fork{suffix}={fork}", f"checkout{suffix}={checkout}",
+                      f"upstream_is_bot_fork{suffix}={'yes' if own else 'no'}"]
+        lines += [f"bot_login={bot}", "enrolled=2026-12-03 09:59 UTC"]
+        for rel in ("etc", "etc/werkstatt"):
+            os.makedirs(self.at(rel), exist_ok=True)
+            os.chmod(self.at(rel), 0o755)
+        with open(self.at("etc/werkstatt/enrolment"), "w") as f:
+            f.write("\n".join(lines) + "\n")
+
+    def files_under_root(self):
+        return sorted(os.path.relpath(os.path.join(d, n), self.root)
+                      for d, _, names in os.walk(self.root) for n in names)
 
     def at(self, rel):
         return os.path.join(self.root, rel)
@@ -338,7 +361,7 @@ class PlacingStep(Scratch):
         self.place()
         lines = self.read("etc/claude-code/CLAUDE.md").split("\n")
         start = lines.index(next(l for l in lines if l.startswith("## The repository's rules")))
-        self.assertEqual(sum(1 for l in lines if l.startswith("## ")), 3)
+        self.assertEqual(sum(1 for l in lines if l.startswith("## ")), 4)
         fragments = sorted(n for n in os.listdir(os.path.join(self.tree, "enrolment", "instructions.d"))
                            if n.endswith(".md"))
         self.assertEqual([l for l in lines if l.startswith("### ")], ["### " + n for n in fragments])
@@ -452,6 +475,52 @@ class PlacingStep(Scratch):
             if line.startswith("- "):
                 self.assertTrue(lines[n - 1].startswith("<!-- Source:"), line)
 
+    def repositories_part(self, text):
+        start = text.index("## Repositories, trackers and the machine's GitHub token")
+        return text[start:text.index("## The kaizen plugin's")]
+
+    def test_the_repositories_part(self):
+        # Issue 70 (the principal, 2026-12-07: "Yes, sounds good!") and issue 67's second point: generated from
+        # the enrolment record, after Werkstatt's own lines
+        self.step.upstream_rules = lambda url, scratch: ("3" * 40, None, None)
+        self.place(upstream="https://github.com/principal/project")
+        text = self.read("etc/claude-code/CLAUDE.md")
+        part = self.repositories_part(text)
+        self.assertLess(text.index("## Werkstatt's own lines"), text.index(part))
+        for words in ("from /etc/werkstatt/enrolment", "This machine is `w1`", "the bot's account `egg-bot`",
+                      f"`{self.checkout}`: upstream `principal/project` (remote `upstream`) is not the bot's",
+                      "the token cannot write to it, and only the principal posts to its tracker",
+                      "The working tracker is the bot's fork `egg-bot/project` (remote `origin`)",
+                      "reads and writes its contents, issues and pull requests",
+                      "made for all repositories of `egg-bot`", "could push to every fork of `egg-bot`",
+                      "Findings about Werkstatt itself", "`egg-bot/werkstatt`", "the kaizen plugin to `egg-bot/skills`",
+                      "`release`, to be done before the release in preparation", "`idea`",
+                      "Ask the principal before you create another label"):
+            self.assertIn(words, part)
+
+    def test_the_repositories_part_when_upstream_is_the_bots_own(self):
+        self.step.upstream_rules = lambda url, scratch: ("3" * 40, None, None)
+        self.place(upstream="git@github.com:egg-bot/project.git")
+        part = self.repositories_part(self.read("etc/claude-code/CLAUDE.md"))
+        self.assertIn("upstream is the bot's own repository `egg-bot/project`", part)
+        self.assertNotIn("is not the bot's", part)
+
+    def test_without_the_enrolment_record_nothing_is_placed(self):
+        with self.assertRaises(self.step.Refused) as caught:
+            self.place(enrolment_record=False)
+        self.assertIn("/etc/werkstatt/enrolment is missing", str(caught.exception))
+        self.assertEqual(self.files_under_root(), [])
+
+    def test_a_record_of_other_repositories_places_nothing(self):
+        for vm, pairs in (("w2", [(self.checkout, self.upstream_url)]),
+                          ("w1", [(self.checkout, self.upstream_url + "x")]),
+                          ("w1", [("/home/egg/other", self.upstream_url)]),
+                          ("w1", [(self.checkout, self.upstream_url), ("/home/egg/lib", "/srv/lib")])):
+            self.write_enrolment_record(vm, pairs)
+            with self.assertRaises(self.step.Refused, msg=(vm, pairs)):
+                self.place(enrolment_record=False)
+            self.assertFalse(os.path.exists(self.at("etc/claude-code/CLAUDE.md")), (vm, pairs))
+
     def test_the_users_git_configuration_does_not_steer_the_fetch(self):
         # Review of piece 3, point 6: ~/.gitconfig and GIT_CONFIG_* of the caller are not read.
         other = make_repo(os.path.join(self.tmp, "other"), {"CLAUDE.md": "OTHER RULES\n"})
@@ -492,7 +561,7 @@ class PlacingStep(Scratch):
             f.write(f"repository={self.tmp}/gone\ncommit={'a' * 40}\npath=p.md\n")
         with self.assertRaises(self.step.Refused):
             self.place()
-        self.assertEqual(os.listdir(self.root), [])
+        self.assertEqual(self.files_under_root(), ["etc/werkstatt/enrolment"])
 
     def test_unreachable_upstream_places_nothing(self):
         self.place()
@@ -510,7 +579,7 @@ class PlacingStep(Scratch):
             os.unlink(os.path.join(folder, name))
         with self.assertRaises(self.step.Refused):
             self.place()
-        self.assertEqual(os.listdir(self.root), [])
+        self.assertEqual(self.files_under_root(), ["etc/werkstatt/enrolment"])
 
     def test_without_instructions_d_a_message(self):
         shutil.rmtree(os.path.join(self.tree, "enrolment", "instructions.d"))
@@ -1042,21 +1111,27 @@ class TwoRepositories(Scratch):
         self.place_two()
         text, parts = self.parts()
         head, lib_head = git(self.upstream, "rev-parse", "HEAD"), git(self.lib, "rev-parse", "HEAD")
-        self.assertEqual(len(parts), 4, parts)
+        self.assertEqual(len(parts), 5, parts)
         self.assertTrue(parts[0].startswith("## Werkstatt's own lines"))
-        self.assertTrue(parts[1].startswith("## The kaizen plugin's"))
-        self.assertIn(self.upstream_url, parts[2])
-        self.assertIn(head, parts[2])
-        self.assertIn(f"for work in `{self.checkout}`", parts[2])
-        self.assertIn(self.lib, parts[3])
-        self.assertIn(lib_head, parts[3])
-        self.assertIn(f"for work in `{self.lib_checkout}`", parts[3])
+        self.assertTrue(parts[1].startswith("## Repositories, trackers and the machine's GitHub token"))
+        self.assertTrue(parts[2].startswith("## The kaizen plugin's"))
+        self.assertIn(self.upstream_url, parts[3])
+        self.assertIn(head, parts[3])
+        self.assertIn(f"for work in `{self.checkout}`", parts[3])
+        self.assertIn(self.lib, parts[4])
+        self.assertIn(lib_head, parts[4])
+        self.assertIn(f"for work in `{self.lib_checkout}`", parts[4])
         # Without a rules_<n> line, the first repository's rules are placed and the others' not
         self.assertIn("MAIN RULES", text)
         self.assertNotIn("LIB RULES", text)
-        self.assertIn("has a CLAUDE.md that was not placed", text[text.index(parts[3]):])
+        self.assertIn("has a CLAUDE.md that was not placed", text[text.index(parts[4]):])
         self.assertNotIn("It is the last part", text)
         self.assertIn(f"`{self.lib_checkout}`", text[:text.index(parts[1])])
+        # Issue 70: the part on the repositories names both, in the record's order, with their forks
+        repos = text[text.index(parts[1]):text.index(parts[2])]
+        self.assertLess(repos.index(f"`{self.checkout}`"), repos.index(f"`{self.lib_checkout}`"))
+        self.assertIn("`egg-bot/upstream` (remote `origin`)", repos)
+        self.assertIn("`egg-bot/lib` (remote `origin`)", repos)
 
     def test_the_principals_word_at_rules_decides(self):
         for first, second in (("yes", "yes"), ("yes", "no"), ("no", "yes"), ("no", "no")):
@@ -1064,7 +1139,7 @@ class TwoRepositories(Scratch):
                               f"rules_2={self.lib} {second}\n")
             self.place_two()
             text, parts = self.parts()
-            self.assertEqual(len(parts), 4, (first, second, parts))
+            self.assertEqual(len(parts), 5, (first, second, parts))
             self.assertEqual("MAIN RULES" in text, first == "yes", (first, second))
             self.assertEqual("LIB RULES" in text, second == "yes", (first, second))
             rec = self.record()
@@ -1091,9 +1166,9 @@ class TwoRepositories(Scratch):
         self.write_params(f"bot_login=egg-bot\nrules_1={self.upstream_url} yes\nrules_2={self.lib} yes\n")
         self.place_two()
         text, parts = self.parts()
-        self.assertEqual(len(parts), 4, parts)
+        self.assertEqual(len(parts), 5, parts)
         lines = text.split("\n")
-        start = lines.index(parts[3])
+        start = lines.index(parts[4])
         self.assertIn("##### The repository's rules: CLAUDE.md of me/project", lines[start:])
         self.assertIn("##### Werkstatt's own lines", lines[start:])
         fragments = sorted(n for n in os.listdir(os.path.join(self.tree, "enrolment", "instructions.d"))

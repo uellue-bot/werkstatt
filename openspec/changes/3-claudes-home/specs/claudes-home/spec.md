@@ -44,7 +44,12 @@ A piece that adds settings SHALL place them, by its own placing step, as `/etc/c
 
 ### Requirement: The instruction text comes from trusted sources and names them
 
-The step SHALL assemble the instruction text from three parts, each under a heading that names its source and commit: Werkstatt's own lines, the fragments of `enrolment/instructions.d/` of the enrolment's tree; the standing instructions of the kaizen plugin at its pinned commit; the `CLAUDE.md` of the upstream repository at the head of its default branch (`design/plan.md`, section 7; answer 23 E).
+The step SHALL assemble the instruction text from three parts, each under a heading that names its source and commit: Werkstatt's own lines, the fragments of `enrolment/instructions.d/` of the enrolment's tree; the standing instructions of the kaizen plugin at its pinned commit; the `CLAUDE.md` of the upstream repository at the head of its default branch (`design/plan.md`, section 7; answer 23 E). After Werkstatt's own lines it SHALL place a part "Repositories, trackers and the machine's GitHub token", made from the enrolment record `/etc/werkstatt/enrolment` that `place.d/10-machine` wrote in the same enrolment: the machine's name and the bot's login; per repository its checkout, upstream and the bot's fork, which tracker is the working one (the fork's) and which only the principal posts to (upstream's), and what the token may do on each; that the token reaches every repository of the bot; Werkstatt's and the kaizen plugin's working trackers (`BOT/werkstatt`, `BOT/skills`) as the places for findings about those tools; and the labels in use, `release` and `idea` (`uellue-bot/werkstatt#70`, the principal, 2026-12-07: "Yes, sounds good!"; `uellue-bot/werkstatt#67`: "the instruction text should say which repositories the session can write to"). When the record is missing, or names another machine or other repositories than the step's arguments, nothing is placed.
+
+#### Scenario: The part on the repositories (uellue-bot/werkstatt#70)
+
+- **WHEN** the machine `devvm` works on `modama-rdm/devvm` with the bot's fork `uellue-bot/devvm`
+- **THEN** the part names `devvm`, says that upstream is not the bot's, that the token cannot write to it and only the principal posts to its tracker, that `uellue-bot/devvm` is the working tracker on which the token reads and writes contents, issues and pull requests, that the token reaches every repository of `uellue-bot`, that findings about Werkstatt go to `uellue-bot/werkstatt` and about the kaizen plugin to `uellue-bot/skills`, and the labels `release` and `idea`
 
 #### Scenario: The repository's rules as on the principal's main (answer 23 E)
 
