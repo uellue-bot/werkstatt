@@ -372,7 +372,9 @@ class PlacingStep(Scratch):
         self.assertEqual(self.record()["upstream_is_bot_fork"], "yes")
         self.assertTrue(any("bot's fork" in line for line in out), out)
         self.place(upstream="https://github.com/principal/project")
-        self.assertNotIn("bot's fork", self.read("etc/claude-code/CLAUDE.md"))
+        text = self.read("etc/claude-code/CLAUDE.md")
+        # The repository's part; other parts speak of the bot's forks in general (issues 50 and 70)
+        self.assertNotIn("bot's fork", text[text.index("## The repository's rules"):])
         self.assertEqual(self.record()["upstream_is_bot_fork"], "no")
 
     def test_the_bots_fork_in_the_forms_devvm_accepts(self):
