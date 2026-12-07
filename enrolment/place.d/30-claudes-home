@@ -437,8 +437,10 @@ def left_out(text, seen, marked=True):
     return "\n".join(out), items, blocks, keys
 
 
-def left_out_line(items, blocks, where):
-    """The one line a part gets when something of it was left out."""
+def left_out_line(items, blocks, where, checkout=None):
+    """The one line a part gets when something of it was left out. In a repository's part it says that what
+    was left out holds for work in its checkout too: the earlier part it stays in may be another repository's,
+    whose heading names that checkout (the review of f4ba78d, point 3)."""
     def numbers(ns):
         return ", ".join(map(str, ns[:-1])) + " and " + str(ns[-1]) if len(ns) > 1 else str(ns[0])
     said = []
@@ -449,7 +451,8 @@ def left_out_line(items, blocks, where):
         said.append(f"the first line of its copy of the kaizen standing instructions, version {printable(version)} "
                     f"(line {line} {where}), since the plugin's standing instructions above hold")
     return ("The enrolment left out of this part what an earlier part of this file already holds: "
-            + "; and ".join(said) + ".")
+            + "; and ".join(said) + "."
+            + (f" What was left out holds for work in `{checkout}` too." if checkout else ""))
 
 
 def part_lines(r, last, seen):
@@ -483,7 +486,7 @@ def part_lines(r, last, seen):
         seen.update(keys)
         until = "the end of this file" if last else "the next heading of this file's parts (##)"
         if items or blocks:
-            lines += [left_out_line(items, blocks, "of its CLAUDE.md"), ""]
+            lines += [left_out_line(items, blocks, "of its CLAUDE.md", checkout), ""]
         lines += [f"These rules hold {where}. Everything from here to {until} is the repository's own "
                   "CLAUDE.md, as its default branch holds it" + (", less what the line above names" if items or
                                                                  blocks else "")

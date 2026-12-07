@@ -1311,6 +1311,10 @@ class TwoRepositories(Scratch):
         self.assertIn("LIB ONLY", lib)
         self.assertNotIn("The enrolment left out", main)
         self.assertIn("1 instruction, word for word (line 1 of its CLAUDE.md)", lib)
+        # The review of f4ba78d, point 3: the rule stays in the first repository's part, whose heading names that
+        # checkout; the note says it holds for this one too
+        note = self.notes(lib)[0]
+        self.assertIn(f"What was left out holds for work in `{self.lib_checkout}` too.", note)
 
     def test_without_duplicates_nothing_is_said(self):
         self.write_params(f"bot_login=egg-bot\nrules_1={self.upstream_url} yes\nrules_2={self.lib} yes\n")

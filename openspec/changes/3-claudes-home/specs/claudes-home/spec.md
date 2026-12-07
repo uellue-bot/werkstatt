@@ -54,7 +54,7 @@ The step SHALL assemble the instruction text from three parts, each under a head
 #### Scenario: Two repositories with one instruction (uellue-bot/werkstatt#69)
 
 - **WHEN** the rules of `me/project` and `me/lib` both hold `- SHARED RULE.`
-- **THEN** it is placed in `me/project`'s part only, and `me/lib`'s part says that one instruction was left out
+- **THEN** it is placed in `me/project`'s part only, and `me/lib`'s part says that one instruction was left out and that what was left out holds for work in `me/lib`'s checkout too (the review of `f4ba78d`, point 3: the part it stays in says it holds for `me/project`'s checkout)
 
 #### Scenario: The part on the repositories (uellue-bot/werkstatt#70)
 
