@@ -1105,16 +1105,19 @@ class Create:
         # point 3); names compare without case, as GitHub's do. On a fork of more than 100 labels the
         # question may come, and GitHub's answer 422 then says that the label exists.
         labels = ok(gh_api("bot", f"repos/{r.fork_full}/labels?per_page=100"), "the labels") or []
+        # The wording says what the label is for and that no issue is opened (the principal, 2026-12-07,
+        # uellue-bot/werkstatt#40: "I thought it was picking up an issue to implement.")
         if any(isinstance(lb, dict) and str(lb.get("name", "")).lower() == LABEL for lb in labels):
-            say(f"[{tag}] The label {LABEL} exists on {r.fork_full}: done.")
+            say(f'[{tag}] The label "{LABEL}" exists in {r.fork_full}: done.')
         else:
-            confirm(tag, f"Make the label {LABEL} on {r.fork_full}, as {self.bot}?")
+            confirm(tag, f'Create the label "{LABEL}" in {r.fork_full}, for parking ideas as issues later; only the '
+                    f"label is made, no issue is opened. Create it, as {self.bot}?")
             status, _, data = gh_api("bot", f"repos/{r.fork_full}/labels", "POST", [("-f", f"name={LABEL}")])
             if status == 422:
-                say(f"[{tag}] The label {LABEL} exists on {r.fork_full}.")
+                say(f'[{tag}] The label "{LABEL}" exists in {r.fork_full}.')
             else:
                 ok((status, None, data), "the label")
-                say(f"[{tag}] The label {LABEL} made on {r.fork_full}.")
+                say(f'[{tag}] The label "{LABEL}" made in {r.fork_full}; no issue was opened.')
             self.made = True
         self.exists.append(f"the label {LABEL} on {r.fork_full}")
 

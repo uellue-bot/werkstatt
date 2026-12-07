@@ -99,7 +99,7 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 | `invite` | invite `me` to the fork with write access | the bot |
 | `accept` | accept that invitation | the principal |
 | `limit` | limit comments on the fork to collaborators for six months | the bot |
-| `label` | make the label `idea` on the fork | the bot |
+| `label` | make the label `idea` on the fork; the question says that it is for parking ideas as issues and that no issue is opened (`uellue-bot/werkstatt#40`, 2026-12-07) | the bot |
 | `token` | the machine's GitHub token: the link, then the prompt | the principal, in the browser as the bot |
 | `machine` | `devvm -n agent-1 create --agent --from https://github.com/me/project` | the workstation |
 | `enrol` | `devvm -n agent-1 setup-dev` with the enrolment's four options | the workstation |

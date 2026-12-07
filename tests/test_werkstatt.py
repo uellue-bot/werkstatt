@@ -867,7 +867,16 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("[issues egg-bot/project] Issues switched on in egg-bot/project.\n", s.out)
-        self.assertIn("[label egg-bot/project] The label idea made on egg-bot/project.\n", s.out)
+        self.assertIn('[label egg-bot/project] The label "idea" made in egg-bot/project; no issue was opened.\n', s.out)
+
+    def test_the_label_step_says_what_the_label_is_for(self):
+        # Issue 40 (the principal, 2026-12-07: "Make the label idea on uellue-bot/devvm is worded in a confusing
+        # way. I thought it was picking up an issue to implement.")
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        question = re.search(r"\[label egg-bot/project\][^\n]*?\[y/N\] ", s.out).group(0)
+        for words in ('the label "idea"', "egg-bot/project", "parking ideas", "no issue is opened", "as egg-bot"):
+            self.assertIn(words, question)
 
     def test_the_label_is_found_done_in_github_s_list_of_labels(self):
         # The hallway test of 2026-12-05, point 3: a second run does not ask [label] again
@@ -878,7 +887,7 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         self.assertNotIn("label", s.asked)
-        self.assertIn("[label egg-bot/project] The label idea exists on egg-bot/project: done.", s.out)
+        self.assertIn('[label egg-bot/project] The label "idea" exists in egg-bot/project: done.', s.out)
         paths = [r["args"] for r in self.bot_calls()[before:]]
         self.assertIn(["api", "-i", "-X", "GET", "repos/egg-bot/project/labels?per_page=100"], paths)
         self.assertFalse([p for p in paths if "repos/egg-bot/project/labels/idea" in p], paths)
