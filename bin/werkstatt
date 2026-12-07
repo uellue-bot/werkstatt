@@ -191,9 +191,18 @@ def yes(name, text):
 
 
 def confirm(name, text, why=None):
-    """A question whose answer is y or stop, with why after the stop's first sentence."""
-    if not yes(name, text):
-        raise Stop(f"Stopped at [{name}]." + (f" {why}" if why else ""))
+    """A question whose answer is y or stop, with why after the stop's first sentence; with why, also
+    the end of the input stops with it."""
+    if why is None:
+        if not yes(name, text):
+            raise Stop(f"Stopped at [{name}].")
+        return
+    try:
+        answer = yes(name, text)
+    except Stop:
+        answer = False
+    if not answer:
+        raise Stop(f"Stopped at [{name}]. {why}")
 
 
 def accept(name, text, why):

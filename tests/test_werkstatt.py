@@ -1819,6 +1819,44 @@ class Mutants(Base):
         self.assertLess(len(calls), 40)
 
 
+class Questions(unittest.TestCase):
+    """yes and confirm, in this process, with standard input given as text."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("werkstatt_questions", SCRIPT)
+        spec = importlib.util.spec_from_loader("werkstatt_questions", loader)
+        cls.m = importlib.util.module_from_spec(spec)
+        loader.exec_module(cls.m)
+
+    def answer(self, call, text):
+        import contextlib
+        import io
+        from unittest import mock
+        with mock.patch.object(sys, "stdin", io.StringIO(text)), contextlib.redirect_stdout(io.StringIO()):
+            return call()
+
+    def test_yes_takes_only_y(self):
+        self.assertTrue(self.answer(lambda: self.m.yes("q", "Go?"), "y\n"))
+        for typed in ("\n", "Y\n", "yes\n", "n\n"):
+            with self.subTest(typed=typed):
+                self.assertFalse(self.answer(lambda: self.m.yes("q", "Go?"), typed))
+
+    def test_confirm_with_why_stops_with_it_at_the_end_of_the_input(self):
+        for typed in ("", "n\n"):
+            with self.subTest(typed=typed):
+                with self.assertRaises(self.m.Stop) as stop:
+                    self.answer(lambda: self.m.confirm("principal", "Take it?", "Nothing was written."), typed)
+                self.assertEqual(str(stop.exception), "Stopped at [principal]. Nothing was written.")
+
+    def test_confirm_without_why_at_the_end_of_the_input(self):
+        with self.assertRaises(self.m.Stop) as stop:
+            self.answer(lambda: self.m.confirm("machine", "Make it?"), "")
+        self.assertEqual(str(stop.exception), "The input ended.")
+
+
 class Done(Base):
 
     def setUp(self):
