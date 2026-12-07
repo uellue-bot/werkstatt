@@ -314,6 +314,8 @@ werkstatt-update --status
 
 It moves nothing. Per clone, after fetching `stable`: `release` when the clone's commit is the tip of `stable` or an ancestor of it (and whether a newer release exists), or `candidate: not on stable of origin …` otherwise. A candidate that `stable` later contains reads as a release from then on.
 
+Without the network, `werkstatt --version` and `devvm --version` print the commit each runs from, that commit's date, and the same judgement made from the clone's own refs: the release `werkstatt-update` took last, else `origin/stable` as the clone last fetched it; with neither, whether it is a release is not known.
+
 While a candidate of Werkstatt is checked out, this command is the candidate's own code. Git's own test does not depend on it:
 
 ```sh

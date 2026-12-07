@@ -741,6 +741,58 @@ class InitChecksDependencies(Base):
         self.assertTrue(s.out.startswith("[bot-token]"), s.out[:300])
 
 
+class Version(Base):
+    """werkstatt --version (issue 34): the commit it runs from, release or candidate as werkstatt-update
+    --status judges it, from local refs only, and the commit's date. A clone of two commits holds the
+    command under test; the machine's own git, no stand-in, and no network."""
+
+    def setUp(self):
+        super().setUp()
+        self.clone = os.path.join(self.tmp, "clone")
+        os.makedirs(os.path.join(self.clone, "bin"))
+        shutil.copy(SCRIPT, os.path.join(self.clone, "bin", "werkstatt"))
+        for n, date in ((1, "2026-12-01T10:00:00Z"), (2, "2026-12-02T10:00:00Z")):
+            if n == 1:
+                self.git("init", "-q", "-b", "main")
+                self.git("add", "bin/werkstatt")
+            self.git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty",
+                     "-m", str(n), env={"GIT_COMMITTER_DATE": date})
+        self.git("checkout", "-q", "--detach")
+        self.head = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args, env=None):
+        return subprocess.run(["git", "-C", self.clone, *args], check=True, capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin", "HOME": self.home, **(env or {})}).stdout
+
+    def version(self, *extra):
+        return subprocess.run([os.path.join(self.clone, "bin", "werkstatt"), "--version", *extra],
+                              capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin", "HOME": self.home, "LANG": "C.UTF-8"})
+
+    def test_a_release(self):
+        self.git("update-ref", "refs/remotes/origin/stable", "HEAD")
+        out = self.version()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(f"werkstatt {self.head}", out.stdout)
+        self.assertIn("2026-12-02", out.stdout)
+        self.assertIn("a release", out.stdout)
+        self.assertIn("werkstatt-update --status", out.stdout)
+        self.git("checkout", "-q", "--detach", "HEAD~1")   # an older release is a release too
+        self.assertIn("a release", self.version().stdout)
+
+    def test_a_candidate(self):
+        self.git("update-ref", "refs/remotes/origin/stable", "HEAD~1")
+        self.assertIn("a candidate", self.version().stdout)
+        self.git("update-ref", "refs/werkstatt-update/release", "HEAD")   # the release update took counts first
+        self.assertIn("a release", self.version().stdout)
+
+    def test_no_stable_branch(self):
+        self.assertIn("not known", self.version().stdout)
+
+    def test_no_arguments(self):
+        self.assertEqual(self.version("x").returncode, 2)
+
+
 class AdministrativeToken(Base):
 
     def test_a_token_in_the_principals_environment_is_not_used_as_the_bots(self):

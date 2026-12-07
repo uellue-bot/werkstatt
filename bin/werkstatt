@@ -15,6 +15,7 @@ which account, and asks [y/N]: only y goes on. Nothing is deleted (but the Claud
 at y); after a stop, run the same command again and it goes on.
 
   werkstatt init --help, create --help, add --help: what each does.
+  werkstatt --version: the commit it runs from, its date, and whether it is a release.
 First: werkstatt init
 """
 import datetime
@@ -1646,6 +1647,38 @@ def add(argv):
     return run_steps(c)
 
 
+def version():
+    """werkstatt --version (uellue-bot/werkstatt#34): the commit of the clone the command runs from, its date,
+    and whether it is a release as werkstatt-update --status judges it (HEAD the tip of stable of origin or an
+    ancestor of it) or a candidate, from local refs only: the release werkstatt-update took last, else
+    origin/stable as a first install fetched it. No network."""
+    clone = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+    def git(*args):
+        return run(["git", "-C", clone, *args], env, stdin=subprocess.DEVNULL, capture_output=True,
+                   timeout=API_TIMEOUT)
+    head = git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.decode("ascii", "replace").strip()
+    if not FULL_ID.fullmatch(head):
+        raise Stop(f"{clone} is not a git clone with a commit checked out; werkstatt --version cannot tell.")
+    date = shown(git("log", "-1", "--format=%cs", head).stdout.decode("ascii", "replace").strip())
+    stable = None
+    for ref in ("refs/werkstatt-update/release", "refs/remotes/origin/stable"):
+        out = git("rev-parse", "--verify", "--quiet", ref + "^{commit}").stdout.decode("ascii", "replace").strip()
+        if FULL_ID.fullmatch(out):
+            stable = out
+            break
+    where = "as this clone last fetched it; werkstatt-update --status asks GitHub"
+    if stable is None:
+        say(f"werkstatt {head} of {date}; whether it is a release is not known: the clone holds no stable of origin")
+    elif git("merge-base", "--is-ancestor", head, stable).returncode == 0:
+        say(f"werkstatt {head} of {date}, a release: on stable of origin ({where})")
+    else:
+        say(f"werkstatt {head} of {date}, a candidate: not on stable of origin ({where})")
+    return 0
+
+
 def main(argv):
     # No core file of werkstatt or its children can hold a pasted token (review of w1, finding 5)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -1653,6 +1686,11 @@ def main(argv):
         print(__doc__, end="")
         return 0 if argv else 2
     try:
+        if argv[0] == "--version":
+            if argv[1:]:
+                print("werkstatt --version takes no arguments.", file=sys.stderr)
+                return 2
+            return version()
         if argv[0] == "init":
             return init(argv[1:])
         if argv[0] == "create":

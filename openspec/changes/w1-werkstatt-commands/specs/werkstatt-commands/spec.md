@@ -270,3 +270,12 @@ After `token-in`, `create` SHALL run `werkstatt-done` in the machine, show its o
 
 - **WHEN** `werkstatt-done` ends with a status that is not 0
 - **THEN** `create` ends with that status and says that the machine exists and is not ready
+
+### Requirement: werkstatt says which version runs
+
+`werkstatt --version` SHALL print the commit of the clone it runs from, that commit's date, and whether it is a release (the tip of `stable` of `origin` or an ancestor of it, as `werkstatt-update --status` judges it) or a candidate, from the clone's own refs and without the network (`uellue-bot/werkstatt#34`, asked for by the principal during the field test of 2026-12-07; the same for devvm: `uellue-bot/devvm#16`).
+
+#### Scenario: A release, a candidate, not known
+
+- **WHEN** `werkstatt --version` runs from a clone whose `refs/werkstatt-update/release`, or else `refs/remotes/origin/stable`, is HEAD or a descendant of it; or is not; or neither ref exists
+- **THEN** it prints the full commit id and date and says, in turn, a release, a candidate, or that whether it is a release is not known; it reaches no network
