@@ -858,7 +858,14 @@ class Create:
         else:
             if claude_token:
                 say(f"[claude-token] --claude-token-file: {why}")
-            self.claude_token = ask("claude-token", "The Claude token's file (Enter: none; the enrolment says how to hand one over)",
+            # What the token is for, where it comes from, and what Enter leads to (the principal, 2026-12-07,
+            # uellue-bot/werkstatt#37: "The claude auth prompt I am at right now is cryptic")
+            say("[claude-token] The machine's Claude Code logs in with a Claude token. To make one, run claude "
+                "setup-token on any machine with Claude Code, logged in to the Claude account this machine is to "
+                "use, outside any recording (it prints the token), and put the token into a file.")
+            say("[claude-token] Enter goes on without it; werkstatt-claude in the machine then names the command "
+                "that hands it over later.")
+            self.claude_token = ask("claude-token", "Path of the file with the Claude token (Enter: none for now)",
                                     None, token_file_why) or None
         say()
         say(f"Machine:      {self.name}")

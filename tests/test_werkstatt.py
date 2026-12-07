@@ -804,6 +804,20 @@ class Steps(Base):
         self.assertIn("https://github.com/me/project", before)
         self.assertRegex(before, r"Claude token: +none")
 
+    def test_the_claude_token_prompt_says_what_and_how(self):
+        # Issue 37 (the principal, 2026-12-07: "The claude auth prompt I am at right now is cryptic")
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        prompt = "[claude-token] Path of the file with the Claude token (Enter: none for now): "
+        self.assertIn(prompt, s.out)
+        lines = s.out[:s.out.index(prompt)].split("Claude token: none")[0]
+        lines = lines[lines.index("[claude-token]"):]
+        for words in ("Claude Code", "logs in", "claude setup-token", "any machine with Claude Code",
+                      "logged in to the Claude account", "recording", "into a file", "Enter goes on without",
+                      "werkstatt-claude"):
+            self.assertIn(words, lines)
+        self.assertLessEqual(len(lines.strip().splitlines()), 3)
+
     def test_a_given_file_that_cannot_be_read_is_asked_for(self):
         s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
                               "--claude-token-file", os.path.join(self.tmp, "nosuch")])
