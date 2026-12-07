@@ -12,7 +12,7 @@ schema: spec-driven
 context: |
   The rationale lives in design/: design.md (how the system is meant to be built, every line marked with who
   decided it), requirements.md (demand and requirements), examples.md (acceptance examples E52 and on),
-  stakeholders.md (personas), plan.md (the pieces and their order), open-items.md (what is open, one row each),
+  stakeholders.md (personas), plan.md (the pieces and their order), open-items.md (retired; the open items are on the trackers),
   walkthroughs/ and record/debriefs/synthesis/walkthroughs/ (personas walking processes).
   Specs here are the behaviour contract; design/ is the why. Cite example IDs, requirement numbers and
   design.md marks ([D round: item]) instead of restating them. New requirements go to design/requirements.md,

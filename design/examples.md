@@ -6,6 +6,8 @@ Where a line names `design/requirements-workstreams.md`, that file is `requireme
 
 From the walk-through of a colleague enrolling an agent account (`walkthroughs/colleague-enroll-agent-account.md`, 2026-11-20). Priorities are the agent's lean.
 
+History for E52 to E57: they are worded for `devvm setup-bot` and for one token per bot. Not so now: "No `devvm setup-bot` now. The enrolment is Werkstatt's, behind a hook of devvm" (the principal, answer 3 R of `openspec/stage-3-answers.md`), built as `werkstatt init`, `create` and `add`, with one token per machine for all its forks. They become scenarios of the enrolment where they fit, or wait.
+
 - **E52** (should, the agent's lean; ledger 325, walk-through `colleague-enroll-agent-account`, step 1): when a colleague runs `devvm setup-bot` without arguments, then before changing anything it names the three variants (a bot with its own forks, a new bot account, an account on an organisation's repository), what each needs before starting and who must be at the browser, and asks which applies.
 - **E53** (must, the agent's lean; same walk, step 4; run 0): when `setup-bot` asks for the token, then it reads it from stdin without echo, never as an argument, writes it only to gh's store in the VM, and says that the VM's later snapshots hold it and that revoking it on GitHub is the remedy.
 - **E54** (should, the agent's lean; same walk, step 6; run 0's decision on shared folders): when `setup-bot` runs in a VM that shares the host's checkout, then it stops before asking for a token and says how to create a VM without a shared folder.
