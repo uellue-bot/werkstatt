@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change d3-create-from-remote. Update Purpose after archive.
+`devvm -n VM create --from REMOTE` makes a VM without a workstation checkout; the work repository is cloned inside the VM only. It asks once whether the person trusts the remote's `.devvm/`, and changed content asks again and shows the change. It is for devvm users who create VMs from a Git remote, agent machines among them.
+
+Specified in the change d3-create-from-remote, archived 2026-12-07.
 
 ## Requirements
 

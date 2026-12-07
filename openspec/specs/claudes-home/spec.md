@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change 3-claudes-home. Update Purpose after archive.
+The enrolment places Claude Code's settings and the instruction text in a root-owned place, and a command `werkstatt-claude` starts a session in a folder of its own with the checkout added by `--add-dir`. For the person who starts sessions on an agent machine: a branch's `CLAUDE.md`, skills, agents and commands no longer steer a session, the repository's rules are read from `main`, and the first reply lists the loaded instruction files.
+
+Specified in the change 3-claudes-home, archived 2026-12-07.
 
 ## Requirements
 

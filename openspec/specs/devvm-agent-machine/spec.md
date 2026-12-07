@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change d7-devvm-agent-machine. Update Purpose after archive.
+`devvm -n VM create --agent --from REMOTE` makes an agent machine: it gets no shared folder, forwarded SSH agent, git identity of the person or shared Claude token, and `devvm setup-dev` runs the site's enrolment there. For the person who sets up VMs for agents; for every VM, `create` also says what it shares before it creates.
+
+Specified in the change d7-devvm-agent-machine, archived 2026-12-07.
 
 ## Requirements
 

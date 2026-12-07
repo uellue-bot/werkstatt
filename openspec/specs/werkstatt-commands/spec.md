@@ -2,7 +2,11 @@
 
 ## Purpose
 
-TBD - created by archiving change w1-werkstatt-commands. Update Purpose after archive.
+Two commands on the workstation. `werkstatt init` logs in once as the bot and writes Werkstatt's settings; `werkstatt create -n NAME --from URL` prepares the bot's fork of an existing public repository, makes the agent machine with devvm, runs the enrolment, puts the machine's GitHub token in and ends with `werkstatt-done`. They are for the person who sets up agent machines, with no `DEVVM_ENROL_…` lines or parameter file by hand.
+
+Specified in the change w1-werkstatt-commands, archived 2026-12-07.
+
+"Answer n" is the principal's answer to point n of `uellue-bot/werkstatt` issue 27 (2026-12-04); "review" and "line comment" are theirs on pull request 24 (2026-12-04); "question n" is their answer to question n of this change's first version (2026-12-04, quoted in `design.md`). Decisions are those of `design.md` of this change. `egg-bot` (account number 222) stands for the bot, `me` (number 111) for the principal.
 
 ## Requirements
 

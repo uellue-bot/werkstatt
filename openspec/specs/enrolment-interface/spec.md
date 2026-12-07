@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change d7-6-enrolment-interface. Update Purpose after archive.
+One table of nine rows says how devvm calls a site's enrolment in an agent machine: what the person sets in `site.env`, how a named commit of Werkstatt reaches the machine, the call, and what crosses. It is for the people who build devvm and the enrolment, which are built against it, and for the person who sets the site's lines once.
+
+Specified in the change d7-6-enrolment-interface, archived 2026-12-07.
 
 ## Requirements
 

@@ -2,7 +2,9 @@
 
 ## Purpose
 
-TBD - created by archiving change d5-copy. Update Purpose after archive.
+`devvm cp VM:SRC DEST` copies a file or folder out of a VM, `devvm cp SRC VM:DEST` into it, with the rules of `docker cp` (an existing destination, `SRC/.` for a folder's contents, links kept as links), over the VM's verified host key. It is for devvm users whose VMs share no folder with the workstation.
+
+Specified in the change d5-copy, archived 2026-12-07.
 
 ## Requirements
 
