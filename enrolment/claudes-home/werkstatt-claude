@@ -241,13 +241,32 @@ def main(argv):
     return status
 
 
-def run_claude(path, args, env):
-    """claude as a child, so that the resume line can follow its end; its exit status. Ctrl-C and Ctrl-\\ reach
-    claude, which shares the terminal; the starter only waits (a handler, unlike SIG_IGN, is not inherited
-    across exec)."""
-    old = {s: signal.signal(s, lambda *_: None) for s in (signal.SIGINT, signal.SIGQUIT)}
+def at_terminal():
+    """Whether the starter is in the foreground of its terminal, whose Ctrl-C and Ctrl-\\ then reach claude too."""
     try:
-        return subprocess.run(args, executable=path, env=env).returncode
+        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except (OSError, ValueError):
+        return False
+
+
+def run_claude(path, args, env):
+    """claude as a child, so that the resume line can follow its end; its exit status (-n: ended by signal n).
+    SIGTERM and SIGHUP to the starter are passed on to claude, which the starter then waits for, so that no
+    claude with the token outlives it (review of #47, finding 1); so are SIGINT and SIGQUIT, unless the
+    terminal sends them to claude itself. The handlers are set before claude starts; a handler, unlike SIG_IGN,
+    is not inherited across exec."""
+    child = None
+
+    def forward(signum, _frame):
+        if child is not None and child.returncode is None:
+            child.send_signal(signum)
+
+    keys = forward if not at_terminal() else (lambda *_: None)
+    handlers = {signal.SIGTERM: forward, signal.SIGHUP: forward, signal.SIGINT: keys, signal.SIGQUIT: keys}
+    old = {s: signal.signal(s, h) for s, h in handlers.items()}
+    try:
+        child = subprocess.Popen(args, executable=path, env=env)
+        return child.wait()
     finally:
         for s, handler in old.items():
             signal.signal(s, handler)

@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -753,6 +754,46 @@ class Starter(Scratch):
         self.assertEqual(self.cmd.run_claude(script, ["claude", "--x"], {"OUT": out, "PATH": "/usr/bin:/bin"}), 3)
         with open(out) as f:
             self.assertEqual(f.read(), "--x\n")
+
+    def starter_with_stand_in(self, script_body):
+        """The starter's run_claude in a process of its own, with a stand-in claude that touches READY once its
+        traps are set; (process, folder). The process ends with run_claude's return, 100 + n for -n."""
+        script = os.path.join(self.tmp, "claude-signals")
+        with open(script, "w") as f:
+            f.write("#!/bin/bash\n" + script_body)
+        os.chmod(script, 0o755)
+        driver = ("import importlib.machinery, importlib.util, os, sys\n"
+                  "l = importlib.machinery.SourceFileLoader('w', sys.argv[1])\n"
+                  "s = importlib.util.spec_from_loader('w', l); m = importlib.util.module_from_spec(s); l.exec_module(m)\n"
+                  "r = m.run_claude(sys.argv[2], ['claude'], dict(os.environ))\n"
+                  "sys.exit(r if r >= 0 else 100 - r)\n")
+        env = dict(os.environ, DIR=self.tmp)
+        proc = subprocess.Popen([sys.executable, "-I", "-c", driver, os.path.join(HOME_FILES, "werkstatt-claude"),
+                                 script], env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+        ready = os.path.join(self.tmp, "ready")
+        deadline = time.monotonic() + 20
+        while not os.path.exists(ready):
+            if time.monotonic() > deadline or proc.poll() is not None:
+                proc.kill()
+                self.fail("the stand-in did not start")
+            time.sleep(0.05)
+        return proc
+
+    def test_a_signal_to_the_starter_reaches_claude(self):
+        # Review of #47, finding 1: SIGTERM ended the starter and left claude running with the token. Without a
+        # terminal, SIGINT is forwarded too (at one, the terminal sends it to claude itself)
+        for sig, name in ((signal.SIGTERM, "TERM"), (signal.SIGHUP, "HUP"), (signal.SIGINT, "INT")):
+            got = os.path.join(self.tmp, "got")
+            for path in (got, os.path.join(self.tmp, "ready")):
+                if os.path.exists(path):
+                    os.unlink(path)
+            proc = self.starter_with_stand_in(
+                f'trap \'echo {name} > "$DIR/got"; exit 4\' {name}\ntouch "$DIR/ready"\n'
+                'for _ in $(seq 200); do sleep 0.1; done\nexit 9\n')
+            proc.send_signal(sig)
+            self.assertEqual(proc.wait(timeout=30), 4, name)
+            with open(got) as f:
+                self.assertEqual(f.read().strip(), name)
 
     def test_the_flags_of_the_specification(self):
         # Requirement "The starter command adds the checkout without its configuration".
