@@ -167,7 +167,6 @@ def main(argv):
         if len(order) > 2 * MAX_PAIRS:
             raise Stop(f"more than {MAX_PAIRS} --checkout/--upstream pairs")
         args.pairs = list(zip(args.checkout, args.upstream))
-        args.checkout, args.upstream = args.pairs[0]
         for name, value in (("--vm", args.vm), ("--params", args.params or ""),
                             *(("--checkout", c) for c, _ in args.pairs), *(("--upstream", u) for _, u in args.pairs)):
             if any(ord(c) < 32 or ord(c) == 127 for c in value):

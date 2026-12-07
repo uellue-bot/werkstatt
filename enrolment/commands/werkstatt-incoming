@@ -333,7 +333,8 @@ def check(ref, entry, repo):
                     details[c][i] = line[41:]
                     seen.add(c)
     own = [c for c in not_upstream if details.get(c, ["?"])[0] == "G"]
-    not_own = [c for c in not_upstream if c not in set(own)]
+    own_set = set(own)
+    not_own = [c for c in not_upstream if c not in own_set]
     tips = [t for t in read_accepted(entry["accepted"])
             if git(repo, "cat-file", "-e", t + "^{commit}", check=False).returncode == 0]
     if tips and not_own:
