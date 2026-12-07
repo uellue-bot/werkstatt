@@ -114,9 +114,12 @@ In an agent machine that the enrolment has set up, log in at a terminal with `de
 
 ```sh
 werkstatt-claude                 # an interactive session
-werkstatt-claude --resume        # any argument goes to claude unchanged
+werkstatt-claude --continue      # the newest session again; any argument goes to claude unchanged
+werkstatt-claude --resume ID     # a session by its id (--resume alone lists them to choose)
 werkstatt-claude --help          # what it does; starts no session
 ```
+
+After a session ends, Claude Code prints its own line `Resume this session with: claude … --resume ID`; do not use it: plain `claude` starts without the Claude token and the rest `werkstatt-claude` sets up. `werkstatt-claude` prints the line that works below it, `werkstatt-claude --resume ID`, for the session last written in its starting folder (Claude Code's `~/.claude/projects/-opt-werkstatt-claude-home/ID.jsonl`); not after `-p`.
 
 not with plain `claude`. The session starts in Claude's home, `/opt/werkstatt/claude-home`, a folder that holds nothing, and gets each checkout of the machine with `--add-dir` (the primary repository's first) and `--setting-sources user`. It reads and edits the checkouts' files, but a checkout's `CLAUDE.md`, `AGENTS.md`, skills, agents, commands, hooks, MCP servers and settings do not steer it; a branch's `CLAUDE.md` is a file to work on, not an instruction.
 

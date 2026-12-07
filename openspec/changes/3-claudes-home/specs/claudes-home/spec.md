@@ -95,6 +95,11 @@ The step SHALL assemble the instruction text from three parts, each under a head
 - **WHEN** the parameter file names `plugin_dir`, a folder of the checkout
 - **THEN** `werkstatt-claude` adds `--plugin-dir` with that folder and says so in one line before the session starts
 
+#### Scenario: The resume line names werkstatt-claude (the principal, 2026-12-07, `uellue-bot/werkstatt#47`: "the default resume message after stopping a session didn't work. werkstatt-claude --resume ... seems to have worked then")
+
+- **WHEN** an interactive session started with `werkstatt-claude` ends (Claude Code's own line names plain `claude`, which starts without the Claude token; its documentation names no setting that changes that line, read 2026-12-07)
+- **THEN** `werkstatt-claude`, which runs `claude` as a child, prints `werkstatt-claude --resume ID` for the session of its starting folder written during the run (a new or changed `~/.claude/projects/-opt-werkstatt-claude-home/ID.jsonl`, ID in the form of a session id), and ends with `claude`'s status; after `-p`, or without such a session, it prints no such line. The README names `werkstatt-claude --resume` and `--continue`
+
 #### Scenario: The user is pointed to the plugin option (answer 61 P: "if we can point the user towards that")
 
 - **WHEN** a user runs `werkstatt-claude --help`, or reads the README's part on starting a session

@@ -50,11 +50,15 @@ Developing a plugin in the checkout (the parameter plugin_dir):
   the session itself edits, and not from the pinned plugin. Set the line in the parameter file on
   the workstation (DEVVM_ENROL_PARAMS in ~/.config/devvm/site.env) and run the enrolment again.
 
-All arguments go to claude unchanged; only a first argument --help or -h shows this text and
-starts no session. Exit status: claude's, or 1 when no session was started.
+All arguments go to claude unchanged, such as --continue (the newest session again) and --resume ID;
+only a first argument --help or -h shows this text and starts no session. claude runs as a child:
+when the session ends, werkstatt-claude prints  werkstatt-claude --resume ID  for the session last
+written in its starting folder (not after -p), since Claude Code's own line names plain claude,
+which starts without the Claude token. Exit status: claude's, or 1 when no session was started.
 """
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -66,6 +70,9 @@ TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "clau
 CLAUDE = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude")
 COMPARE_SECONDS = 20
 OID = re.compile(r"[0-9a-f]{40}")
+# Claude Code's sessions, per starting folder (CLAUDE_CONFIG_DIR, which would move them, is removed below)
+PROJECTS = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+SESSION_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
 REMOVED = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS",
            "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_MANAGED_SETTINGS_PATH"}
@@ -220,11 +227,56 @@ def main(argv):
     for line in lines:
         print(line, file=sys.stderr)
     os.chdir(START_DIR)
+    before = sessions()
     try:
-        os.execvpe(CLAUDE, args, env)   # a path: no lookup on PATH
+        status = run_claude(CLAUDE, args, env)   # a path: no lookup on PATH
     except OSError as e:
         print(f"werkstatt-claude: could not start {CLAUDE}: {e.strerror}", file=sys.stderr)
         return 1
+    session = None if {"-p", "--print"} & set(argv) else newest_session(before)
+    if session:
+        print(f"werkstatt-claude: to resume this session, run  werkstatt-claude --resume {session}  (not plain "
+              "claude, as Claude Code's line above says: it would start without the Claude token and the rest "
+              "werkstatt-claude sets up)", file=sys.stderr)
+    return status
+
+
+def run_claude(path, args, env):
+    """claude as a child, so that the resume line can follow its end; its exit status. Ctrl-C and Ctrl-\\ reach
+    claude, which shares the terminal; the starter only waits (a handler, unlike SIG_IGN, is not inherited
+    across exec)."""
+    old = {s: signal.signal(s, lambda *_: None) for s in (signal.SIGINT, signal.SIGQUIT)}
+    try:
+        return subprocess.run(args, executable=path, env=env).returncode
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+
+
+def sessions():
+    """{session id: time written} of the starting folder's sessions. Claude Code keeps a session as
+    ~/.claude/projects/<the starting folder, every character but letters and digits as ->/<id>.jsonl
+    (sessions.md, "Where transcripts are stored", read 2026-12-07); only names in the form of an id count."""
+    folder = os.path.join(PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", START_DIR))
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return {}
+    found = {}
+    for name in names:
+        stem, _, ext = name.rpartition(".")
+        if ext == "jsonl" and SESSION_ID.fullmatch(stem):
+            try:
+                found[stem] = os.stat(os.path.join(folder, name)).st_mtime_ns
+            except OSError:
+                pass
+    return found
+
+
+def newest_session(before):
+    """The session written last among those new or changed since BEFORE (sessions() then), or None."""
+    changed = [(t, sid) for sid, t in sessions().items() if before.get(sid) != t]
+    return max(changed)[1] if changed else None
 
 
 if __name__ == "__main__":

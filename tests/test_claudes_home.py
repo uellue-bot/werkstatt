@@ -669,6 +669,7 @@ class Starter(Scratch):
         self.cmd.TOKEN_FILE = self.token_file
         self.cmd.START_DIR = self.at("opt/werkstatt/claude-home")
         self.cmd.CLAUDE = os.path.join(self.home, ".local", "bin", "claude")
+        self.cmd.PROJECTS = os.path.join(self.home, ".claude", "projects")
         os.makedirs(os.path.dirname(self.cmd.CLAUDE))
         with open(self.cmd.CLAUDE, "w") as f:
             f.write("#!/bin/sh\n")
@@ -676,24 +677,75 @@ class Starter(Scratch):
         self.execs = []
         self.chdirs = []
 
-    def run_main(self, argv):
+    def run_main(self, argv, session=None, status=0):
+        """main with claude as a stand-in that writes the session file SESSION (a name in the starting folder's
+        session folder) and ends with STATUS."""
         out, err = io.StringIO(), io.StringIO()
 
-        def fake_exec(path, args, env):
+        def fake_claude(path, args, env):
             self.execs.append((path, args, env))
-            raise SystemExit(0)
+            if session:
+                os.makedirs(self.sessions, exist_ok=True)
+                with open(os.path.join(self.sessions, session), "w") as f:
+                    f.write("{}\n")
+            return status
 
-        orig_exec, orig_chdir = os.execvpe, os.chdir
-        os.execvpe, os.chdir = fake_exec, self.chdirs.append
+        self.cmd.run_claude = fake_claude
+        orig_chdir = os.chdir
+        os.chdir = self.chdirs.append
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try:
-                    status = self.cmd.main(argv)
+                    code = self.cmd.main(argv)
                 except SystemExit as e:
-                    status = e.code
+                    code = e.code
         finally:
-            os.execvpe, os.chdir = orig_exec, orig_chdir
-        return status, out.getvalue(), err.getvalue()
+            os.chdir = orig_chdir
+        return code, out.getvalue(), err.getvalue()
+
+    @property
+    def sessions(self):
+        # Claude Code's folder of the starting folder's sessions (sessions.md: the path with every character but
+        # letters and digits replaced by -)
+        return os.path.join(self.home, ".claude", "projects",
+                            re.sub(r"[^A-Za-z0-9]", "-", self.at("opt/werkstatt/claude-home")))
+
+    def test_the_resume_line_names_werkstatt_claude(self):
+        # Issue 47 (the principal, 2026-12-07: "the default resume message after stopping a session didn't work.
+        # werkstatt-claude --resume ... seems to have worked then"; plain claude missed the token)
+        sid = "0b6f5c1e-2f4d-4a7b-9c3e-123456789abc"
+        os.makedirs(self.sessions)
+        old = os.path.join(self.sessions, "11111111-2222-4333-8444-555555555555.jsonl")
+        with open(old, "w") as f:
+            f.write("{}\n")
+        os.utime(old, (1, 1))
+        status, _, err = self.run_main([], session=sid + ".jsonl", status=5)
+        self.assertEqual(status, 5)
+        self.assertIn(f"werkstatt-claude --resume {sid}", err)
+        self.assertIn("not plain claude", err)
+        # No new session: no line, not the old one's
+        status, _, err = self.run_main([])
+        self.assertNotIn("--resume", err)
+        # A name that is not a session id is not printed
+        _, _, err = self.run_main([], session="x;rm -rf ~.jsonl")
+        self.assertNotIn("--resume", err)
+        # A session resumed is named again
+        _, _, err = self.run_main(["--resume", "11111111-2222-4333-8444-555555555555"],
+                                  session="11111111-2222-4333-8444-555555555555.jsonl")
+        self.assertIn("werkstatt-claude --resume 11111111-2222-4333-8444-555555555555", err)
+        # Not after a session without a terminal (-p), which Claude Code gives no hint for either
+        _, _, err = self.run_main(["-p", "hi"], session="22222222-2222-4333-8444-555555555555.jsonl")
+        self.assertNotIn("--resume", err)
+
+    def test_claude_runs_as_a_child_with_its_status(self):
+        script = os.path.join(self.tmp, "claude-stand-in")
+        with open(script, "w") as f:
+            f.write("#!/bin/sh\necho \"$@\" > \"$OUT\"\nexit 3\n")
+        os.chmod(script, 0o755)
+        out = os.path.join(self.tmp, "args")
+        self.assertEqual(self.cmd.run_claude(script, ["claude", "--x"], {"OUT": out, "PATH": "/usr/bin:/bin"}), 3)
+        with open(out) as f:
+            self.assertEqual(f.read(), "--x\n")
 
     def test_the_flags_of_the_specification(self):
         # Requirement "The starter command adds the checkout without its configuration".
