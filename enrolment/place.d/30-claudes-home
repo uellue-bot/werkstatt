@@ -400,6 +400,7 @@ def instruction_text(*, commit, repos, frags, pin, kaizen, date, machine):
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(?=\S)")
 KAIZEN_MARK = re.compile(r"[ \t]*Kaizen standing instructions, version ([^\s:]+)")
 NOT_CONTINUED = ("#", "```", "~~~", "<!--")
+VERSION = re.compile(r"[0-9A-Za-z.+-]{1,32}")
 
 
 def left_out(text, seen, marked=True):
@@ -448,7 +449,9 @@ def left_out_line(items, blocks, where, checkout=None):
         said.append(f"{len(items)} instruction{'s' if len(items) > 1 else ''}, word for word "
                     f"(line{'s' if len(items) > 1 else ''} {numbers(items)} {where})")
     for version, line in blocks:
-        said.append(f"the first line of its copy of the kaizen standing instructions, version {printable(version)} "
+        # The version comes from the repository's text: repeated only in a plain form (the review of f4ba78d, point 5)
+        named = f"version {version}" if VERSION.fullmatch(version) else "a version"
+        said.append(f"the first line of its copy of the kaizen standing instructions, {named} "
                     f"(line {line} {where}), since the plugin's standing instructions above hold")
     return ("The enrolment left out of this part what an earlier part of this file already holds: "
             + "; and ".join(said) + "."

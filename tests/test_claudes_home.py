@@ -1268,6 +1268,19 @@ class TwoRepositories(Scratch):
         self.assertIn("See Kaizen standing instructions, version 2.", part)
         self.assertEqual(self.notes(part), [])
 
+    def test_a_version_out_of_form_is_not_repeated(self):
+        # The review of f4ba78d, point 5: the marker's version comes from the repository; only one of the form
+        # [0-9A-Za-z.+-]{1,32} is repeated in Werkstatt's note
+        for version, said in (("0.6.1-dev.2", "version 0.6.1-dev.2"), ("`x`<b>", "a version"),
+                              ("9" * 33, "a version")):
+            commit_files(self.upstream, {"CLAUDE.md": f"Kaizen standing instructions, version {version}: x.\n"}, "v")
+            self.place()
+            text, parts = self.parts()
+            notes = self.notes(text[text.index(parts[3]):])
+            self.assertIn(f"standing instructions, {said} (line 1", notes[0])
+            if said == "a version":
+                self.assertNotIn(version, notes[0])
+
     def test_the_kaizen_part_leaves_out_what_werkstatts_lines_hold(self):
         # A surviving mutant of the review of f4ba78d: the kaizen part is compared with Werkstatt's own lines
         werkstatt_line = ("Never ask for a password, a passphrase or a token, and never ask anyone to type or paste "
