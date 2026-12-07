@@ -645,7 +645,11 @@ class Template(unittest.TestCase):
         # Issue 73: gh auth status (gh 2.46.0) prints the start of the machine's token; gh auth token all of it.
         # "A * at the end, with a space before it, also matches the bare command" (permissions.md, read
         # 2026-12-07); other gh commands stay allowed
-        self.assertEqual(settings["permissions"], {"deny": ["Bash(gh auth token *)", "Bash(gh auth status *)"]})
+        # Issue 51: messaging between sessions off in both directions, "so that we can test it" (the principal,
+        # 2026-12-07). Both "take the bare tool name with no specifier" (cross-session-messaging.md, "Turn off
+        # cross-session messaging", read 2026-12-07); denying SendMessage also stops messages to subagents
+        self.assertEqual(settings["permissions"], {"deny": ["Bash(gh auth token *)", "Bash(gh auth status *)",
+                                                            "SendMessage", "ListAgents"]})
         # A trial (answers file, entry 85): stops the user's own hooks, skills, agents, commands.
         self.assertIs(settings["strictPluginOnlyCustomization"], True)
         # A managed env value beats the user's: probes.md, third probe; the other two: second
