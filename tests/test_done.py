@@ -356,7 +356,9 @@ class Done(unittest.TestCase):
                           "not whose it is",
                           # Issue 67: one token for all repositories of the bot, and what that means
                           "reaches every repository of the bot",
-                          "can push to every fork of the bot, not only this machine's"):
+                          "can push to every fork of the bot, not only this machine's",
+                          # The review of f4ba78d, point 6: an upstream the bot owns is one of its repositories
+                          "an upstream that the bot owns is one of its repositories, and it can write there too"):
                 self.assertIn(words, out)
 
     # Tests the mutation pass of the review found missing

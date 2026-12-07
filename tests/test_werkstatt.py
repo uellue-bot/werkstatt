@@ -1516,6 +1516,7 @@ class Token(Base):
         self.assertIn('choose "All repositories"', s.out)
         self.assertNotIn("Only select repositories", s.out)
         self.assertIn("can push to every fork of egg-bot", s.out)
+        self.assertIn("an upstream that egg-bot owns is one of its repositories, and it can write there too", s.out)
 
     def test_the_token_is_pasted_once(self):
         s = self.create()

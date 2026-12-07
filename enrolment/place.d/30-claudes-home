@@ -304,7 +304,8 @@ def repositories_part(machine):
                      "there. The token reads and writes its contents, issues and pull requests.")
     lines += [f"- The token was made for all repositories of `{bot}`, with the same rights on each: you can open "
               f"issues and comment on every tracker of `{bot}`, and the token could push to every fork of `{bot}`, "
-              "also those other machines work on. It cannot write to repositories of other owners.",
+              f"also those other machines work on. It cannot write to repositories of other owners; an upstream that "
+              f"`{bot}` owns is one of its repositories, and it can write there too.",
               f"- Findings about Werkstatt itself (its commands, the enrolment, this text) go to the working tracker "
               f"`{bot}/werkstatt`; findings about the kaizen plugin to `{bot}/skills`.",
               "- Labels in use on the working trackers: "

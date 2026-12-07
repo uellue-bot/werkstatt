@@ -1318,7 +1318,7 @@ class Create:
         say(f"[token] The token then reaches every repository of {self.bot}, those made later too, with the same "
             f"permissions: the machine can open issues and comment on all of them, and a turned machine can push "
             f"to every fork of {self.bot}, not only {', '.join(forks)}. It cannot write to repositories of other "
-            "owners.")
+            f"owners; an upstream that {self.bot} owns is one of its repositories, and it can write there too.")
         while True:
             token = read_secret("token", f"Paste the fine-grained token for {self.name} (github_pat_…; it is not shown), "
                                          "or an empty line to stop")

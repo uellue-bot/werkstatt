@@ -497,6 +497,7 @@ class PlacingStep(Scratch):
                       "The working tracker is the bot's fork `egg-bot/project` (remote `origin`)",
                       "reads and writes its contents, issues and pull requests",
                       "made for all repositories of `egg-bot`", "could push to every fork of `egg-bot`",
+                      "an upstream that `egg-bot` owns is one of its repositories, and it can write there too",
                       "Findings about Werkstatt itself", "`egg-bot/werkstatt`", "the kaizen plugin to `egg-bot/skills`",
                       "`release`, to be done before the release in preparation", "`idea`",
                       "Ask the principal before you create another label"):
