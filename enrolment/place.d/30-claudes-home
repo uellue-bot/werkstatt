@@ -403,28 +403,21 @@ NOT_CONTINUED = ("#", "```", "~~~", "<!--")
 
 
 def left_out(text, seen, marked=True):
-    """(text kept, first lines of the items left out, (version, first, last line) of each block of the kaizen
+    """(text kept, first lines of the items left out, (version, line) of each first line of a copy of the kaizen
     standing instructions left out, keys of the items kept) for an instruction text (uellue-bot/werkstatt#69).
     An instruction is a list item with the lines that continue it; its key is its words without the marker and
     with every run of white space made one space, so that a copy wrapped otherwise is the same. An item whose
-    key is in seen is left out. With marked, so is a block whose first line is "Kaizen standing instructions,
-    version ...", with the fence around it: the plugin's own block is placed above. Lines count from 1.
-    Nothing else of the text is changed."""
+    key is in seen is left out. With marked, so is a line that starts with "Kaizen standing instructions,
+    version ...", the first line of a copy: the plugin's own is placed above. The copy's other lines stay
+    unless they are such items, since a repository may have merged its own rules into its copy, as the
+    plugin asks (the review of f4ba78d, finding 1). Lines count from 1. Nothing else of the text is changed."""
     lines, out, items, blocks, keys = text.splitlines(), [], [], [], []
     i, n = 0, len(lines)
     while i < n:
         line = lines[i]
         if marked and KAIZEN_MARK.match(line):
-            j = i + 1
-            while j < n and lines[j].strip() and not lines[j].lstrip().startswith(("```", "~~~")):
-                j += 1
-            first, last = i, j - 1
-            if i > 0 and out and lines[i - 1].lstrip().startswith(("```", "~~~")) and j < n \
-                    and lines[j].lstrip().startswith(("```", "~~~")):
-                out.pop()
-                first, last = i - 1, j
-            blocks.append((KAIZEN_MARK.match(line).group(1), first + 1, last + 1))
-            i = last + 1
+            blocks.append((KAIZEN_MARK.match(line).group(1), i + 1))
+            i += 1
             continue
         if ITEM.match(line):
             j = i + 1
@@ -452,9 +445,9 @@ def left_out_line(items, blocks, where):
     if items:
         said.append(f"{len(items)} instruction{'s' if len(items) > 1 else ''}, word for word "
                     f"(line{'s' if len(items) > 1 else ''} {numbers(items)} {where})")
-    for version, first, last in blocks:
-        said.append(f"its copy of the kaizen standing instructions, version {printable(version)} (lines {first} to "
-                    f"{last} {where}), in place of which the plugin's standing instructions above hold")
+    for version, line in blocks:
+        said.append(f"the first line of its copy of the kaizen standing instructions, version {printable(version)} "
+                    f"(line {line} {where}), since the plugin's standing instructions above hold")
     return ("The enrolment left out of this part what an earlier part of this file already holds: "
             + "; and ".join(said) + ".")
 

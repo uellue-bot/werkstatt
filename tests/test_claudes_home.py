@@ -1213,22 +1213,70 @@ class TwoRepositories(Scratch):
                 current = None
         return [(i[0], " ".join(" ".join(i[1:]).split())) for i in items]
 
+    def notes(self, part):
+        return [line for line in part.split("\n") if line.startswith("The enrolment left out of this part")]
+
     def test_a_copy_of_the_kaizen_standing_instructions_is_left_out(self):
-        rules = ("Our intro.\n\n```text\nKaizen standing instructions, version 0.5: old copy.\n- Old kaizen line.\n"
-                 "- Another old line.\n```\n\n- OUR OWN RULE.\n")
+        # Only the copy's first line and the instructions the plugin's part holds go; the review of f4ba78d,
+        # finding 1: a copy merged with the repository's own rules ("Merge, don't append") keeps them
+        rules = ("Our intro.\n\n```text\nKaizen standing instructions, version 0.5: old copy.\n- Line one of kaizen.\n"
+                 "- Old kaizen line.\n```\n\n- OUR OWN RULE.\n")
         commit_files(self.upstream, {"CLAUDE.md": rules}, "kaizen copy")
         self.place()
         text, parts = self.parts()
         part = text[text.index(parts[3]):]
-        self.assertIn("OUR OWN RULE", part)
-        self.assertIn("Our intro.", part)
-        self.assertNotIn("Old kaizen line", text)
-        self.assertNotIn("```text", part)
-        notes = [line for line in part.split("\n") if line.startswith("The enrolment left out of this part")]
+        for kept in ("OUR OWN RULE", "Our intro.", "- Old kaizen line.", "```text"):
+            self.assertIn(kept, part)
+        self.assertNotIn("Line one of kaizen", part)
+        self.assertNotIn("Kaizen standing instructions, version 0.5: old copy.", part)
+        notes = self.notes(part)
         self.assertEqual(len(notes), 1, part)
-        self.assertIn("its copy of the kaizen standing instructions, version 0.5 (lines 3 to 7 of its CLAUDE.md)",
-                      notes[0])
+        self.assertIn("1 instruction, word for word (line 5 of its CLAUDE.md)", notes[0])
+        self.assertIn("the first line of its copy of the kaizen standing instructions, version 0.5 (line 4 of its "
+                      "CLAUDE.md)", notes[0])
         self.assertIn("the plugin's standing instructions above hold", notes[0])
+
+    def test_a_copy_merged_with_the_repositorys_rules_keeps_them(self):
+        # The probe of the review of f4ba78d, finding 1; and a blank line in the copy does not end what is kept
+        rules = ("Kaizen standing instructions, version 0.6.0: merged with ours.\n"
+                 "- Never push to release/*; ask the owner.\n\n- After a blank line, ours too.\n")
+        commit_files(self.upstream, {"CLAUDE.md": rules}, "merged")
+        self.place()
+        text, parts = self.parts()
+        part = text[text.index(parts[3]):]
+        self.assertIn("- Never push to release/*; ask the owner.", part)
+        self.assertIn("- After a blank line, ours too.", part)
+        notes = self.notes(part)
+        self.assertEqual(len(notes), 1, part)
+        self.assertNotIn("instruction,", notes[0])
+        self.assertIn("version 0.6.0 (line 1 of its CLAUDE.md)", notes[0])
+
+    def test_the_marker_counts_only_at_the_start_of_a_line(self):
+        rules = "- Our rule names Kaizen standing instructions, version 1.0 as old.\nSee Kaizen standing instructions, version 2.\n"
+        commit_files(self.upstream, {"CLAUDE.md": rules}, "mentions")
+        self.place()
+        text, parts = self.parts()
+        part = text[text.index(parts[3]):]
+        self.assertIn("- Our rule names Kaizen standing instructions, version 1.0 as old.", part)
+        self.assertIn("See Kaizen standing instructions, version 2.", part)
+        self.assertEqual(self.notes(part), [])
+
+    def test_the_kaizen_part_leaves_out_what_werkstatts_lines_hold(self):
+        # A surviving mutant of the review of f4ba78d: the kaizen part is compared with Werkstatt's own lines
+        werkstatt_line = ("Never ask for a password, a passphrase or a token, and never ask anyone to type or paste "
+                          "one into this machine. If a step needs one, stop and say which step and why.")
+        skills = os.path.join(self.tmp, "skills")
+        commit = commit_files(skills, {"plugins/kaizen/references/standing-instructions.md":
+                                       f"```text\nKaizen standing instructions, version 9.9: test.\n- {werkstatt_line}\n"
+                                       "- Kaizen's own.\n```\n"}, "dup")
+        with open(os.path.join(self.tree, "enrolment", "kaizen.pin"), "w") as f:
+            f.write(f"repository={skills}\ncommit={commit}\npath=plugins/kaizen/references/standing-instructions.md\n")
+        self.place()
+        text, parts = self.parts()
+        kaizen = text[text.index(parts[2]):text.index(parts[3])]
+        self.assertIn("Kaizen's own.", kaizen)
+        self.assertNotIn("never ask anyone", kaizen)
+        self.assertIn("1 instruction, word for word (line 2 of the plugin's text below)", self.notes(kaizen)[0])
 
     def test_an_instruction_already_above_is_left_out(self):
         werkstatt_line = ("Never ask for a password, a passphrase or a token, and never ask anyone to type or paste "
