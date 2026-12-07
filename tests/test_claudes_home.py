@@ -1503,7 +1503,7 @@ class Readme(unittest.TestCase):
 
     def test_settings_served_by_claude_ai_are_explained(self):
         # Scenario "Settings served by claude.ai are explained" (answers file, entry 84).
-        with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+        with open(os.path.join(REPO, "docs", "machine.md"), encoding="utf-8") as f:
             text = " ".join(f.read().split())
         section = text[text.index("**Settings served by claude.ai.**"):]
         for words in ("above the placed file", "`/status`", "`Setting sources`", "(remote)",

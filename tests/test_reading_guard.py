@@ -378,7 +378,7 @@ class KnownLimits(unittest.TestCase):
                 self.assertIsNone(guard.decide(bash(command)))
 
     def test_the_readme_names_them(self):
-        with open(os.path.join(REPO, "README.md")) as f:
+        with open(os.path.join(REPO, "docs", "reading-helper.md")) as f:
             text = f.read()
         passes = text[text.index("**What passes the hook.**"):]
         passes = passes[:passes.index("\n\n")]
