@@ -51,6 +51,11 @@ The step SHALL assemble the instruction text from three parts, each under a head
 - **WHEN** the machine `devvm` works on `modama-rdm/devvm` with the bot's fork `uellue-bot/devvm`
 - **THEN** the part names `devvm`, says that upstream is not the bot's, that the token cannot write to it and only the principal posts to its tracker, that `uellue-bot/devvm` is the working tracker on which the token reads and writes contents, issues and pull requests, that the token reaches every repository of `uellue-bot`, that findings about Werkstatt go to `uellue-bot/werkstatt` and about the kaizen plugin to `uellue-bot/skills`, and the labels `release` and `idea`
 
+#### Scenario: The machine is named, and the trackers are followed with gh (uellue-bot/werkstatt#71)
+
+- **WHEN** the part on the repositories is placed in the machine `devvm`
+- **THEN** it tells a session to name the machine in the part for agents of every issue, pull request and comment it writes ("Written in the agent machine `devvm`."), and gives one command each of `gh search issues` and `gh search prs` that lists the items of the working trackers (the forks, `BOT/werkstatt`, `BOT/skills`) changed since a time, without titles or text, which the reading guard lets pass, and says to read each with `werkstatt-read` (the principal, 2026-12-07: "If there are existing tools, we can maybe try them, and possibly work out some best practices for you"; `gh search` chosen over `gh api …?since=`, which the reading guard denies for issues, and one call covers all trackers)
+
 #### Scenario: The repository's rules as on the principal's main (answer 23 E)
 
 - **WHEN** the work branch of the checkout changed `CLAUDE.md` and upstream's default branch did not

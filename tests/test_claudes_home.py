@@ -498,6 +498,24 @@ class PlacingStep(Scratch):
                       "Ask the principal before you create another label"):
             self.assertIn(words, part)
 
+    def test_the_machine_is_named_and_the_trackers_followed(self):
+        # Issue 71: every issue and comment names the machine it was written in; one gh command lists what changed
+        # on the working trackers since a time, without titles or bodies, so that the reading guard lets it pass
+        self.step.upstream_rules = lambda url, scratch: ("3" * 40, None, None)
+        self.place(upstream="https://github.com/principal/project")
+        part = self.repositories_part(self.read("etc/claude-code/CLAUDE.md"))
+        self.assertIn('for example "Written in the agent machine `w1`."', part)
+        commands = re.findall(r"`(gh search (?:issues|prs) [^`]+)`", part)
+        self.assertEqual(len(commands), 2, part)
+        guard = load(os.path.join(ENROLMENT, "reading-helper", "werkstatt-reading-guard"), "reading_guard")
+        for command in commands:
+            self.assertIn("-R egg-bot/project -R egg-bot/werkstatt -R egg-bot/skills", command)
+            self.assertIn("--updated '>=2026-12-07T10:00:00Z'", command)
+            event = {"session_id": "a", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                     "tool_input": {"command": command}, "tool_use_id": "t"}
+            self.assertIsNone(guard.decide(event), command)
+        self.assertIn("werkstatt-read", part)
+
     def test_the_repositories_part_when_upstream_is_the_bots_own(self):
         self.step.upstream_rules = lambda url, scratch: ("3" * 40, None, None)
         self.place(upstream="git@github.com:egg-bot/project.git")

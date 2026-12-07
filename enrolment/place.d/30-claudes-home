@@ -310,6 +310,26 @@ def repositories_part(machine):
               "- Labels in use on the working trackers: "
               + "; ".join(f"`{name}`, {meaning}" for name, meaning in LABELS)
               + ". Ask the principal before you create another label."]
+    # uellue-bot/werkstatt#71: the principal, 2026-12-07, "I think the convention is good to file. If there are
+    # existing tools, we can maybe try them, and possibly work out some best practices for you". gh search lists
+    # issues and pull requests changed since a time across trackers in one call (gh 2.46.0; --include-prs is
+    # refused by GitHub's search there, hence two commands); without titles, the reading guard lets it pass.
+    trackers = []
+    for full in [github_full(r["fork"]) for r in machine["repos"]] + [f"{bot}/werkstatt", f"{bot}/skills"]:
+        if full.lower() not in [t.lower() for t in trackers]:
+            trackers.append(full)
+    query = (" ".join(f"-R {t}" for t in trackers) + " --updated '>=2026-12-07T10:00:00Z' --sort updated --limit 100 "
+             "--json repository,number,author,updatedAt --jq '.[] | \"\\(.repository.nameWithOwner)#\\(.number) "
+             "\\(.updatedAt) \\(.author.login)\"'")
+    lines += ["<!-- Source: uellue-bot/werkstatt#71 (the principal, 2026-12-07: \"I think the convention is good to "
+              "file\"; existing tools first). -->",
+              "- Name this machine in the part for agents of every issue, pull request and comment you write, for "
+              f"example \"Written in the agent machine `{vm}`.\": every agent machine posts as `{bot}`, so the "
+              "author alone does not tell them apart.",
+              "- To see what changed on the working trackers since a time, list the issues and pull requests updated "
+              f"since then, with your time in place of the example's: `gh search issues {query}` and "
+              f"`gh search prs {query}`. Each line names an item, when it last changed and who opened it, not who "
+              "changed it; read each with `werkstatt-read OWNER/REPO NUMBER`."]
     return lines
 
 
