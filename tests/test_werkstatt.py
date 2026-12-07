@@ -36,7 +36,7 @@ _NOW = datetime.datetime.now(datetime.timezone.utc)
 ENDS = (_NOW + datetime.timedelta(days=29)).strftime("%Y-%m-%d %H:%M:%S UTC")
 ENDS_LATE = (_NOW + datetime.timedelta(days=60)).strftime("%Y-%m-%d %H:%M:%S UTC")
 # A question carries its name, and for a step of one repository the repository: [fork egg-bot/lib]
-PROMPT = re.compile(r"\[([a-z-]+)(?: ([A-Za-z0-9._/-]+))?\][^\n]*(?:\[y/N\] |: )$")
+PROMPT = re.compile(r"\[([a-z-]+)(?: ([A-Za-z0-9._/-]+))?\][^\n]*(?:\[y/N\] |\[Y/n\] |: )$")
 
 SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BOT_NAME='Egg Bot'\n"
             "WERKSTATT_BOT_EMAIL='222+egg-bot@users.noreply.github.com'\nWERKSTATT_PRINCIPAL_LOGIN='me'\n"
@@ -44,7 +44,7 @@ SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BO
 
 ALL_YES = {"name": "", "from": "", "werkstatt": "", "claude-token": "", "rules": "", "fork": "y", "issues": "y",
            "invite": "y", "accept": "y", "limit": "y", "label": "y", "token": GOOD, "machine": "y",
-           "add-work": "y", "enrol": "y", "token-in": "y"}
+           "add-work": "y", "enrol": "y", "token-in": "y", "delete-claude-token": ""}
 # [rules] is asked per repository since change w2-several-repositories (decision 10). [name] and [from]
 # are not asked when -n and --from give them (the principal, 2026-12-07, issue 36: "VM name and upstream
 # repo doesn't need to be repeated."), as the tests' create does
@@ -787,7 +787,7 @@ class Steps(Base):
                               "--werkstatt", "https://github.com/uellue/werkstatt@main",
                               "--claude-token-file", token_file])
         self.assertEqual(s.status, 0, s.out)
-        self.assertEqual(s.asked, CREATE_ORDER[CREATE_ORDER.index("rules"):])
+        self.assertEqual([a for a in s.asked if a != "delete-claude-token"], CREATE_ORDER[CREATE_ORDER.index("rules"):])
         before = s.out[:s.out.index("[rules")]
         for word in ("agent-2", "https://github.com/me/project", "https://github.com/uellue/werkstatt", "b" * 40,
                      token_file):
@@ -1399,18 +1399,93 @@ class Mutants(Base):
         self.assertIn("from the machine ?]0;title??[2J", s.out)
         self.assertNotIn("\x1b", s.out)
 
-    def test_a_claude_token_file_others_can_read_is_asked_again(self):
-        f = os.path.join(self.tmp, "claude-token")
+    # Issue 39 (the principal, 2026-12-07): "Yes, offering to make it readable for user only is friendlier";
+    # "~" is expanded; "it would be nice to offer deleting the file. In many cases it will just be a
+    # temporary file."
+
+    def claude_token_file(self, mode=0o600, name="claude-token"):
+        f = os.path.join(self.home, name)
         with open(f, "w") as fh:
             fh.write("sk-ant-x\n")
+        os.chmod(f, mode)
+        return f
+
+    def enrolled_token_file(self):
+        enrol = self.state()["vms"]["agent-1"]["enrolled"]
+        return enrol[enrol.index("--claude-token-file") + 1] if "--claude-token-file" in enrol else None
+
+    def test_a_file_others_can_read_is_made_yours_only_on_yes(self):
         for mode in (0o640, 0o604, 0o644):
+            for answer in ("", "y"):
+                self.set_state(base_state())
+                f = self.claude_token_file(mode)
+                s = self.create({"claude-token": f, "claude-token-mode": answer})
+                self.assertEqual(s.status, 0, s.out)
+                self.assertRegex(s.out, r"\[claude-token-mode\][^\n]*readable for you only \(chmod 600\)\? \[Y/n\] ")
+                self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o600, oct(mode))
+                self.assertEqual(s.asked.count("claude-token"), 1)
+                self.assertEqual(self.enrolled_token_file(), f)
+
+    def test_the_answer_no_asks_for_another_file(self):
+        f = self.claude_token_file(0o644)
+        s = self.create({"claude-token": [f, ""], "claude-token-mode": "n"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("claude-token"), 2)
+        self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o644)
+        self.assertIsNone(self.enrolled_token_file())
+
+    def test_a_given_file_others_can_read_is_offered_too(self):
+        f = self.claude_token_file(0o640)
+        s = self.create({"claude-token-mode": ""}, args=["create", "-n", "agent-1", "--from",
+                                                         "https://github.com/me/project", "--claude-token-file", f])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("claude-token", s.asked)
+        self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o600)
+        self.assertEqual(self.enrolled_token_file(), f)
+
+    def test_a_tilde_is_expanded(self):
+        f = self.claude_token_file()
+        for typed in ("~/claude-token", "~"):
             self.set_state(base_state())
-            os.chmod(f, mode)
-            s = self.create({"claude-token": [f, ""]})
+            if typed == "~":   # ~ alone is the home folder, which is no file: asked again
+                s = self.create({"claude-token": [typed, ""]})
+                self.assertEqual(s.status, 0, s.out)
+                self.assertIn(f"cannot read the file {self.home}", s.out)
+                continue
+            s = self.create({"claude-token": typed})
             self.assertEqual(s.status, 0, s.out)
-            self.assertEqual(s.asked.count("claude-token"), 2, oct(mode))
-            self.assertIn("chmod 600", s.out)
-            self.assertNotIn("--claude-token-file", self.state()["vms"]["agent-1"]["enrolled"])
+            self.assertEqual(self.enrolled_token_file(), f)
+        self.set_state(base_state())
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                              "--claude-token-file", "~/claude-token"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.enrolled_token_file(), f)
+
+    def test_the_file_is_offered_for_deletion_after_the_enrolment(self):
+        f = self.claude_token_file()
+        s = self.create({"claude-token": f, "delete-claude-token": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertFalse(os.path.exists(f))
+        self.assertLess(s.asked.index("enrol"), s.asked.index("delete-claude-token"))
+        offer = re.search(r"([^\n]*\n)?[^\n]*\[delete-claude-token\][^\n]*\[y/N\] ", s.out).group(0)
+        self.assertIn("agent-1", offer)
+        self.assertIn(f, offer)
+        self.set_state(base_state())
+        f = self.claude_token_file()
+        s = self.create({"claude-token": f})   # Enter keeps it
+        self.assertEqual(s.status, 0, s.out)
+        self.assertTrue(os.path.exists(f))
+        self.assertIn("delete-claude-token", s.asked)
+
+    def test_no_deletion_is_offered_without_a_file_or_after_a_failed_enrolment(self):
+        s = self.create()
+        self.assertNotIn("delete-claude-token", s.asked)
+        self.set_state(base_state())
+        self.change_state(lambda st: st.update(enrol_status=3))
+        f = self.claude_token_file()
+        s = self.create({"claude-token": f})
+        self.assertNotIn("delete-claude-token", s.asked)
+        self.assertTrue(os.path.exists(f))
 
     def test_the_scratch_folder_of_the_token_check_is_removed(self):
         scratch = os.path.join(self.tmp, "scratch")

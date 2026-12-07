@@ -130,7 +130,7 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 #### Scenario: Nothing is deleted (decision 10)
 
 - **WHEN** `create` stops at any step, by an answer, an error or an interrupt
-- **THEN** it has deleted nothing on GitHub and no machine; its last lines list what exists, and for a token already made the page where the bot deletes it
+- **THEN** it has deleted nothing on GitHub, no machine, and no file but a Claude token's file at `[delete-claude-token]` `y`; its last lines list what exists, and for a token already made the page where the bot deletes it
 
 ### Requirement: An upstream is an existing public repository on GitHub, named in one form
 
@@ -241,6 +241,11 @@ At `token`, `create` SHALL print a link to `https://github.com/settings/personal
 
 - **WHEN** `devvm create` ends with status 1, or the principal answers devvm's question about the definition with `n`
 - **THEN** `create` ends with that status, runs no later step, and lists what exists
+
+#### Scenario: The Claude token's file (the principal, 2026-12-07, `uellue-bot/werkstatt#39`: "Yes, offering to make it readable for user only is friendlier"; "it would be nice to offer deleting the file. In many cases it will just be a temporary file.")
+
+- **WHEN** the file named at `claude-token` or by `--claude-token-file` starts with `~` or `~/`, or others can read it
+- **THEN** `~` and `~/` stand for the home folder; for a file others can read, `create` asks `[claude-token-mode]` whether to make it readable for the principal only (`chmod 600`, `[Y/n]`), sets mode 600 on `y` or Enter before devvm reads it, and on any other answer asks for another file; after `enrol` has succeeded, it says that the token now lies in the machine and asks `[delete-claude-token]` whether to delete the file (`[y/N]`), deleting it only on `y`
 
 #### Scenario: Run again by hand (requirement D2; README, "After `devvm reset`")
 

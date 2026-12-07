@@ -11,8 +11,8 @@ Sets up agent machines for Werkstatt from the workstation.
   werkstatt add       bring one more repository into an existing agent machine
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
-which account, and asks [y/N]: only y goes on. Nothing is deleted; after a stop, run the
-same command again and it goes on.
+which account, and asks [y/N]: only y goes on. Nothing is deleted (but the Claude token's file
+at y); after a stop, run the same command again and it goes on.
 
   werkstatt init --help, create --help, add --help: what each does.
 First: werkstatt init
@@ -62,12 +62,13 @@ to BOT/REPO, [issues] on, [invite] you, as you [accept], as the bot [limit] comm
 the [label] idea. [token]: a link to GitHub's form for the machine's one token (open it as the
 bot, choose "Only select repositories" and every fork listed), then paste it (not shown);
 [machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
-setup-dev, [token-in] the token into the machine; then werkstatt-done runs there.
+setup-dev, then [delete-claude-token] offers to delete the Claude token's file (y deletes),
+[token-in] the token into the machine; then werkstatt-done runs there.
 Without your own gh login, [accept] prints the invitation's link for your browser; after y the
 bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
-with its own name. A step found done is said and not asked. Nothing is deleted: run the same
-command again to go on. Not checked: the token's reach beyond the forks.
+with its own name. A step found done is said and not asked. Nothing else is deleted: run the
+same command again to go on. Not checked: the token's reach beyond the forks.
 
 Next: devvm -n NAME ssh, then werkstatt-claude
 """
@@ -821,14 +822,6 @@ class Create:
         def name_why(v):
             return None if VM_NAME.fullmatch(v) else "a machine's name: letters, digits, _ . -, starting with a letter or digit"
 
-        def token_file_why(v):
-            if not v:
-                return None
-            if not os.path.isfile(v) or not os.access(v, os.R_OK):
-                return f"cannot read the file {shown(v)}"
-            if os.stat(v).st_mode & 0o077:
-                return f"{shown(v)} can be read by others: chmod 600 it, or give another file"
-            return None
         # A value given as an option is not asked again (the principal, 2026-12-07, uellue-bot/werkstatt#36:
         # "VM name and upstream repo doesn't need to be repeated."); the summary below shows it
         if name and not name_why(name):
@@ -852,21 +845,7 @@ class Create:
                 remote, commit = resolve(self.source, self.bot)
                 say(f"[werkstatt] {self.source} is {remote} at {commit}")
         self.remote, self.commit = remote, commit
-        why = token_file_why(claude_token) if claude_token else "not given"
-        if why is None:
-            self.claude_token = claude_token
-        else:
-            if claude_token:
-                say(f"[claude-token] --claude-token-file: {why}")
-            # What the token is for, where it comes from, and what Enter leads to (the principal, 2026-12-07,
-            # uellue-bot/werkstatt#37: "The claude auth prompt I am at right now is cryptic")
-            say("[claude-token] The machine's Claude Code logs in with a Claude token. To make one, run claude "
-                "setup-token on any machine with Claude Code, logged in to the Claude account this machine is to "
-                "use, outside any recording (it prints the token), and put the token into a file.")
-            say("[claude-token] Enter goes on without it; werkstatt-claude in the machine then names the command "
-                "that hands it over later.")
-            self.claude_token = ask("claude-token", "Path of the file with the Claude token (Enter: none for now)",
-                                    None, token_file_why) or None
+        self.claude_token = self.claude_token_file(claude_token)
         say()
         say(f"Machine:      {self.name}")
         say(f"Upstream:     {self.upstream}")
@@ -875,6 +854,66 @@ class Create:
         say(f"Werkstatt:    {self.source} = {self.remote} at {self.commit}")
         say(f"Claude token: {self.claude_token or 'none'}")
         say()
+
+    def claude_token_file(self, given):
+        """The path of the Claude token's file, or None: --claude-token-file when it can be used, else asked.
+        ~ and ~/ at the start are expanded; a file others can read is made yours only on y or Enter, else
+        another file is asked for (the principal, 2026-12-07, uellue-bot/werkstatt#39: "Yes, offering to make
+        it readable for user only is friendlier")."""
+        value, told = given, False
+        while True:
+            if value is None:
+                if not told:
+                    # What the token is for, where it comes from, and what Enter leads to (the principal,
+                    # 2026-12-07, uellue-bot/werkstatt#37: "The claude auth prompt I am at right now is cryptic")
+                    say("[claude-token] The machine's Claude Code logs in with a Claude token. To make one, run "
+                        "claude setup-token on any machine with Claude Code, logged in to the Claude account this "
+                        "machine is to use, outside any recording (it prints the token), and put the token into a "
+                        "file.")
+                    say("[claude-token] Enter goes on without it; werkstatt-claude in the machine then names the "
+                        "command that hands it over later.")
+                    told = True
+                value = ask("claude-token", "Path of the file with the Claude token (Enter: none for now)")
+                if not value:
+                    return None
+            path = os.path.expanduser(value) if value == "~" or value.startswith("~/") else value
+            why = None
+            if not os.path.isfile(path) or not os.access(path, os.R_OK):
+                why = f"cannot read the file {shown(path)}"
+            elif os.stat(path).st_mode & 0o077:
+                print(f"[claude-token-mode] {shown(path)} can be read by others. Make it readable for you only "
+                      "(chmod 600)? [Y/n] ", end="", flush=True)
+                if read_line().strip() in ("", "y", "Y"):
+                    try:
+                        os.chmod(path, 0o600)
+                    except OSError as e:
+                        why = f"cannot chmod 600 {shown(path)}: {shown(e.strerror)}"
+                else:
+                    why = f"{shown(path)} can be read by others; give another file"
+            if why is None:
+                return path
+            say(f"[claude-token] {'--claude-token-file: ' if value is given else ''}{why}")
+            value = None
+
+    def offer_to_delete_claude_token(self):
+        """After the enrolment has the Claude token: delete its file on the workstation? (the principal,
+        2026-12-07, uellue-bot/werkstatt#39: "it would be nice to offer deleting the file. In many cases it will
+        just be a temporary file.")"""
+        path = self.claude_token
+        say(f"[delete-claude-token] The Claude token is now in {self.name}, in ~/.config/werkstatt/claude-oauth-token "
+            "there (mode 600), and in the machine's later snapshots.")
+        print(f"[delete-claude-token] Delete {shown(path)} on this workstation, which is no longer needed? [y/N] ",
+              end="", flush=True)
+        if read_line().strip() != "y":
+            say(f"[delete-claude-token] {shown(path)} stays.")
+            return
+        try:
+            os.unlink(path)
+        except OSError as e:
+            say(f"[delete-claude-token] Cannot delete {shown(path)}: {shown(e.strerror)}; it stays.")
+            return
+        self.claude_token = None   # a second start enrols without it; the machine keeps its token
+        say(f"[delete-claude-token] {shown(path)} deleted.")
 
     def look_up(self, r):
         status, _, data = gh_api("bot", f"repos/{r.up_full}")
@@ -1258,6 +1297,8 @@ class Create:
         if proc.returncode != 0:
             raise Stop(f"devvm setup-dev ended with status {proc.returncode}.", proc.returncode)
         self.made = True
+        if self.claude_token:
+            self.offer_to_delete_claude_token()
 
     def step_token_in(self):
         confirm("token-in", f"Send the token into {self.name} on standard input, for gh auth login there?")
