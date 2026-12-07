@@ -312,8 +312,10 @@ class Settings(Base):
 
 class Init(Base):
 
-    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
-                "principal-login": "", "principal-id": "", "enrol-source": "", "init": "y"}
+    # No question about account numbers (the principal, 2026-12-07, issue 35: "GitHub account number we
+    # don't need to confirm with the user, I cannot really check that. The name counts")
+    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
+                "principal-login": "", "enrol-source": "", "init": "y"}
 
     def init(self, answers=None, **kw):
         a = dict(self.INIT_YES)
@@ -365,6 +367,21 @@ class Init(Base):
         self.assertIn("repo", s.out)   # the scopes GitHub reports for the token
         self.assertEqual(s.asked, list(self.INIT_YES))
         self.assertFalse([r for r in self.calls("gh") if r["args"][:1] == ["auth"]])
+
+    def test_no_question_about_account_numbers(self):
+        # Issue 35: the numbers are looked up and kept, never asked
+        for state in ("me", None):
+            self.set_state(base_state())
+            self.change_state(lambda st: st.update(principal_gh=state))
+            answers = dict(self.INIT_YES, **({} if state else {"principal-login": "me", "principal": "y"}))
+            s = Session(self, ["init"], answers)
+            self.assertEqual(s.status, 0, s.out)
+            self.assertNotIn("bot-id", s.asked)
+            self.assertNotIn("principal-id", s.asked)
+            with open(os.path.join(self.conf, "site.env")) as f:
+                site = f.read()
+            self.assertIn("WERKSTATT_BOT_ID='222'\n", site)
+            self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", site)
 
     def test_the_principals_own_account_is_refused_as_the_bot(self):
         s = self.init({"bot-token": [ME_TOKEN, ""]})
@@ -502,7 +519,7 @@ class InitWithoutTheirGh(Base):
     """init when the principal's own gh is not logged in: asks the login, looks it up without a login,
     confirms (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?")."""
 
-    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
+    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
              "principal-login": "me", "principal": "y", "enrol-source": "", "init": "y"}
 
     def setUp(self):
@@ -524,12 +541,15 @@ class InitWithoutTheirGh(Base):
         self.assertEqual(s.asked, list(self.TYPED))
         self.assertIn("WERKSTATT_PRINCIPAL_LOGIN='me'\n", self.site())
         self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
-        # No default at [principal-login]; the weaker check is said; the confirmation names the number
-        # and what the account's texts count as
+        # No default at [principal-login]; the weaker check is said; the confirmation names the login
+        # only (issue 35) and what the account's texts count as
         self.assertRegex(s.out, r"\[principal-login\] Your GitHub login \(the principal\): ")
         self.assertIn("weaker", s.out)
         self.assertIn("gh auth login", s.out)
-        self.assertRegex(s.out, r"\[principal\][^\n]*me[^\n]*111[^\n]*werkstatt-read[^\n]*\[y/N\]")
+        self.assertRegex(s.out, r"\[principal\][^\n]*me[^\n]*werkstatt-read[^\n]*\[y/N\]")
+        confirmation = re.search(r"\[principal\][^\n]*?\[y/N\]", s.out).group(0)
+        self.assertNotIn("111", confirmation)
+        self.assertNotIn("number", confirmation)
         # One lookup, without a token, of GitHub's public answer for the login
         curls = self.calls("curl")
         self.assertEqual(len(curls), 1)

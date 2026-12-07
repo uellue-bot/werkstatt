@@ -36,8 +36,9 @@ Takes the bot's administrative token and writes Werkstatt's settings. [bot-token
 a link to GitHub's form for a classic token with the scope repo; open it in the browser
 profile logged in as the bot, make the token and paste it (not shown). The token must be the
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
-Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
-your login and number (from your own gh login), and the Werkstatt version to enrol
+Then it asks, each with a default: the bot's login, name and address (from GitHub), your
+login (from your own gh login), and the Werkstatt version to enrol; the account numbers are
+looked up on GitHub and kept, not asked
 (https://github.com/OWNER/REPO@REF). Without your gh login it asks [principal-login], looks it up
 on GitHub (curl, no token) and asks [principal] y: a weaker check, as a typed name proves nothing.
 At [init] y it writes ~/.config/werkstatt/bot-token
@@ -579,8 +580,8 @@ def typed_principal(bots):
             continue
         login = shown(data["login"])
         try:
-            confirm("principal", f"GitHub names {login} account number {number}. Texts of this account will count "
-                    "as the principal's for werkstatt-read, so it must be your own. Take it?")
+            confirm("principal", f"GitHub knows the account {login}. Texts of this account will count as the "
+                    "principal's for werkstatt-read, so it must be your own. Take it?")
         except Stop:
             raise Stop("Stopped at [principal]. Nothing was written, and the token was not kept.")
         return login, number
@@ -607,10 +608,12 @@ def init(argv):
     bot_login, bot_id = shown(bot.get("login", "")), str(bot["id"])
     email = bot.get("email") or f"{bot_id}+{bot_login}@users.noreply.github.com"
     new = {}
+    # The account numbers come from GitHub and are kept, never asked (the principal, 2026-12-07,
+    # uellue-bot/werkstatt#35: "GitHub account number we don't need to confirm with the user, I cannot
+    # really check that. The name counts")
     new["WERKSTATT_BOT_LOGIN"] = ask("bot-login", "The bot's GitHub login", bot_login,
                                      check_with(LOGIN, "a GitHub login"))
-    new["WERKSTATT_BOT_ID"] = ask("bot-id", "The bot's account number", bot_id,
-                                  check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    new["WERKSTATT_BOT_ID"] = bot_id
     new["WERKSTATT_BOT_NAME"] = ask("bot-name", "The bot's name for git commits",
                                     old.get("WERKSTATT_BOT_NAME") or shown(bot.get("name") or bot_login), check_name)
     new["WERKSTATT_BOT_EMAIL"] = ask("bot-email", "The bot's address for git commits",
@@ -619,8 +622,7 @@ def init(argv):
     if me is not None:
         new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
                                                shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
-        new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
-                                            check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+        new["WERKSTATT_PRINCIPAL_ID"] = str(me["id"])
     else:
         login, number = typed_principal([(bot_login, bot["id"]),
                                          (new["WERKSTATT_BOT_LOGIN"], int(new["WERKSTATT_BOT_ID"]))])
