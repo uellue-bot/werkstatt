@@ -1869,6 +1869,15 @@ class SeveralRepositories(Base):
         with open(os.path.join(self.conf, "machines", f"{name}.params")) as f:
             return f.read()
 
+    def test_devvm_gives_no_next_hints_in_the_middle_of_create(self):
+        # Issue 46: create runs setup-dev itself, so devvm's "Next: ... setup-dev" would read like an instruction
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        made = [r for r in self.calls("devvm") if r["args"][2:3] in (["create"], ["add-work"], ["setup-dev"])]
+        self.assertEqual(len(made), 3, [r["args"] for r in made])
+        for r in made:
+            self.assertEqual(r["env"].get("DEVVM_NEXT_HINTS"), "0", r["args"])
+
     def test_two_repositories(self):
         s = self.create_two()
         self.assertEqual(s.status, 0, s.out)

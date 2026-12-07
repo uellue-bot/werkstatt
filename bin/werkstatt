@@ -457,7 +457,9 @@ def principal_account():
 
 
 def devvm(args, **kw):
-    return run(["devvm", *args], child_env(), **kw)
+    # Without devvm's "Next:" hints: create and add run the next step themselves (uellue-bot/werkstatt#46;
+    # a devvm before the setting ignores it)
+    return run(["devvm", *args], child_env(DEVVM_NEXT_HINTS="0"), **kw)
 
 
 # --- init -----------------------------------------------------------------------------------------

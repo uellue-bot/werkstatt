@@ -291,20 +291,28 @@ if line not in text.splitlines():
 """
 
 
-def install(plan, user, home):
+def say_now(line):
+    print(line, flush=True)
+
+
+def install(plan, user, home, say=say_now):
+    """Each item of the plan, said as it starts and its result as it ends: the installs take minutes, and
+    the output reaches the person only as it is flushed (uellue-bot/werkstatt#46)."""
     i = Installs(user, home)
-    out = []
+    items = []
     if plan["apt"]:
-        out.append(i.apt(plan["apt"]))
+        items.append((f"Debian packages {' '.join(plan['apt'])}", i.apt, (plan["apt"],)))
     if plan["claude"]:
-        out.append(i.claude(plan["claude"]))
+        items.append((f"Claude Code, channel {plan['claude']}", i.claude, (plan["claude"],)))
     for market, url, commit, plugin in plan["plugins"]:
-        out.append(i.plugin(market, url, commit, plugin))
+        items.append((f"the plugin {plugin}@{market}", i.plugin, (market, url, commit, plugin)))
     if plan["node"]:
-        out.append(i.node(plan["node"]))
+        items.append((f"Node.js {plan['node']}", i.node, (plan["node"],)))
     if plan["npm"]:
-        out.append(i.npm(plan["npm"]))
-    return out
+        items.append((f"{plan['npm']} with npm", i.npm, (plan["npm"],)))
+    for what, do, args in items:
+        say(f"Installing {what} ...")
+        say(do(*args))
 
 
 def main(argv):
@@ -324,11 +332,10 @@ def main(argv):
         return 1
     os.umask(0o022)
     try:
-        lines = install(read_installs(TREE), user, user_home(user))
+        install(read_installs(TREE), user, user_home(user))
     except (Refused, OSError, KeyError, ValueError) as e:
         print(f"{STEP}: {e}; stopped.", file=sys.stderr)
         return 1
-    print("\n".join(lines))
     return 0
 
 

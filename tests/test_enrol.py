@@ -203,6 +203,19 @@ class Enrol(unittest.TestCase):
         for name in ("werkstatt-incoming", "werkstatt-done"):
             self.assertTrue(os.access(os.path.join(self.tmp, "root", "usr", "local", "bin", name), os.X_OK))
 
+    def test_each_step_says_what_it_does_as_it_starts(self):
+        # Issue 46 (the principal, 2026-12-07: "It would be great if I could see what is going on since I have
+        # to wait a bit"): the step's name and a few words, the installs named as the long one
+        status, out = self.enrol(token=TOKEN)
+        self.assertEqual(status, 0, out)
+        lines = [line for line in out.splitlines() if line.startswith("== enrolment step ")]
+        self.assertEqual(len(lines), 5, out)
+        for line in lines:
+            self.assertRegex(line, r"^== enrolment step [0-9]+-[a-z-]+: \S.{10,}$")
+        self.assertRegex(out, r"== enrolment step 20-installs: [^\n]*Claude Code[^\n]*minutes")
+        # Before the step's own output
+        self.assertLess(out.index("== enrolment step 20-installs"), out.index("stand-in step 20-installs ran"))
+
     def test_a_failing_step_fails_the_enrolment_and_a_mended_run_completes(self):
         write(os.path.join(self.tmp, "fail-30-claudes-home"), "1\n")
         status, out = self.enrol(token=TOKEN)
