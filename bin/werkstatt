@@ -454,6 +454,17 @@ def check_with(pattern, what):
     return lambda v: None if pattern.fullmatch(v) else f"not {what}; type it again"
 
 
+def login_of(account_login, whose):
+    """A check that a typed login is the account's looked up, letters compared without case: another login
+    would be stored with this account's number (review of the field-test fixes, finding 3)."""
+    def why(v):
+        if v.lower() == account_login.lower():
+            return None
+        return (f"{shown(v)} is not {whose}, which is {account_login}; Enter takes {account_login}, or make the "
+                "token or the gh login with the other account")
+    return why
+
+
 def check_name(v):
     if not v or len(v) > 100 or any(ord(c) < 32 or ord(c) == 127 or c == "'" for c in v):
         return "a name of 1 to 100 characters, no control character and no '; type it again"
@@ -658,8 +669,9 @@ def init(argv):
     # The account numbers come from GitHub and are kept, never asked (the principal, 2026-12-07,
     # uellue-bot/werkstatt#35: "GitHub account number we don't need to confirm with the user, I cannot
     # really check that. The name counts")
-    new["WERKSTATT_BOT_LOGIN"] = ask("bot-login", "The bot's GitHub login", bot_login,
-                                     check_with(LOGIN, "a GitHub login"))
+    ask("bot-login", "The bot's GitHub login", bot_login,
+        login_of(bot_login, "the token's account"))
+    new["WERKSTATT_BOT_LOGIN"] = bot_login   # as GitHub spells it
     new["WERKSTATT_BOT_ID"] = bot_id
     new["WERKSTATT_BOT_NAME"] = ask("bot-name", "The bot's name for git commits",
                                     old.get("WERKSTATT_BOT_NAME") or shown(bot.get("name") or bot_login), check_name)
@@ -667,8 +679,10 @@ def init(argv):
                                      old.get("WERKSTATT_BOT_EMAIL") or shown(email),
                                      check_with(EMAIL, "an address such as egg@example.org"))
     if me is not None:
-        new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
-                                               shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
+        my_login = shown(me.get("login", ""))
+        ask("principal-login", "Your GitHub login (the principal)", my_login,
+            login_of(my_login, "the account your own gh is logged in with"))
+        new["WERKSTATT_PRINCIPAL_LOGIN"] = my_login
         new["WERKSTATT_PRINCIPAL_ID"] = str(me["id"])
     else:
         login, number = typed_principal([(bot_login, bot["id"]),

@@ -614,13 +614,22 @@ class InitWithoutTheirGh(Base):
                             ("--max-filesize", str(1024 * 1024))):
             self.assertEqual(args[args.index(flag) + 1], value, flag)
 
-    def test_the_bots_login_is_refused_by_login_alone(self):
-        # The bot's login typed at [bot-login] names an account with another number on GitHub
+    def test_a_typed_login_must_be_the_accounts(self):
+        # Review of the field-test fixes, finding 3: a login other than the account looked up would be stored
+        # with that account's number; it is refused, naming both (letters compare without case)
         self.change_state(lambda st: st["users"].update({"old-bot": {"id": 444}}))
-        s = self.typed({"bot-login": "old-bot", "principal-login": ["old-bot", "me"]})
+        s = self.typed({"bot-login": ["old-bot", "Egg-Bot"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("bot-login"), 2)
+        self.assertRegex(s.out, r"\[bot-login\][^\n]*old-bot[^\n]*egg-bot")
+        self.assertIn("WERKSTATT_BOT_ID='222'\n", self.site())
+        # With your gh logged in, [principal-login] likewise
+        self.set_state(base_state())
+        s = Session(self, ["init"], dict(Init.INIT_YES, **{"principal-login": ["someone", "ME"]}))
         self.assertEqual(s.status, 0, s.out)
         self.assertEqual(s.asked.count("principal-login"), 2)
-        self.assertIn("old-bot (account number 444) is the bot's account", s.out)
+        self.assertRegex(s.out, r"\[principal-login\][^\n]*someone[^\n]*me")
+        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
 
     def test_github_names_another_login(self):
         # Review of 603b122, finding 3
