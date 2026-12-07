@@ -316,7 +316,7 @@ class Init(Base):
 
     # No question about account numbers (the principal, 2026-12-07, issue 35: "GitHub account number we
     # don't need to confirm with the user, I cannot really check that. The name counts")
-    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
+    INIT_YES = {"bot-account": "", "bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
                 "principal-login": "", "enrol-source": "", "init": "y"}
 
     def init(self, answers=None, **kw):
@@ -465,6 +465,85 @@ class Init(Base):
                 self.assertEqual(r["args"], ["api", "-i", "-X", "GET", "user"])
                 self.assertNotIn("GH_CONFIG_DIR", r["env"])
 
+    def test_the_logins_are_confirmed_not_edited(self):
+        # Issue 45 (the principal, 2026-12-07: "it is good to confirm the login, it should just be clear that we
+        # can't change it, so options are accept or abort"): the login comes from the token or your gh login
+        s = self.init()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[bot-login] The token belongs to the GitHub account egg-bot. Is that the bot? [Y/n]", s.out)
+        self.assertIn("[principal-login] Your own gh is logged in as the GitHub account me. Is that you, the "
+                      "principal? [Y/n]", s.out)
+        for answers in ({"bot-login": "y"}, {"principal-login": "Y"}):
+            shutil.rmtree(self.conf, ignore_errors=True)
+            s = self.init(answers)
+            self.assertEqual(s.status, 0, s.out)
+        # Anything but Enter or y stops, writes nothing and says why; a typed login is no way out
+        for name, said in (("bot-login", "logged in as the bot"), ("principal-login", "gh auth login")):
+            for answer in ("n", "egg-bot", "someone"):
+                shutil.rmtree(self.conf, ignore_errors=True)
+                s = self.init({name: answer})
+                self.assertEqual(s.status, 1, s.out)
+                self.assertEqual(s.asked[-1], name, answer)
+                self.assertIn(f"Stopped at [{name}]", s.out)
+                self.assertIn("Nothing was written", s.out)
+                self.assertIn(said, s.out)
+                self.assertFalse(os.path.exists(self.conf), answer)
+
+    def test_without_a_bot_account_the_steps_to_make_one(self):
+        # Issue 44 (the principal, 2026-12-07: "how is the situation handled where users don't have a bot account
+        # yet?"; the lean "Sounds good!"): asked before the token step; on no, the short steps and a stop
+        s = self.init({"bot-account": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, ["bot-account"])
+        self.assertIn("[bot-account] Does the bot have a GitHub account already? [Y/n]", s.out)
+        for said in ("https://github.com/signup", "browser profile", "address of its own", "two-factor",
+                     "werkstatt init again", "Nothing was written"):
+            self.assertIn(said, s.out)
+        self.assertFalse(os.path.exists(self.conf))
+        self.assertFalse(self.bot_calls())
+        # Enter or y goes on to the token; with a token kept, the question is not asked again
+        s = self.init()
+        self.assertEqual(s.status, 0, s.out)
+        s = self.init({"bot-token": ""})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("bot-account", s.asked)
+
+    def test_the_version_to_enrol_is_resolved(self):
+        # Issue 43 (the principal, 2026-12-07: "I could tell it to enroll a non-existing branch. We need to
+        # check that."): git ls-remote, as create's [werkstatt]; asked again, saying which part was not found
+        s = self.init({"enrol-source": ["https://github.com/uellue-bot/werkstatt@try-this-asdf",
+                                        "https://github.com/nobody/nothing@main",
+                                        "https://github.com/uellue/werkstatt@main"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("enrol-source"), 3)
+        self.assertRegex(s.out, r"\[enrol-source\][^\n]*https://github.com/uellue-bot/werkstatt[^\n]*not found")
+        self.assertRegex(s.out, r"\[enrol-source\][^\n]*https://github.com/nobody/nothing[^\n]*not found")
+        with open(os.path.join(self.conf, "site.env")) as f:
+            self.assertIn("WERKSTATT_ENROL_SOURCE='https://github.com/uellue/werkstatt@main'\n", f.read())
+        self.assertEqual(len([r for r in self.calls("git") if "ls-remote" in r["args"]]), 3)
+
+    def test_a_ref_that_is_not_found(self):
+        self.change_state(lambda st: st["remotes"].update({"https://github.com/uellue-bot/werkstatt": {}}))
+        s = self.init({"enrol-source": ["https://github.com/uellue-bot/werkstatt@try-this-asdf", ""]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("[enrol-source] https://github.com/uellue-bot/werkstatt has no branch or tag try-this-asdf",
+                      s.out)
+        # A full commit id is taken as it is: git ls-remote lists refs only
+        shutil.rmtree(self.conf)
+        s = self.init({"enrol-source": "https://github.com/uellue-bot/werkstatt@" + "c" * 40})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("enrol-source"), 1)
+
+    def test_the_default_while_there_is_no_release(self):
+        self.change_state(lambda st: st["remotes"]["https://github.com/uellue/werkstatt"].pop("refs/heads/stable"))
+        s = self.init({"enrol-source": ["", "https://github.com/uellue/werkstatt@main"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("enrol-source"), 2)
+        said = re.search(r"\[enrol-source\] [^\n]*has no branch or tag stable[^\n]*", s.out).group(0)
+        self.assertIn("no release yet", said)
+        self.assertIn("candidate", said)
+        self.assertIn("https://github.com/uellue-bot/werkstatt@FULL-COMMIT-ID", said)
+
     def test_the_answer_no(self):
         s = self.init({"init": "n"})
         self.assertEqual(s.status, 1, s.out)
@@ -521,7 +600,7 @@ class InitWithoutTheirGh(Base):
     """init when the principal's own gh is not logged in: asks the login, looks it up without a login,
     confirms (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?")."""
 
-    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
+    TYPED = {"bot-account": "", "bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
              "principal-login": "me", "principal": "y", "enrol-source": "", "init": "y"}
 
     def setUp(self):
@@ -614,22 +693,16 @@ class InitWithoutTheirGh(Base):
                             ("--max-filesize", str(1024 * 1024))):
             self.assertEqual(args[args.index(flag) + 1], value, flag)
 
-    def test_a_typed_login_must_be_the_accounts(self):
-        # Review of the field-test fixes, finding 3: a login other than the account looked up would be stored
-        # with that account's number; it is refused, naming both (letters compare without case)
-        self.change_state(lambda st: st["users"].update({"old-bot": {"id": 444}}))
-        s = self.typed({"bot-login": ["old-bot", "Egg-Bot"]})
+    def test_the_bots_login_is_confirmed_here_too(self):
+        # Issue 45: without your gh login, [bot-login] is still a confirmation; only [principal-login] is typed
+        s = self.typed()
         self.assertEqual(s.status, 0, s.out)
-        self.assertEqual(s.asked.count("bot-login"), 2)
-        self.assertRegex(s.out, r"\[bot-login\][^\n]*old-bot[^\n]*egg-bot")
-        self.assertIn("WERKSTATT_BOT_ID='222'\n", self.site())
-        # With your gh logged in, [principal-login] likewise
-        self.set_state(base_state())
-        s = Session(self, ["init"], dict(Init.INIT_YES, **{"principal-login": ["someone", "ME"]}))
-        self.assertEqual(s.status, 0, s.out)
-        self.assertEqual(s.asked.count("principal-login"), 2)
-        self.assertRegex(s.out, r"\[principal-login\][^\n]*someone[^\n]*me")
-        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
+        self.assertIn("[bot-login] The token belongs to the GitHub account egg-bot. Is that the bot? [Y/n]", s.out)
+        shutil.rmtree(self.conf)
+        s = self.typed({"bot-login": "n"})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("principal-login", s.asked)
+        self.assertFalse(os.path.exists(self.conf))
 
     def test_github_names_another_login(self):
         # Review of 603b122, finding 3
@@ -734,6 +807,34 @@ class InitChecksDependencies(Base):
         self.assertEqual(probe[0]["cwd"], "/")   # no project's .devvm/ is read
         self.assertEqual(self.calls("gh"), [])
 
+    def test_an_ssh_key_is_named_before_devvm_setup(self):
+        # Issue 43 and uellue-bot/devvm#18: devvm setup asks for a public key and stops without one
+        self.add_claude()
+        self.change_state(lambda st: st.update(devvm_missing=["devvm setup has not run yet."]))
+        # devvm's prerequisites missing, devvm missing, a key there
+        for without_devvm, key, named in ((False, False, True), (True, False, True), (False, True, False)):
+            if key:
+                os.makedirs(os.path.join(self.home, ".ssh"))
+                with open(os.path.join(self.home, ".ssh", "id_ed25519.pub"), "w") as f:
+                    f.write("ssh-ed25519 AAAA me@here\n")
+            env = self.only_these("git", "gh", "curl", "claude") if without_devvm else None
+            s = Session(self, ["init"], {}, env_extra=env)
+            self.assertEqual(s.status, 1, s.out)
+            self.assertEqual("ssh-keygen -t ed25519" in s.out, named, s.out)
+            if named:
+                self.assertRegex(s.out, r"- an SSH key[^\n]*devvm setup")
+        # devvm setup offers only ~/.ssh/id_*.pub (review of batch A, point 4): another key does not count
+        os.rename(os.path.join(self.home, ".ssh", "id_ed25519.pub"), os.path.join(self.home, ".ssh", "work.pub"))
+        s = Session(self, ["init"], {})
+        self.assertIn("ssh-keygen -t ed25519", s.out)
+        self.assertIn("~/.ssh/id_*.pub", s.out)
+        # With devvm set up, no key is looked for
+        self.change_state(lambda st: st.pop("devvm_missing"))
+        shutil.rmtree(os.path.join(self.home, ".ssh"))
+        s = Session(self, ["init"], Init.INIT_YES)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("ssh-keygen", s.out)
+
     def test_the_probe_gets_no_git_variable(self):
         # Review of the field-test fixes, finding 2: devvm finds its project with git rev-parse, which GIT_DIR
         # and GIT_WORK_TREE would point at a project whose .devvm/ then runs
@@ -759,7 +860,7 @@ class InitChecksDependencies(Base):
         self.add_claude()
         s = Session(self, ["init"], Init.INIT_YES)
         self.assertEqual(s.status, 0, s.out)
-        self.assertTrue(s.out.startswith("[bot-token]"), s.out[:300])
+        self.assertTrue(s.out.startswith("[bot-account]"), s.out[:300])
 
 
 class Version(Base):
@@ -1772,6 +1873,15 @@ class SeveralRepositories(Base):
     def machine_params(self, name="agent-1"):
         with open(os.path.join(self.conf, "machines", f"{name}.params")) as f:
             return f.read()
+
+    def test_devvm_gives_no_next_hints_in_the_middle_of_create(self):
+        # Issue 46: create runs setup-dev itself, so devvm's "Next: ... setup-dev" would read like an instruction
+        s = self.create_two()
+        self.assertEqual(s.status, 0, s.out)
+        made = [r for r in self.calls("devvm") if r["args"][2:3] in (["create"], ["add-work"], ["setup-dev"])]
+        self.assertEqual(len(made), 3, [r["args"] for r in made])
+        for r in made:
+            self.assertEqual(r["env"].get("DEVVM_NEXT_HINTS"), "0", r["args"])
 
     def test_two_repositories(self):
         s = self.create_two()

@@ -38,6 +38,15 @@ GH_SECONDS = 60
 RECORD = "/etc/werkstatt/enrolment"
 TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "claude-oauth-token")
 FULL_ID = re.compile(r"[0-9a-f]{40}")
+# What each step does, in a few words, said as it starts (the principal, 2026-12-07, uellue-bot/werkstatt#46:
+# "It would be great if I could see what is going on since I have to wait a bit")
+STEP_WORDS = {
+    "10-machine": "the record, the bot's identity and signing key, the checkouts' remotes",
+    "20-installs": "Debian packages, Claude Code, plugins, Node.js, OpenSpec; the longest step, a few minutes",
+    "30-claudes-home": "Claude's home: the placed settings and instruction text, werkstatt-claude",
+    "40-reading-helper": "werkstatt-read, its hook and the principal's account",
+    "50-submodules": "the checkouts' submodules",
+}
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{8,4096}")
 SKIPPED = 3
 MAX_PAIRS = 32     # repositories of one machine
@@ -189,7 +198,8 @@ def main(argv):
         step_args.append("--claude-token-stdin")
     done, skipped = [], []
     for name in names:
-        print(f"== enrolment step {name}", flush=True)
+        words = STEP_WORDS.get(name)
+        print(f"== enrolment step {name}" + (f": {words}" if words else ""), flush=True)
         try:
             rc = subprocess.run([SUDO, "-n", "--", os.path.join(PLACE_D, name), *step_args], cwd=TREE,
                                 stdin=subprocess.DEVNULL).returncode

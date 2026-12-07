@@ -57,6 +57,29 @@ class Installs(unittest.TestCase):
         with self.assertRaises(self.step.Refused):
             self.step.read_installs(self.tmp)
 
+    def test_each_install_is_said_as_it_starts_and_ends(self):
+        # Issue 46: the installs take minutes; each item shows as it starts, its result as it ends, not all at
+        # the step's end
+        said = []
+
+        class Stand:
+            def __init__(self, user, home):
+                pass
+
+            def __getattr__(self, kind):
+                def do(*args):
+                    said.append(f"(doing {kind})")
+                    return f"{kind} done."
+                return do
+        self.step.Installs = Stand
+        self.step.install(self.step.read_installs(REPO), "egg", self.tmp, said.append)
+        self.assertEqual(said[:3], ["Installing Debian packages xvfb xterm xdotool imagemagick gh ...",
+                                    "(doing apt)", "apt done."])
+        self.assertEqual(said[3], "Installing Claude Code, channel stable ...")
+        self.assertIn("Installing the plugin kaizen@uellue ...", said)
+        self.assertIn("Installing Node.js 22 ...", said)
+        self.assertEqual(said[-3:], ["Installing @fission-ai/openspec with npm ...", "(doing npm)", "npm done."])
+
     def test_the_installed_commit_is_read_from_claudes_record(self):
         folder = os.path.join(self.tmp, ".claude", "plugins")
         os.makedirs(folder)

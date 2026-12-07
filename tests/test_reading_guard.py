@@ -424,8 +424,10 @@ class Settings(unittest.TestCase):
     def test_no_key_of_the_template_of_claudes_home(self):
         with open(os.path.join(REPO, "enrolment", "claudes-home", "managed-settings.json")) as f:
             template = json.load(f)
-        self.assertNotIn("permissions", template)
-        single = set(template) - {"hooks", "env"}
+        # permissions.deny is a list, and lists combine across the files (3-claudes-home, decision 2a); the
+        # template holds deny rules of its own since uellue-bot/werkstatt#73
+        self.assertEqual(set(template.get("permissions", {})), {"deny"})
+        single = set(template) - {"hooks", "env", "permissions"}
         self.assertFalse(single & set(self.settings))
 
 
