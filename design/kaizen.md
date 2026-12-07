@@ -13,6 +13,7 @@ None yet: no debrief has run on this repository.
 
 - 2026-12-03, debrief: the skill was invoked only to capture one note. It then asks to start the ledger and to settle whether the repository is public; for a capture in the middle of a build that was more than the note needed.
 - 2026-12-03, debrief: invoked again for one note. Loading the skill put its whole text (inputs, output, rules) into the directing session's context to append one line to the ledger; a capture could be a line the session writes itself, with the skill loaded only for a debrief.
+- 2026-12-07, field-test: the skill's recorder sees a Claude Code session in the participant's terminal only as fragments of its redrawn screen; the session's own transcript, copied out of the machine and rendered with `transcript.py`, was the readable record (the principal then decided: transcripts for Claude sessions, recordings for a plain shell, `uellue-bot/werkstatt#48`). The skill's step 7 exports transcripts of sessions on the agent's side, not of a session inside the subject, two levels of VMs away. Also: the grade's reader cannot tell which findings the person already settled in the chat, so three of its ten were answered "fine" (`design/field-tests/works-as-designed.md`).
 
 ## Notes for the next debrief
 
