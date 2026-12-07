@@ -17,7 +17,7 @@ Commands on the workstation do it: `werkstatt init` once, `werkstatt create` per
 ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt
 ```
 
-Every parameter is shown with its default; Enter keeps it, a typed value replaces it. Every step that makes or changes something says what it will do and as which account, and asks `[y/N]`: only `y` goes on, anything else stops the command, which then lists what exists and the command to go on. Each question carries a short name in brackets, and a step of one repository names it too, such as `[fork egg-bot/project]`. A step whose work is found done is said and not asked. Nothing is deleted, on GitHub or here: after a stop or an interrupt, run the same command again and it goes on.
+Every parameter is shown with its default; Enter keeps it, a typed value replaces it. A parameter that an option of the command gives (`-n`, `--from`, `--werkstatt`, `--claude-token-file`) is not asked; `create` shows every value in a summary before its first step. Every step that makes or changes something says what it will do and as which account, and asks `[y/N]`: only `y` goes on, anything else stops the command, which then lists what exists and the command to go on. Each question carries a short name in brackets, and a step of one repository names it too, such as `[fork egg-bot/project]`. A step whose work is found done is said and not asked. Nothing is deleted, on GitHub or here: after a stop or an interrupt, run the same command again and it goes on.
 
 **Once: `werkstatt init`** takes the bot's administrative token and writes the settings:
 
@@ -32,10 +32,10 @@ To remove the token: `rm ~/.config/werkstatt/bot-token`. If it leaks: as the bot
 
 | Name | What |
 |---|---|
-| `name` | the machine's name; default `-n`, else the primary repository's name |
-| `from` | the primary repository's upstream |
-| `werkstatt` | the Werkstatt version, `--werkstatt` or `WERKSTATT_ENROL_SOURCE`; resolved with `git ls-remote` and shown as its full commit id, which is what runs; said when its owner is the bot, whose branches agents write |
-| `claude-token` | the Claude token's file, `--claude-token-file`; default none (below) |
+| `name` | the machine's name, asked only without `-n`; default the primary repository's name |
+| `from` | the primary repository's upstream, asked only without `--from` |
+| `werkstatt` | the Werkstatt version, asked only without `--werkstatt`; default `WERKSTATT_ENROL_SOURCE`; resolved with `git ls-remote` and shown as its full commit id, which is what runs; said when its owner is the bot, whose branches agents write |
+| `claude-token` | the Claude token's file, asked only without `--claude-token-file` (or when that file cannot be used); default none (below) |
 | `rules OWNER/REPO` | per repository, `yes` or `no`: whether its `CLAUDE.md` is placed as rules of every session in the machine; default `yes` when GitHub names your account (by number) as the upstream's owner, else `no` (see "Its instructions" below) |
 | `fork BOT/REPO` | per repository, the primary first, then the added ones in the order given, these six steps: as the bot, fork upstream as `BOT/<repository>`, and wait until GitHub reports it as the fork |
 | `issues BOT/REPO` | as the bot: switch Issues on in the fork |

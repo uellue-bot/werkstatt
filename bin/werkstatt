@@ -54,7 +54,8 @@ HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO
                  [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE]
 
 --from names the primary repository, whose .devvm/ defines the machine; --add-repo each further
-public repository (upstream), cloned only. Asks [name] [from] [werkstatt] [claude-token], then
+public repository (upstream), cloned only. Asks [name] [from] [werkstatt] [claude-token] where
+no option gives the value, shows them all, then
 [rules OWNER/REPO] per repository: its CLAUDE.md as rules of the sessions (default yes for your
 own repositories, no for others'). Each step asked [y/N], per repository: as the bot [fork] it
 to BOT/REPO, [issues] on, [invite] you, as you [accept], as the bot [limit] comments and make
@@ -762,6 +763,7 @@ class Create:
         self.repos = []        # Repo per repository of the machine, the primary first
         self.cloned = set()    # added upstreams devvm lists as cloned, in one form
         self.principal_gh = True   # your own gh is logged in as the principal (check_accounts)
+        self.source_given = False  # --werkstatt was given, so [werkstatt] is not asked
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
@@ -827,20 +829,45 @@ class Create:
             if os.stat(v).st_mode & 0o077:
                 return f"{shown(v)} can be read by others: chmod 600 it, or give another file"
             return None
-        default_name = name or (UPSTREAM.fullmatch(upstream).group(2) if upstream and not upstream_why(upstream) else None)
-        if default_name and name_why(default_name):
-            default_name = None
-        self.name = ask("name", "The machine's name", default_name, name_why)
-        self.upstream = ask("from", "The upstream, an existing public repository", upstream, upstream_why)
+        # A value given as an option is not asked again (the principal, 2026-12-07, uellue-bot/werkstatt#36:
+        # "VM name and upstream repo doesn't need to be repeated."); the summary below shows it
+        if name and not name_why(name):
+            self.name = name
+        else:
+            default_name = name or (UPSTREAM.fullmatch(upstream).group(2) if upstream and not upstream_why(upstream) else None)
+            if default_name and name_why(default_name):
+                default_name = None
+            self.name = ask("name", "The machine's name", default_name, name_why)
+        if upstream and not upstream_why(upstream):
+            self.upstream = upstream
+        else:
+            self.upstream = ask("from", "The upstream, an existing public repository", upstream, upstream_why)
         remote, commit = resolve(source, self.bot)
-        self.source = ask("werkstatt", f"The Werkstatt version (= {remote} at {commit})", source,
-                          lambda v: None if SOURCE.fullmatch(v) else "not https://github.com/OWNER/REPO@REF")
-        if self.source != source:
-            remote, commit = resolve(self.source, self.bot)
-            say(f"[werkstatt] {self.source} is {remote} at {commit}")
+        if self.source_given:
+            self.source = source
+        else:
+            self.source = ask("werkstatt", f"The Werkstatt version (= {remote} at {commit})", source,
+                              lambda v: None if SOURCE.fullmatch(v) else "not https://github.com/OWNER/REPO@REF")
+            if self.source != source:
+                remote, commit = resolve(self.source, self.bot)
+                say(f"[werkstatt] {self.source} is {remote} at {commit}")
         self.remote, self.commit = remote, commit
-        self.claude_token = ask("claude-token", "The Claude token's file (Enter: none; the enrolment says how to hand one over)",
-                                claude_token, token_file_why) or None
+        why = token_file_why(claude_token) if claude_token else "not given"
+        if why is None:
+            self.claude_token = claude_token
+        else:
+            if claude_token:
+                say(f"[claude-token] --claude-token-file: {why}")
+            self.claude_token = ask("claude-token", "The Claude token's file (Enter: none; the enrolment says how to hand one over)",
+                                    None, token_file_why) or None
+        say()
+        say(f"Machine:      {self.name}")
+        say(f"Upstream:     {self.upstream}")
+        for url in self.added:
+            say(f"Added:        {url}")
+        say(f"Werkstatt:    {self.source} = {self.remote} at {self.commit}")
+        say(f"Claude token: {self.claude_token or 'none'}")
+        say()
 
     def look_up(self, r):
         status, _, data = gh_api("bot", f"repos/{r.up_full}")
@@ -1388,6 +1415,7 @@ def create(argv):
     c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
     c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
     c.source = c.given[2]
+    c.source_given = source is not None
     return run_steps(c)
 
 

@@ -45,8 +45,10 @@ SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BO
 ALL_YES = {"name": "", "from": "", "werkstatt": "", "claude-token": "", "rules": "", "fork": "y", "issues": "y",
            "invite": "y", "accept": "y", "limit": "y", "label": "y", "token": GOOD, "machine": "y",
            "add-work": "y", "enrol": "y", "token-in": "y"}
-# [rules] is asked per repository since change w2-several-repositories (decision 10)
-CREATE_ORDER = ["name", "from", "werkstatt", "claude-token", "rules", "fork", "issues", "invite", "accept", "limit",
+# [rules] is asked per repository since change w2-several-repositories (decision 10). [name] and [from]
+# are not asked when -n and --from give them (the principal, 2026-12-07, issue 36: "VM name and upstream
+# repo doesn't need to be repeated."), as the tests' create does
+CREATE_ORDER = ["werkstatt", "claude-token", "rules", "fork", "issues", "invite", "accept", "limit",
                 "label", "token", "machine", "enrol", "token-in"]
 STEPS_FROM = CREATE_ORDER.index("fork")
 
@@ -760,7 +762,8 @@ class Steps(Base):
         with open(token_file, "w") as f:
             f.write("sk-ant-x\n")
         os.chmod(token_file, 0o600)
-        s = self.create({"name": "agent-2", "claude-token": token_file})
+        s = self.create({"name": "agent-2", "claude-token": token_file},
+                        args=["create", "--from", "https://github.com/me/project"])
         self.assertEqual(s.status, 0, s.out)
         st = self.state()
         self.assertIn("agent-2", st["vms"])
@@ -771,6 +774,42 @@ class Steps(Base):
         s = self.create(args=["create", "--from", "https://github.com/me/project"])
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("project", self.state()["vms"])
+        self.assertEqual(s.asked[:2], ["name", "werkstatt"])
+
+    def test_a_value_given_as_an_option_is_not_asked(self):
+        # Issue 36 (the principal, 2026-12-07): asked only for what was not given; the summary before the
+        # first act shows every value
+        token_file = os.path.join(self.tmp, "claude-token")
+        with open(token_file, "w") as f:
+            f.write("sk-ant-x\n")
+        os.chmod(token_file, 0o600)
+        s = self.create(args=["create", "-n", "agent-2", "--from", "https://github.com/me/project",
+                              "--werkstatt", "https://github.com/uellue/werkstatt@main",
+                              "--claude-token-file", token_file])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked, CREATE_ORDER[CREATE_ORDER.index("rules"):])
+        before = s.out[:s.out.index("[rules")]
+        for word in ("agent-2", "https://github.com/me/project", "https://github.com/uellue/werkstatt", "b" * 40,
+                     token_file):
+            self.assertIn(word, before)
+        enrol = self.state()["vms"]["agent-2"]["enrolled"]
+        self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], "b" * 40)
+        self.assertEqual(enrol[enrol.index("--claude-token-file") + 1], token_file)
+
+    def test_the_summary_says_no_claude_token(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        before = s.out[:s.out.index("[rules")]
+        self.assertIn("agent-1", before)
+        self.assertIn("https://github.com/me/project", before)
+        self.assertRegex(before, r"Claude token: +none")
+
+    def test_a_given_file_that_cannot_be_read_is_asked_for(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                              "--claude-token-file", os.path.join(self.tmp, "nosuch")])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("cannot read the file", s.out)
+        self.assertEqual(s.asked.count("claude-token"), 1)
 
     def test_a_wrong_answer_makes_nothing(self):
         s = self.create({"fork": "n"})
@@ -802,7 +841,7 @@ class Steps(Base):
         # At [limit], n keeps the current limit and goes on (review of w1, finding 5)
         s = self.create({"limit": "n", "token": ""})
         self.assertEqual(s.status, 1, s.out)
-        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "token"])
+        self.assertEqual(s.asked, ["werkstatt", "claude-token", "rules", "limit", "token"])
         self.assertIn("2027-05-01T00:00:00Z", s.out)
         self.assertIn("The current limit stays", s.out)
         self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
@@ -868,7 +907,7 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         # The steps on GitHub are found done; the limit is shown and asked again (scenario "Found done")
-        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "machine", "token",
+        self.assertEqual(s.asked, ["werkstatt", "claude-token", "rules", "limit", "machine", "token",
                                    "enrol", "token-in"])
         self.assertIn("agent-1 exists", s.out)
         self.assertIn("made from https://github.com/me/project", s.out)
@@ -912,9 +951,11 @@ class Upstream(Base):
             self.assertFalse(os.path.exists(x))
 
     def test_a_typed_upstream_is_checked_too(self):
-        s = self.create({"from": ["https://github.com/me/project;touch x", ""]})
+        s = self.create({"from": ["https://github.com/me/project;touch x", "https://github.com/me/project"]},
+                        args=["create", "-n", "agent-1"])
         self.assertEqual(s.status, 0, s.out)
         self.assertEqual(s.asked.count("from"), 2)
+        self.assertNotIn("name", s.asked)
 
     def test_with_dot_git(self):
         s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project.git"])
@@ -974,7 +1015,7 @@ class Fork(Base):
             self.assertIn("egg-bot/project", s.out)
             self.assertIn("egg: not a fork", s.out)
             self.assertIn("someone/project" if repo["fork"] else "no parent", s.out)
-            self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token"])
+            self.assertEqual(s.asked, ["werkstatt", "claude-token"])
             self.assertEqual(self.calls("devvm"), [])
             self.assertFalse([r for r in self.calls("gh") if {"POST", "PATCH", "PUT"} & set(r["args"])])
 
@@ -1278,7 +1319,9 @@ class Machine(Base):
         s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
                               "--werkstatt", "https://github.com/uellue/werkstatt@main"])
         self.assertEqual(s.status, 0, s.out)
-        self.assertRegex(s.out, r"\[werkstatt\][^\n]*" + "b" * 40)
+        # --werkstatt is not asked (issue 36); the summary before the first step shows the commit
+        self.assertNotIn("werkstatt", s.asked)
+        self.assertRegex(s.out[:s.out.index("[rules")], r"Werkstatt: [^\n]*" + "b" * 40)
         enrol = self.state()["vms"]["agent-1"]["enrolled"]
         self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], "b" * 40)
 

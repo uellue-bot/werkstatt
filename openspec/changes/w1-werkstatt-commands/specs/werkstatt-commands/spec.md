@@ -81,19 +81,19 @@ No part of `werkstatt` SHALL pass the administrative token in an argument, on st
 
 ### Requirement: Every parameter shows its default and every step asks
 
-`werkstatt create` SHALL show each parameter with its default where it has one, keep it on Enter and take a typed value instead; and SHALL, before each step that makes or changes something, say what it will do, where and as which account, and go on only at the answer `y`. Any other answer, or the end of input, SHALL stop the command with a list of what exists so far and the command to go on. Each question SHALL carry its name of the table below in brackets. A step whose work is found done SHALL say so and ask nothing. No option answers a question (answer 5; decision 5).
+`werkstatt create` SHALL show each parameter with its default where it has one, keep it on Enter and take a typed value instead; and SHALL, before each step that makes or changes something, say what it will do, where and as which account, and go on only at the answer `y`. Any other answer, or the end of input, SHALL stop the command with a list of what exists so far and the command to go on. Each question SHALL carry its name of the table below in brackets. A step whose work is found done SHALL say so and ask nothing. A parameter that an option gives (`-n`, `--from`, `--werkstatt`, `--claude-token-file`) SHALL NOT be asked again, and `create` SHALL show every parameter's value in a summary before its first step; no option answers a step's question (the principal, 2026-12-07, `uellue-bot/werkstatt#36`: "VM name and upstream repo doesn't need to be repeated.", which reverses answer 5's confirmation of every parameter and the double check kept on 2026-12-05; decision 5 for the steps).
 
 #### Scenario: The parameters and steps of create (answer 5; the steps: runbook `new-repository.md`, steps 2 to 4, 7 and 8)
 
 - **WHEN** `werkstatt create -n agent-1 --from https://github.com/me/project` runs for a public repository that `egg-bot` has not forked
-- **THEN** it asks, in this order:
+- **THEN** it asks, in this order, `name` and `from` only when `-n` and `--from` are not given, `werkstatt` only without `--werkstatt`, `claude-token` only without `--claude-token-file` (`uellue-bot/werkstatt#36`), and shows the four values before `fork`:
 
 | Name | Parameter or step | Default, or as whom |
 |---|---|---|
-| `name` | the machine's name | `-n`; else the upstream's repository name |
-| `from` | the upstream | `--from`; no default |
-| `werkstatt` | the Werkstatt version | `--werkstatt`; else `WERKSTATT_ENROL_SOURCE`; shown with the full commit id |
-| `claude-token` | the Claude token's file | `--claude-token-file`; else none |
+| `name` | the machine's name | the upstream's repository name |
+| `from` | the upstream | no default |
+| `werkstatt` | the Werkstatt version | `WERKSTATT_ENROL_SOURCE`; shown with the full commit id |
+| `claude-token` | the Claude token's file | none |
 | `fork` | fork upstream as `egg-bot/project` | the bot |
 | `issues` | switch Issues on, on the fork | the bot |
 | `invite` | invite `me` to the fork with write access | the bot |
