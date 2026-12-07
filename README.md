@@ -35,7 +35,7 @@ To remove the token: `rm ~/.config/werkstatt/bot-token`. If it leaks: as the bot
 | `name` | the machine's name, asked only without `-n`; default the primary repository's name |
 | `from` | the primary repository's upstream, asked only without `--from` |
 | `werkstatt` | the Werkstatt version, asked only without `--werkstatt`; default `WERKSTATT_ENROL_SOURCE`; resolved with `git ls-remote` and shown as its full commit id, which is what runs; said when its owner is the bot, whose branches agents write |
-| `claude-token` | the Claude token's file, asked only without `--claude-token-file` (or when that file cannot be used); default none (below); `~` and `~/` at the start stand for your home folder. When others can read the file, `[claude-token-mode]` offers `chmod 600` (`[Y/n]`); `n` asks for another file |
+| `claude-token` | the Claude token's file, asked only without `--claude-token-file` (or when that file cannot be used); default none (below); `~` and `~/` at the start stand for your home folder; a symbolic link is refused (give the file itself). When others can read the file, `[claude-token-mode]` offers `chmod 600` (`[Y/n]`); `n` asks for another file |
 | `rules OWNER/REPO` | per repository, `yes` or `no`: whether its `CLAUDE.md` is placed as rules of every session in the machine; default `yes` when GitHub names your account (by number) as the upstream's owner, else `no` (see "Its instructions" below) |
 | `fork BOT/REPO` | per repository, the primary first, then the added ones in the order given, these six steps: as the bot, fork upstream as `BOT/<repository>`, and wait until GitHub reports it as the fork |
 | `issues BOT/REPO` | as the bot: switch Issues on in the fork |
@@ -47,7 +47,7 @@ To remove the token: `rm ~/.config/werkstatt/bot-token`. If it leaks: as the bot
 | `machine` | `devvm -n agent-1 create --agent --from https://github.com/me/project`; devvm's own question about the primary repository's definition is yours |
 | `add-work OWNER/REPO` | per added repository: `devvm -n agent-1 add-work https://github.com/me/lib`, which clones it into `~/lib` in the machine |
 | `enrol` | `devvm -n agent-1 setup-dev --enrol-remote … --enrol-commit … --enrol-script enrolment/enrol --enrol-params ~/.config/werkstatt/machines/agent-1.params [--claude-token-file FILE]`; devvm keeps these values, so a later `devvm -n agent-1 setup-dev` runs the same enrolment |
-| `delete-claude-token` | after the enrolment, only with a Claude token's file: it says that the token is now in the machine, and offers to delete the file on the workstation (`[y/N]`); any answer but `y` keeps it |
+| `delete-claude-token` | after the enrolment, only with a Claude token's file: it says that the token is now in the machine, and offers to delete the file on the workstation (`[y/N]`); any answer but `y` keeps it, and so does a file that is no longer the one chosen at `claude-token` (another file or a link put at its path) |
 | `token-in` | the token into the machine on standard input, for `gh auth login --with-token` and `gh auth setup-git` there |
 
 Then it runs `werkstatt-done` in the machine without asking and ends with its status. The last lines name the machine, each upstream with its checkout and fork, Werkstatt's commit, the end dates of the limits and the token, and `devvm -n agent-1 ssh`, then `werkstatt-claude`, to start a session.

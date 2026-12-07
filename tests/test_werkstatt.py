@@ -1622,6 +1622,36 @@ class Mutants(Base):
         self.assertNotIn("delete-claude-token", s.asked)
         self.assertTrue(os.path.exists(f))
 
+    # Review of the field-test fixes, finding 1: never through a link, and only the file that was chosen
+
+    def test_a_link_is_refused_and_its_target_left_alone(self):
+        target = self.claude_token_file(0o644, "target")
+        link = os.path.join(self.home, "link")
+        os.symlink(target, link)
+        for args in (None, ["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                            "--claude-token-file", link]):
+            self.set_state(base_state())
+            s = self.create({"claude-token": [link, ""] if args is None else ""}, args=args)
+            self.assertEqual(s.status, 0, s.out)
+            self.assertIn("symbolic link", s.out)
+            self.assertNotIn("claude-token-mode", s.asked)
+            self.assertEqual(stat.S_IMODE(os.stat(target).st_mode), 0o644)
+            self.assertIsNone(self.enrolled_token_file())
+
+    def test_a_file_put_at_the_path_meanwhile_is_not_deleted(self):
+        for swap in ("file", "link"):
+            self.set_state(base_state())
+            f = self.claude_token_file()
+            other = self.claude_token_file(name="other")
+            self.change_state(lambda st: st.update(swap_token_file=[f, "file" if swap == "file" else other]))
+            s = self.create({"claude-token": f, "delete-claude-token": "y"})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertTrue(os.path.lexists(f), swap)
+            self.assertTrue(os.path.exists(other), swap)
+            self.assertIn("not the file chosen", s.out)
+            self.assertNotIn(f"{f} deleted", s.out)
+            os.unlink(f)
+
     def test_the_scratch_folder_of_the_token_check_is_removed(self):
         scratch = os.path.join(self.tmp, "scratch")
         os.mkdir(scratch)

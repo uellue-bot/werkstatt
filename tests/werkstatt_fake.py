@@ -320,6 +320,15 @@ def devvm(state, args, stdin):
         print(f"Cloned {rest[0]}")
         return 0
     if cmd == "setup-dev":
+        swap = state.get("swap_token_file")   # [path, "file" or a link's target]: put there during the enrolment
+        if swap:
+            new = swap[0] + ".new"   # made while the old file exists, so that it gets another inode
+            if swap[1] == "file":
+                with open(new, "w") as f:
+                    f.write("another file\n")
+            else:
+                os.symlink(swap[1], new)
+            os.replace(new, swap[0])
         vms[vm]["enrolled"] = rest
         e = vms[vm].setdefault("enrolment", {})
         for key in ("remote", "commit", "script", "params"):

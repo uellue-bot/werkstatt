@@ -250,7 +250,7 @@ At `token`, `create` SHALL print a link to `https://github.com/settings/personal
 #### Scenario: The Claude token's file (the principal, 2026-12-07, `uellue-bot/werkstatt#39`: "Yes, offering to make it readable for user only is friendlier"; "it would be nice to offer deleting the file. In many cases it will just be a temporary file.")
 
 - **WHEN** the file named at `claude-token` or by `--claude-token-file` starts with `~` or `~/`, or others can read it
-- **THEN** `~` and `~/` stand for the home folder; for a file others can read, `create` asks `[claude-token-mode]` whether to make it readable for the principal only (`chmod 600`, `[Y/n]`), sets mode 600 on `y` or Enter before devvm reads it, and on any other answer asks for another file; after `enrol` has succeeded, it says that the token now lies in the machine and asks `[delete-claude-token]` whether to delete the file (`[y/N]`), deleting it only on `y`
+- **THEN** `~` and `~/` stand for the home folder; for a file others can read, `create` asks `[claude-token-mode]` whether to make it readable for the principal only (`chmod 600`, `[Y/n]`), sets mode 600 on `y` or Enter before devvm reads it, and on any other answer asks for another file; after `enrol` has succeeded, it says that the token now lies in the machine and asks `[delete-claude-token]` whether to delete the file (`[y/N]`), deleting it only on `y`. A symbolic link at the path is refused; the mode is changed through the file opened without following a link; and the file is deleted only while it is still the one chosen (the same device and inode, no link) (review of these fixes, finding 1)
 
 #### Scenario: Run again by hand (requirement D2; README, "After `devvm reset`")
 
