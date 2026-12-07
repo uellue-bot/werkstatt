@@ -184,10 +184,16 @@ def ask(name, text, default=None, check=None):
         say(f"[{name}] {why}")
 
 
-def confirm(name, text):
+def yes(name, text):
+    """A question whose answer is no unless it is y."""
     print(f"[{name}] {text} [y/N] ", end="", flush=True)
-    if read_line().strip() != "y":
-        raise Stop(f"Stopped at [{name}].")
+    return read_line().strip() == "y"
+
+
+def confirm(name, text, why=None):
+    """A question whose answer is y or stop, with why after the stop's first sentence."""
+    if not yes(name, text):
+        raise Stop(f"Stopped at [{name}]." + (f" {why}" if why else ""))
 
 
 def accept(name, text, why):
@@ -299,6 +305,13 @@ def params_text(s, path):
 
 def child_env(drop=GH_VARIABLES, **extra):
     env = {k: v for k, v in os.environ.items() if k not in drop}
+    env.update(extra)
+    return env
+
+
+def child_env_without_git(**extra):
+    """child_env without any GIT_* variable of the environment, then extra."""
+    env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
     env.update(extra)
     return env
 
@@ -417,11 +430,15 @@ def gh_api(who, path, method="GET", fields=(), token=None):
     return int(m.group(1)), headers, data
 
 
+def message_of(data):
+    """The message of GitHub's answer, "" when it has none."""
+    return data.get("message", "") if isinstance(data, dict) else ""
+
+
 def ok(answer, what):
     status, _, data = answer
     if status >= 300:
-        message = data.get("message", "") if isinstance(data, dict) else ""
-        raise Stop(f"{what}: GitHub answered {status} {shown(message)}")
+        raise Stop(f"{what}: GitHub answered {status} {shown(message_of(data))}")
     return data
 
 
@@ -453,8 +470,7 @@ def principal_account():
     if status == 401:
         return None
     if status != 200 or account_number(data) is None:
-        message = data.get("message", "") if isinstance(data, dict) else ""
-        raise Stop(f"Your own gh answered {status} {shown(message)} to gh api user; that is not a missing login. "
+        raise Stop(f"Your own gh answered {status} {shown(message_of(data))} to gh api user; that is not a missing login. "
                    "Try again later. Nothing was written or made.")
     return data
 
@@ -463,6 +479,13 @@ def devvm(args, **kw):
     # Without devvm's "Next:" hints: create and add run the next step themselves (uellue-bot/werkstatt#46;
     # a devvm before the setting ignores it)
     return run(["devvm", *args], child_env(DEVVM_NEXT_HINTS="0"), **kw)
+
+
+def devvm_or_stop(args, what):
+    """devvm run with args; a status other than 0 stops with that status."""
+    proc = devvm(args)
+    if proc.returncode != 0:
+        raise Stop(f"devvm {what} ended with status {proc.returncode}.", proc.returncode)
 
 
 # --- init -----------------------------------------------------------------------------------------
@@ -587,8 +610,7 @@ def typed_principal(bots):
             say(f"[principal-login] GitHub knows no account {login}; type it again.")
             continue
         if status != 200 or not isinstance(data, dict):
-            message = data.get("message", "") if isinstance(data, dict) else ""
-            raise Stop(f"GitHub answered {status} {shown(message)} for {USERS}{login}. Nothing was written.")
+            raise Stop(f"GitHub answered {status} {shown(message_of(data))} for {USERS}{login}. Nothing was written.")
         number = account_number(data)
         if number is None:
             raise Stop(f"GitHub's answer for {USERS}{login} holds no account number (id: {shown(data.get('id'))}). "
@@ -601,11 +623,9 @@ def typed_principal(bots):
             say(f"[principal-login] {login} (account number {number}) is the bot's account, not yours; type your own.")
             continue
         login = shown(data["login"])
-        try:
-            confirm("principal", f"GitHub knows the account {login}. Texts of this account will count as the "
-                    "principal's for werkstatt-read, so it must be your own. Take it?")
-        except Stop:
-            raise Stop("Stopped at [principal]. Nothing was written, and the token was not kept.")
+        confirm("principal", f"GitHub knows the account {login}. Texts of this account will count as the "
+                "principal's for werkstatt-read, so it must be your own. Take it?",
+                "Nothing was written, and the token was not kept.")
         return login, number
 
 
@@ -634,8 +654,7 @@ def check_dependencies():
     else:
         # Without any GIT_* variable: GIT_DIR or GIT_WORK_TREE would give devvm's git rev-parse a project,
         # whose .devvm/ devvm would then run (review of the field-test fixes, finding 2)
-        env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
-        proc = run(["devvm", "ls", "-a"], env, cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
+        proc = run(["devvm", "ls", "-a"], child_env_without_git(), cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
                    timeout=API_TIMEOUT)
         devvm_ready = proc.returncode == 0
         if not devvm_ready:
@@ -817,11 +836,6 @@ class Repo:
         self.rules = None
         self.limit_line = None
 
-    @property
-    def tag(self):
-        """How a question names the repository's steps: by its fork, once known."""
-        return self.fork_full or self.up_full
-
 
 def resolve(source, bot_login):
     """(remote, commit) of https://github.com/OWNER/REPO@REF, the commit a full id; git ls-remote on the
@@ -843,9 +857,8 @@ def resolve(source, bot_login):
 def find_commit(remote, ref):
     """(commit, None, None) of the branch or tag ref of remote, by git ls-remote on the workstation, the commit
     a full id; else (None, what, reason), what being "repository" or "ref"."""
-    env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
-    env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_ASKPASS="/bin/false")
+    env = child_env_without_git(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                                GIT_ASKPASS="/bin/false")
     proc = run(["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "ls-remote", "--",
                 remote, f"refs/heads/{ref}", f"refs/tags/{ref}"], env, stdin=subprocess.DEVNULL,
                capture_output=True, timeout=API_TIMEOUT)
@@ -863,6 +876,10 @@ def find_commit(remote, ref):
         if name in found:
             return found[name], None, None
     return None, "ref", f"{remote} has no branch or tag {shown(ref)}"
+
+
+INVITATION_OPEN = ("The invitation is open; the limit comes after it is accepted (with the limit set and the "
+                   "invitation open, your own comments on the fork would be shut out).")
 
 
 class Create:
@@ -945,7 +962,7 @@ class Create:
         if name and not name_why(name):
             self.name = name
         else:
-            default_name = name or (UPSTREAM.fullmatch(upstream).group(2) if upstream and not upstream_why(upstream) else None)
+            default_name = name or (repo_name(upstream) if upstream and not upstream_why(upstream) else None)
             if default_name and name_why(default_name):
                 default_name = None
             self.name = ask("name", "The machine's name", default_name, name_why)
@@ -1039,9 +1056,7 @@ class Create:
         path = self.claude_token
         say(f"[delete-claude-token] The Claude token is now in {self.name}, in ~/.config/werkstatt/claude-oauth-token "
             "there (mode 600), and in the machine's later snapshots.")
-        print(f"[delete-claude-token] Delete {shown(path)} on this workstation, which is no longer needed? [y/N] ",
-              end="", flush=True)
-        if read_line().strip() != "y":
+        if not yes("delete-claude-token", f"Delete {shown(path)} on this workstation, which is no longer needed?"):
             say(f"[delete-claude-token] {shown(path)} stays.")
             return
         try:
@@ -1104,14 +1119,13 @@ class Create:
                 raise Stop(same_name_why(seen[key].upstream, r.upstream))
             seen[key] = r
 
-    def ask_rules(self, r, default=None):
+    def ask_rules(self, r):
         """[rules OWNER/REPO]: whether the repository's CLAUDE.md is placed as rules of the sessions;
         default yes when GitHub names your account number as its owner, else no (decision 10)."""
-        if default is None:
-            default = "yes" if r.owner_id == self.me_id else "no"
-        whose = "yours" if r.owner_id == self.me_id else "not yours"
+        mine = r.owner_id == self.me_id
+        whose = "yours" if mine else "not yours"
         answer = ask(f"rules {r.up_full}", f"Place the CLAUDE.md of {r.up_full} ({whose}) as rules of every session "
-                     "in the machine, yes or no", default,
+                     "in the machine, yes or no", "yes" if mine else "no",
                      lambda v: None if v in ("yes", "no") else "yes or no")
         r.rules = answer == "yes"
 
@@ -1180,11 +1194,7 @@ class Create:
         if not found:
             raise Stop(f"GitHub shows you no invitation to {r.fork_full}; accept it in the browser, then run the "
                        "same command again.")
-        try:
-            confirm(accept, f"Accept the invitation to {r.fork_full}, as {self.me}?")
-        except Stop:
-            raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
-                       "the limit set and the invitation open, your own comments on the fork would be shut out).")
+        confirm(accept, f"Accept the invitation to {r.fork_full}, as {self.me}?", INVITATION_OPEN)
         ok(gh_api("principal", f"user/repository_invitations/{found[0]['id']}", "PATCH"), "the acceptance")
         self.made = True
         self.exists[-1] = f"{self.me} a collaborator of {r.fork_full}"
@@ -1196,11 +1206,7 @@ class Create:
         say(f"[{accept}] Your own gh is not logged in: open {link} in your own browser, logged in as {self.me}, "
             "and accept the invitation there.")
         while True:
-            try:
-                confirm(accept, f"Is the invitation to {r.fork_full} accepted, as {self.me}?")
-            except Stop:
-                raise Stop(f"Stopped at [{accept}]. The invitation is open; the limit comes after it is accepted (with "
-                           "the limit set and the invitation open, your own comments on the fork would be shut out).")
+            confirm(accept, f"Is the invitation to {r.fork_full} accepted, as {self.me}?", INVITATION_OPEN)
             status, _, _ = gh_api("bot", f"repos/{r.fork_full}/collaborators/{self.me}")
             if status == 204:
                 break
@@ -1219,9 +1225,7 @@ class Create:
                             f"{shown(current.get('expires_at'))}")
             say(f"[{tag}] GitHub reports the limit {shown(current.get('limit'))} on {r.fork_full} until "
                 f"{shown(current.get('expires_at'))}.")
-            print(f"[{tag}] Set a new limit for six months from now, as {self.bot}? (n keeps this one) [y/N] ",
-                  end="", flush=True)
-            if read_line().strip() != "y":
+            if not yes(tag, f"Set a new limit for six months from now, as {self.bot}? (n keeps this one)"):
                 say(f"[{tag}] The current limit stays.")
                 self.exists.append(f"the limit on comments on {r.fork_full}")
                 return
@@ -1384,9 +1388,7 @@ class Create:
             return
         confirm("machine", f"Make the agent machine: devvm -n {self.name} create --agent --from {self.upstream}, "
                 "on this workstation?")
-        proc = devvm(["-n", self.name, "create", "--agent", "--from", self.upstream])
-        if proc.returncode != 0:
-            raise Stop(f"devvm create ended with status {proc.returncode}.", proc.returncode)
+        devvm_or_stop(["-n", self.name, "create", "--agent", "--from", self.upstream], "create")
         self.made = True
         self.exists.append(f"the agent machine {self.name}")
 
@@ -1397,9 +1399,7 @@ class Create:
             say(f"[{tag}] ~/{r.repo} of {r.up_full} is in {self.name} (devvm -n {self.name} status): done.")
             return
         confirm(tag, f"Clone {r.up_full} into {self.name}: devvm -n {self.name} add-work {r.upstream}?")
-        proc = devvm(["-n", self.name, "add-work", r.upstream])
-        if proc.returncode != 0:
-            raise Stop(f"devvm add-work ended with status {proc.returncode}.", proc.returncode)
+        devvm_or_stop(["-n", self.name, "add-work", r.upstream], "add-work")
         self.made = True
         self.cloned.add(one_form(r.upstream))
         self.exists.append(f"~/{r.repo} in {self.name}")
@@ -1443,9 +1443,7 @@ class Create:
         confirm("enrol", f"Run the enrolment with {len(self.repos)} repositor{'y' if len(self.repos) == 1 else 'ies'}: "
                 f"devvm {shlex.join(args)}?")
         self.write_machine_params(text)
-        proc = devvm(args)
-        if proc.returncode != 0:
-            raise Stop(f"devvm setup-dev ended with status {proc.returncode}.", proc.returncode)
+        devvm_or_stop(args, "setup-dev")
         self.made = True
         if self.claude_token:
             self.offer_to_delete_claude_token()
@@ -1610,7 +1608,7 @@ def create(argv):
     settings = settings_checked()
     c = Create(settings)
     c.added = given["--add-repo"]
-    c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
+    c.name, c.upstream, c.claude_token = name or "", upstream or "", token_file
     c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
     c.source = c.given[2]
     c.source_given = source is not None
@@ -1758,8 +1756,7 @@ def version():
     ancestor of it) or a candidate, from local refs only: the release werkstatt-update took last, else
     origin/stable as a first install fetched it. No network."""
     clone = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    env = child_env_without_git(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
 
     def git(*args):
         return run(["git", "-C", clone, *args], env, stdin=subprocess.DEVNULL, capture_output=True,
