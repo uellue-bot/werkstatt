@@ -11,10 +11,11 @@ Sets up agent machines for Werkstatt from the workstation.
   werkstatt add       bring one more repository into an existing agent machine
 
 Every parameter shows its default (Enter keeps it); every step says what it does and as
-which account, and asks [y/N]: only y goes on. Nothing is deleted; after a stop, run the
-same command again and it goes on.
+which account, and asks [y/N]: only y goes on. Nothing is deleted (but the Claude token's file
+at y); after a stop, run the same command again and it goes on.
 
   werkstatt init --help, create --help, add --help: what each does.
+  werkstatt --version: the commit it runs from, its date, and whether it is a release.
 First: werkstatt init
 """
 import datetime
@@ -32,12 +33,15 @@ import urllib.parse
 
 HELP_INIT = """werkstatt init
 
-Takes the bot's administrative token and writes Werkstatt's settings. [bot-token]: it prints
-a link to GitHub's form for a classic token with the scope repo; open it in the browser
-profile logged in as the bot, make the token and paste it (not shown). The token must be the
+First it checks git, gh, curl, devvm and devvm's own prerequisites (devvm ls -a), lists what is
+missing with the commands to install it, and stops without writing; a missing Claude Code is
+only named. Then it takes the bot's administrative token and writes the settings. [bot-token]:
+it prints a link to GitHub's form for a classic token with the scope repo; open it in the
+browser profile logged in as the bot, make the token and paste it (not shown). The token must be the
 bot's and have exactly the scope repo, nothing more; a fine-grained token is refused.
-Then it asks, each with a default: the bot's login, number, name and address (from GitHub),
-your login and number (from your own gh login), and the Werkstatt version to enrol
+Then it asks, each with a default: the bot's login, name and address (from GitHub), your
+login (from your own gh login), and the Werkstatt version to enrol; the account numbers are
+looked up on GitHub and kept, not asked
 (https://github.com/OWNER/REPO@REF). Without your gh login it asks [principal-login], looks it up
 on GitHub (curl, no token) and asks [principal] y: a weaker check, as a typed name proves nothing.
 At [init] y it writes ~/.config/werkstatt/bot-token
@@ -53,19 +57,21 @@ HELP_CREATE = """werkstatt create [-n NAME] --from https://github.com/OWNER/REPO
                  [--werkstatt https://github.com/OWNER/REPO@REF] [--claude-token-file FILE]
 
 --from names the primary repository, whose .devvm/ defines the machine; --add-repo each further
-public repository (upstream), cloned only. Asks [name] [from] [werkstatt] [claude-token], then
+public repository (upstream), cloned only. Asks [name] [from] [werkstatt] [claude-token] where
+no option gives the value, shows them all, then
 [rules OWNER/REPO] per repository: its CLAUDE.md as rules of the sessions (default yes for your
 own repositories, no for others'). Each step asked [y/N], per repository: as the bot [fork] it
 to BOT/REPO, [issues] on, [invite] you, as you [accept], as the bot [limit] comments and make
 the [label] idea. [token]: a link to GitHub's form for the machine's one token (open it as the
 bot, choose "Only select repositories" and every fork listed), then paste it (not shown);
 [machine] devvm create --agent --from, [add-work] per added repository, [enrol] devvm
-setup-dev, [token-in] the token into the machine; then werkstatt-done runs there.
+setup-dev, then [delete-claude-token] offers to delete the Claude token's file (y deletes),
+[token-in] the token into the machine; then werkstatt-done runs there.
 Without your own gh login, [accept] prints the invitation's link for your browser; after y the
 bot checks that you are a collaborator of the fork, and asks again until you are.
 Two repositories of one name are refused; several machines may work on one repository, each
-with its own name. A step found done is said and not asked. Nothing is deleted: run the same
-command again to go on. Not checked: the token's reach beyond the forks.
+with its own name. A step found done is said and not asked. Nothing else is deleted: run the
+same command again to go on. Not checked: the token's reach beyond the forks.
 
 Next: devvm -n NAME ssh, then werkstatt-claude
 """
@@ -448,6 +454,17 @@ def check_with(pattern, what):
     return lambda v: None if pattern.fullmatch(v) else f"not {what}; type it again"
 
 
+def login_of(account_login, whose):
+    """A check that a typed login is the account's looked up, letters compared without case: another login
+    would be stored with this account's number (review of the field-test fixes, finding 3)."""
+    def why(v):
+        if v.lower() == account_login.lower():
+            return None
+        return (f"{shown(v)} is not {whose}, which is {account_login}; Enter takes {account_login}, or make the "
+                "token or the gh login with the other account")
+    return why
+
+
 def check_name(v):
     if not v or len(v) > 100 or any(ord(c) < 32 or ord(c) == 127 or c == "'" for c in v):
         return "a name of 1 to 100 characters, no control character and no '; type it again"
@@ -579,11 +596,52 @@ def typed_principal(bots):
             continue
         login = shown(data["login"])
         try:
-            confirm("principal", f"GitHub names {login} account number {number}. Texts of this account will count "
-                    "as the principal's for werkstatt-read, so it must be your own. Take it?")
+            confirm("principal", f"GitHub knows the account {login}. Texts of this account will count as the "
+                    "principal's for werkstatt-read, so it must be your own. Take it?")
         except Stop:
             raise Stop("Stopped at [principal]. Nothing was written, and the token was not kept.")
         return login, number
+
+
+# devvm's first install, as the README's "First install, once, by hand" has it
+DEVVM_INSTALL = ("git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm\n"
+                 "    git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable\n"
+                 "    ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm")
+
+
+def check_dependencies():
+    """What init and create need on the workstation, all named in one go before init's first question, each
+    with the command that installs it on Debian; a stop when one is missing (the principal, 2026-12-07,
+    uellue-bot/werkstatt#38: "Generally, `werkstatt init` should check for all dependencies being in place,
+    first"). devvm's own prerequisites (libvirt, the group libvirt, devvm setup) are what devvm reports:
+    devvm ls -a checks them before it lists anything, and it runs in / so that no project's .devvm/ is read.
+    A missing Claude Code is only named: "some Claude somewhere will be needed to create the token --
+    doesn't have to be on that machine." (the principal, the same day)."""
+    missing = []
+    packages = [name for name in ("git", "gh", "curl") if not shutil.which(name)]
+    if packages:
+        missing.append(f"{', '.join(packages)}: sudo apt install {' '.join(packages)}")
+    if not shutil.which("devvm"):
+        missing.append("devvm, after git (its own prerequisites are checked once it is installed):\n    "
+                       + DEVVM_INSTALL)
+    else:
+        # Without any GIT_* variable: GIT_DIR or GIT_WORK_TREE would give devvm's git rev-parse a project,
+        # whose .devvm/ devvm would then run (review of the field-test fixes, finding 2)
+        env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
+        proc = run(["devvm", "ls", "-a"], env, cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
+                   timeout=API_TIMEOUT)
+        if proc.returncode != 0:
+            said = (proc.stderr + proc.stdout)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
+            missing.append("devvm's own prerequisites, as devvm ls -a reports them:\n"
+                           + "\n".join("    " + shown(line, 1000) for line in said[:40]))
+    if not shutil.which("claude"):
+        say("Claude Code is not installed here. It is needed somewhere to make the Claude token that create asks "
+            "for (claude setup-token), on this or another machine; create can also go on without the token.")
+    if missing:
+        say("werkstatt init needs, and did not find:")
+        for item in missing:
+            say(f"- {item}")
+        raise Stop("Nothing was written. Install what is missing, then run werkstatt init again.")
 
 
 def init(argv):
@@ -593,6 +651,7 @@ def init(argv):
     if argv:
         print(f"werkstatt init takes no arguments, got: {' '.join(argv)}", file=sys.stderr)
         return 2
+    check_dependencies()
     p = paths()
     refuse_links(p)
     old = read_settings(p["site"]) if os.path.exists(p["site"]) else {}
@@ -607,20 +666,24 @@ def init(argv):
     bot_login, bot_id = shown(bot.get("login", "")), str(bot["id"])
     email = bot.get("email") or f"{bot_id}+{bot_login}@users.noreply.github.com"
     new = {}
-    new["WERKSTATT_BOT_LOGIN"] = ask("bot-login", "The bot's GitHub login", bot_login,
-                                     check_with(LOGIN, "a GitHub login"))
-    new["WERKSTATT_BOT_ID"] = ask("bot-id", "The bot's account number", bot_id,
-                                  check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+    # The account numbers come from GitHub and are kept, never asked (the principal, 2026-12-07,
+    # uellue-bot/werkstatt#35: "GitHub account number we don't need to confirm with the user, I cannot
+    # really check that. The name counts")
+    ask("bot-login", "The bot's GitHub login", bot_login,
+        login_of(bot_login, "the token's account"))
+    new["WERKSTATT_BOT_LOGIN"] = bot_login   # as GitHub spells it
+    new["WERKSTATT_BOT_ID"] = bot_id
     new["WERKSTATT_BOT_NAME"] = ask("bot-name", "The bot's name for git commits",
                                     old.get("WERKSTATT_BOT_NAME") or shown(bot.get("name") or bot_login), check_name)
     new["WERKSTATT_BOT_EMAIL"] = ask("bot-email", "The bot's address for git commits",
                                      old.get("WERKSTATT_BOT_EMAIL") or shown(email),
                                      check_with(EMAIL, "an address such as egg@example.org"))
     if me is not None:
-        new["WERKSTATT_PRINCIPAL_LOGIN"] = ask("principal-login", "Your GitHub login (the principal)",
-                                               shown(me.get("login", "")), check_with(LOGIN, "a GitHub login"))
-        new["WERKSTATT_PRINCIPAL_ID"] = ask("principal-id", "Your account number", str(me["id"]),
-                                            check_with(re.compile(r"[0-9]{1,15}"), "a number"))
+        my_login = shown(me.get("login", ""))
+        ask("principal-login", "Your GitHub login (the principal)", my_login,
+            login_of(my_login, "the account your own gh is logged in with"))
+        new["WERKSTATT_PRINCIPAL_LOGIN"] = my_login
+        new["WERKSTATT_PRINCIPAL_ID"] = str(me["id"])
     else:
         login, number = typed_principal([(bot_login, bot["id"]),
                                          (new["WERKSTATT_BOT_LOGIN"], int(new["WERKSTATT_BOT_ID"]))])
@@ -760,6 +823,8 @@ class Create:
         self.repos = []        # Repo per repository of the machine, the primary first
         self.cloned = set()    # added upstreams devvm lists as cloned, in one form
         self.principal_gh = True   # your own gh is logged in as the principal (check_accounts)
+        self.source_given = False  # --werkstatt was given, so [werkstatt] is not asked
+        self.claude_token_id = None   # (device, inode) of the Claude token's file chosen
 
     def command(self):
         cmd = ["werkstatt", "create", "-n", self.name, "--from", self.upstream]
@@ -817,28 +882,121 @@ class Create:
         def name_why(v):
             return None if VM_NAME.fullmatch(v) else "a machine's name: letters, digits, _ . -, starting with a letter or digit"
 
-        def token_file_why(v):
-            if not v:
-                return None
-            if not os.path.isfile(v) or not os.access(v, os.R_OK):
-                return f"cannot read the file {shown(v)}"
-            if os.stat(v).st_mode & 0o077:
-                return f"{shown(v)} can be read by others: chmod 600 it, or give another file"
-            return None
-        default_name = name or (UPSTREAM.fullmatch(upstream).group(2) if upstream and not upstream_why(upstream) else None)
-        if default_name and name_why(default_name):
-            default_name = None
-        self.name = ask("name", "The machine's name", default_name, name_why)
-        self.upstream = ask("from", "The upstream, an existing public repository", upstream, upstream_why)
+        # A value given as an option is not asked again (the principal, 2026-12-07, uellue-bot/werkstatt#36:
+        # "VM name and upstream repo doesn't need to be repeated."); the summary below shows it
+        if name and not name_why(name):
+            self.name = name
+        else:
+            default_name = name or (UPSTREAM.fullmatch(upstream).group(2) if upstream and not upstream_why(upstream) else None)
+            if default_name and name_why(default_name):
+                default_name = None
+            self.name = ask("name", "The machine's name", default_name, name_why)
+        if upstream and not upstream_why(upstream):
+            self.upstream = upstream
+        else:
+            self.upstream = ask("from", "The upstream, an existing public repository", upstream, upstream_why)
         remote, commit = resolve(source, self.bot)
-        self.source = ask("werkstatt", f"The Werkstatt version (= {remote} at {commit})", source,
-                          lambda v: None if SOURCE.fullmatch(v) else "not https://github.com/OWNER/REPO@REF")
-        if self.source != source:
-            remote, commit = resolve(self.source, self.bot)
-            say(f"[werkstatt] {self.source} is {remote} at {commit}")
+        if self.source_given:
+            self.source = source
+        else:
+            self.source = ask("werkstatt", f"The Werkstatt version (= {remote} at {commit})", source,
+                              lambda v: None if SOURCE.fullmatch(v) else "not https://github.com/OWNER/REPO@REF")
+            if self.source != source:
+                remote, commit = resolve(self.source, self.bot)
+                say(f"[werkstatt] {self.source} is {remote} at {commit}")
         self.remote, self.commit = remote, commit
-        self.claude_token = ask("claude-token", "The Claude token's file (Enter: none; the enrolment says how to hand one over)",
-                                claude_token, token_file_why) or None
+        self.claude_token = self.claude_token_file(claude_token)
+        say()
+        say(f"Machine:      {self.name}")
+        say(f"Upstream:     {self.upstream}")
+        for url in self.added:
+            say(f"Added:        {url}")
+        say(f"Werkstatt:    {self.source} = {self.remote} at {self.commit}")
+        say(f"Claude token: {self.claude_token or 'none'}")
+        say()
+
+    def claude_token_file(self, given):
+        """The path of the Claude token's file, or None: --claude-token-file when it can be used, else asked.
+        ~ and ~/ at the start are expanded; a file others can read is made yours only on y or Enter, else
+        another file is asked for (the principal, 2026-12-07, uellue-bot/werkstatt#39: "Yes, offering to make
+        it readable for user only is friendlier")."""
+        value, told = given, False
+        while True:
+            if value is None:
+                if not told:
+                    # What the token is for, where it comes from, and what Enter leads to (the principal,
+                    # 2026-12-07, uellue-bot/werkstatt#37: "The claude auth prompt I am at right now is cryptic")
+                    say("[claude-token] The machine's Claude Code logs in with a Claude token. To make one, run "
+                        "claude setup-token on any machine with Claude Code, logged in to the Claude account this "
+                        "machine is to use, outside any recording (it prints the token), and put the token into a "
+                        "file.")
+                    say("[claude-token] Enter goes on without it; werkstatt-claude in the machine then names the "
+                        "command that hands it over later.")
+                    told = True
+                value = ask("claude-token", "Path of the file with the Claude token (Enter: none for now)")
+                if not value:
+                    return None
+            path = os.path.expanduser(value) if value == "~" or value.startswith("~/") else value
+            why = self.open_claude_token_file(path)
+            if why is None:
+                return path
+            say(f"[claude-token] {'--claude-token-file: ' if value is given else ''}{why}")
+            value = None
+
+    def open_claude_token_file(self, path):
+        """None when path is a regular file, not a link, that this user can read, then only this user (chmod
+        600 on y or Enter, through the open descriptor); else the reason. Its device and inode are kept, so
+        that only this file is ever deleted (review of the field-test fixes, finding 1)."""
+        try:
+            if stat.S_ISLNK(os.lstat(path).st_mode):
+                return f"{shown(path)} is a symbolic link; give the file itself"
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            return f"cannot read the file {shown(path)}"
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            return f"cannot read the file {shown(path)}"
+        with os.fdopen(fd, "rb") as f:
+            try:
+                f.read(1)
+            except OSError:
+                return f"cannot read the file {shown(path)}"
+            if st.st_mode & 0o077:
+                print(f"[claude-token-mode] {shown(path)} can be read by others. Make it readable for you only "
+                      "(chmod 600)? [Y/n] ", end="", flush=True)
+                if read_line().strip() not in ("", "y", "Y"):
+                    return f"{shown(path)} can be read by others; give another file"
+                try:
+                    os.fchmod(f.fileno(), 0o600)
+                except OSError as e:
+                    return f"cannot chmod 600 {shown(path)}: {shown(e.strerror)}"
+            self.claude_token_id = (st.st_dev, st.st_ino)
+        return None
+
+    def offer_to_delete_claude_token(self):
+        """After the enrolment has the Claude token: delete its file on the workstation? (the principal,
+        2026-12-07, uellue-bot/werkstatt#39: "it would be nice to offer deleting the file. In many cases it will
+        just be a temporary file.")"""
+        path = self.claude_token
+        say(f"[delete-claude-token] The Claude token is now in {self.name}, in ~/.config/werkstatt/claude-oauth-token "
+            "there (mode 600), and in the machine's later snapshots.")
+        print(f"[delete-claude-token] Delete {shown(path)} on this workstation, which is no longer needed? [y/N] ",
+              end="", flush=True)
+        if read_line().strip() != "y":
+            say(f"[delete-claude-token] {shown(path)} stays.")
+            return
+        try:
+            st = os.lstat(path)
+            if stat.S_ISLNK(st.st_mode) or (st.st_dev, st.st_ino) != self.claude_token_id:
+                say(f"[delete-claude-token] {shown(path)} is not the file chosen at [claude-token] any more; it stays.")
+                return
+            os.unlink(path)
+        except OSError as e:
+            say(f"[delete-claude-token] Cannot delete {shown(path)}: {shown(e.strerror)}; it stays.")
+            return
+        self.claude_token = None   # a second start enrols without it; the machine keeps its token
+        say(f"[delete-claude-token] {shown(path)} deleted.")
 
     def look_up(self, r):
         status, _, data = gh_api("bot", f"repos/{r.up_full}")
@@ -1030,16 +1188,19 @@ class Create:
         # point 3); names compare without case, as GitHub's do. On a fork of more than 100 labels the
         # question may come, and GitHub's answer 422 then says that the label exists.
         labels = ok(gh_api("bot", f"repos/{r.fork_full}/labels?per_page=100"), "the labels") or []
+        # The wording says what the label is for and that no issue is opened (the principal, 2026-12-07,
+        # uellue-bot/werkstatt#40: "I thought it was picking up an issue to implement.")
         if any(isinstance(lb, dict) and str(lb.get("name", "")).lower() == LABEL for lb in labels):
-            say(f"[{tag}] The label {LABEL} exists on {r.fork_full}: done.")
+            say(f'[{tag}] The label "{LABEL}" exists in {r.fork_full}: done.')
         else:
-            confirm(tag, f"Make the label {LABEL} on {r.fork_full}, as {self.bot}?")
+            confirm(tag, f'Create the label "{LABEL}" in {r.fork_full}, for parking ideas as issues later; only the '
+                    f"label is made, no issue is opened. Create it, as {self.bot}?")
             status, _, data = gh_api("bot", f"repos/{r.fork_full}/labels", "POST", [("-f", f"name={LABEL}")])
             if status == 422:
-                say(f"[{tag}] The label {LABEL} exists on {r.fork_full}.")
+                say(f'[{tag}] The label "{LABEL}" exists in {r.fork_full}.')
             else:
                 ok((status, None, data), "the label")
-                say(f"[{tag}] The label {LABEL} made on {r.fork_full}.")
+                say(f'[{tag}] The label "{LABEL}" made in {r.fork_full}; no issue was opened.')
             self.made = True
         self.exists.append(f"the label {LABEL} on {r.fork_full}")
 
@@ -1222,6 +1383,8 @@ class Create:
         if proc.returncode != 0:
             raise Stop(f"devvm setup-dev ended with status {proc.returncode}.", proc.returncode)
         self.made = True
+        if self.claude_token:
+            self.offer_to_delete_claude_token()
 
     def step_token_in(self):
         confirm("token-in", f"Send the token into {self.name} on standard input, for gh auth login there?")
@@ -1386,6 +1549,7 @@ def create(argv):
     c.name, c.upstream, c.source, c.claude_token = name or "", upstream or "", source or "", token_file
     c.given = (name, upstream, source or settings["WERKSTATT_ENROL_SOURCE"], token_file)
     c.source = c.given[2]
+    c.source_given = source is not None
     return run_steps(c)
 
 
@@ -1524,6 +1688,38 @@ def add(argv):
     return run_steps(c)
 
 
+def version():
+    """werkstatt --version (uellue-bot/werkstatt#34): the commit of the clone the command runs from, its date,
+    and whether it is a release as werkstatt-update --status judges it (HEAD the tip of stable of origin or an
+    ancestor of it) or a candidate, from local refs only: the release werkstatt-update took last, else
+    origin/stable as a first install fetched it. No network."""
+    clone = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+    def git(*args):
+        return run(["git", "-C", clone, *args], env, stdin=subprocess.DEVNULL, capture_output=True,
+                   timeout=API_TIMEOUT)
+    head = git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.decode("ascii", "replace").strip()
+    if not FULL_ID.fullmatch(head):
+        raise Stop(f"{clone} is not a git clone with a commit checked out; werkstatt --version cannot tell.")
+    date = shown(git("log", "-1", "--format=%cs", head).stdout.decode("ascii", "replace").strip())
+    stable = None
+    for ref in ("refs/werkstatt-update/release", "refs/remotes/origin/stable"):
+        out = git("rev-parse", "--verify", "--quiet", ref + "^{commit}").stdout.decode("ascii", "replace").strip()
+        if FULL_ID.fullmatch(out):
+            stable = out
+            break
+    where = "as this clone last fetched it; werkstatt-update --status asks GitHub"
+    if stable is None:
+        say(f"werkstatt {head} of {date}; whether it is a release is not known: the clone holds no stable of origin")
+    elif git("merge-base", "--is-ancestor", head, stable).returncode == 0:
+        say(f"werkstatt {head} of {date}, a release: on stable of origin ({where})")
+    else:
+        say(f"werkstatt {head} of {date}, a candidate: not on stable of origin ({where})")
+    return 0
+
+
 def main(argv):
     # No core file of werkstatt or its children can hold a pasted token (review of w1, finding 5)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -1531,6 +1727,11 @@ def main(argv):
         print(__doc__, end="")
         return 0 if argv else 2
     try:
+        if argv[0] == "--version":
+            if argv[1:]:
+                print("werkstatt --version takes no arguments.", file=sys.stderr)
+                return 2
+            return version()
         if argv[0] == "init":
             return init(argv[1:])
         if argv[0] == "create":

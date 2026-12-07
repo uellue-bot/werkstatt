@@ -36,7 +36,7 @@ _NOW = datetime.datetime.now(datetime.timezone.utc)
 ENDS = (_NOW + datetime.timedelta(days=29)).strftime("%Y-%m-%d %H:%M:%S UTC")
 ENDS_LATE = (_NOW + datetime.timedelta(days=60)).strftime("%Y-%m-%d %H:%M:%S UTC")
 # A question carries its name, and for a step of one repository the repository: [fork egg-bot/lib]
-PROMPT = re.compile(r"\[([a-z-]+)(?: ([A-Za-z0-9._/-]+))?\][^\n]*(?:\[y/N\] |: )$")
+PROMPT = re.compile(r"\[([a-z-]+)(?: ([A-Za-z0-9._/-]+))?\][^\n]*(?:\[y/N\] |\[Y/n\] |: )$")
 
 SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BOT_NAME='Egg Bot'\n"
             "WERKSTATT_BOT_EMAIL='222+egg-bot@users.noreply.github.com'\nWERKSTATT_PRINCIPAL_LOGIN='me'\n"
@@ -44,9 +44,11 @@ SETTINGS = ("WERKSTATT_BOT_LOGIN='egg-bot'\nWERKSTATT_BOT_ID='222'\nWERKSTATT_BO
 
 ALL_YES = {"name": "", "from": "", "werkstatt": "", "claude-token": "", "rules": "", "fork": "y", "issues": "y",
            "invite": "y", "accept": "y", "limit": "y", "label": "y", "token": GOOD, "machine": "y",
-           "add-work": "y", "enrol": "y", "token-in": "y"}
-# [rules] is asked per repository since change w2-several-repositories (decision 10)
-CREATE_ORDER = ["name", "from", "werkstatt", "claude-token", "rules", "fork", "issues", "invite", "accept", "limit",
+           "add-work": "y", "enrol": "y", "token-in": "y", "delete-claude-token": ""}
+# [rules] is asked per repository since change w2-several-repositories (decision 10). [name] and [from]
+# are not asked when -n and --from give them (the principal, 2026-12-07, issue 36: "VM name and upstream
+# repo doesn't need to be repeated."), as the tests' create does
+CREATE_ORDER = ["werkstatt", "claude-token", "rules", "fork", "issues", "invite", "accept", "limit",
                 "label", "token", "machine", "enrol", "token-in"]
 STEPS_FROM = CREATE_ORDER.index("fork")
 
@@ -312,8 +314,10 @@ class Settings(Base):
 
 class Init(Base):
 
-    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
-                "principal-login": "", "principal-id": "", "enrol-source": "", "init": "y"}
+    # No question about account numbers (the principal, 2026-12-07, issue 35: "GitHub account number we
+    # don't need to confirm with the user, I cannot really check that. The name counts")
+    INIT_YES = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
+                "principal-login": "", "enrol-source": "", "init": "y"}
 
     def init(self, answers=None, **kw):
         a = dict(self.INIT_YES)
@@ -365,6 +369,21 @@ class Init(Base):
         self.assertIn("repo", s.out)   # the scopes GitHub reports for the token
         self.assertEqual(s.asked, list(self.INIT_YES))
         self.assertFalse([r for r in self.calls("gh") if r["args"][:1] == ["auth"]])
+
+    def test_no_question_about_account_numbers(self):
+        # Issue 35: the numbers are looked up and kept, never asked
+        for state in ("me", None):
+            self.set_state(base_state())
+            self.change_state(lambda st: st.update(principal_gh=state))
+            answers = dict(self.INIT_YES, **({} if state else {"principal-login": "me", "principal": "y"}))
+            s = Session(self, ["init"], answers)
+            self.assertEqual(s.status, 0, s.out)
+            self.assertNotIn("bot-id", s.asked)
+            self.assertNotIn("principal-id", s.asked)
+            with open(os.path.join(self.conf, "site.env")) as f:
+                site = f.read()
+            self.assertIn("WERKSTATT_BOT_ID='222'\n", site)
+            self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", site)
 
     def test_the_principals_own_account_is_refused_as_the_bot(self):
         s = self.init({"bot-token": [ME_TOKEN, ""]})
@@ -502,7 +521,7 @@ class InitWithoutTheirGh(Base):
     """init when the principal's own gh is not logged in: asks the login, looks it up without a login,
     confirms (the principal, 2026-12-05: "Can it not ask me for my GitHub username in that case?")."""
 
-    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-id": "", "bot-name": "", "bot-email": "",
+    TYPED = {"bot-token": ADMIN, "bot-login": "", "bot-name": "", "bot-email": "",
              "principal-login": "me", "principal": "y", "enrol-source": "", "init": "y"}
 
     def setUp(self):
@@ -524,12 +543,15 @@ class InitWithoutTheirGh(Base):
         self.assertEqual(s.asked, list(self.TYPED))
         self.assertIn("WERKSTATT_PRINCIPAL_LOGIN='me'\n", self.site())
         self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
-        # No default at [principal-login]; the weaker check is said; the confirmation names the number
-        # and what the account's texts count as
+        # No default at [principal-login]; the weaker check is said; the confirmation names the login
+        # only (issue 35) and what the account's texts count as
         self.assertRegex(s.out, r"\[principal-login\] Your GitHub login \(the principal\): ")
         self.assertIn("weaker", s.out)
         self.assertIn("gh auth login", s.out)
-        self.assertRegex(s.out, r"\[principal\][^\n]*me[^\n]*111[^\n]*werkstatt-read[^\n]*\[y/N\]")
+        self.assertRegex(s.out, r"\[principal\][^\n]*me[^\n]*werkstatt-read[^\n]*\[y/N\]")
+        confirmation = re.search(r"\[principal\][^\n]*?\[y/N\]", s.out).group(0)
+        self.assertNotIn("111", confirmation)
+        self.assertNotIn("number", confirmation)
         # One lookup, without a token, of GitHub's public answer for the login
         curls = self.calls("curl")
         self.assertEqual(len(curls), 1)
@@ -592,13 +614,22 @@ class InitWithoutTheirGh(Base):
                             ("--max-filesize", str(1024 * 1024))):
             self.assertEqual(args[args.index(flag) + 1], value, flag)
 
-    def test_the_bots_login_is_refused_by_login_alone(self):
-        # The bot's login typed at [bot-login] names an account with another number on GitHub
+    def test_a_typed_login_must_be_the_accounts(self):
+        # Review of the field-test fixes, finding 3: a login other than the account looked up would be stored
+        # with that account's number; it is refused, naming both (letters compare without case)
         self.change_state(lambda st: st["users"].update({"old-bot": {"id": 444}}))
-        s = self.typed({"bot-login": "old-bot", "principal-login": ["old-bot", "me"]})
+        s = self.typed({"bot-login": ["old-bot", "Egg-Bot"]})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("bot-login"), 2)
+        self.assertRegex(s.out, r"\[bot-login\][^\n]*old-bot[^\n]*egg-bot")
+        self.assertIn("WERKSTATT_BOT_ID='222'\n", self.site())
+        # With your gh logged in, [principal-login] likewise
+        self.set_state(base_state())
+        s = Session(self, ["init"], dict(Init.INIT_YES, **{"principal-login": ["someone", "ME"]}))
         self.assertEqual(s.status, 0, s.out)
         self.assertEqual(s.asked.count("principal-login"), 2)
-        self.assertIn("old-bot (account number 444) is the bot's account", s.out)
+        self.assertRegex(s.out, r"\[principal-login\][^\n]*someone[^\n]*me")
+        self.assertIn("WERKSTATT_PRINCIPAL_ID='111'\n", self.site())
 
     def test_github_names_another_login(self):
         # Review of 603b122, finding 3
@@ -643,6 +674,144 @@ class InitWithoutTheirGh(Base):
         self.assertEqual(s.asked, list(Init.INIT_YES))
         self.assertEqual(self.calls("curl"), [])
         self.assertNotIn("weaker", s.out)
+
+
+class InitChecksDependencies(Base):
+    """werkstatt init checks what init and create need before its first question (the principal, 2026-12-07,
+    issue 38: "Generally, `werkstatt init` should check for all dependencies being in place, first"; a missing
+    Claude Code: "Yes, it should name the mising Claude and point out that some Claude somewhere will be needed
+    to create the token -- doesn't have to be on that machine.")."""
+
+    def only_these(self, *names):
+        """A PATH of python3 and the stand-ins NAMES, and nothing else."""
+        folder = os.path.join(self.tmp, "only")
+        os.mkdir(folder)
+        os.symlink(sys.executable, os.path.join(folder, "python3"))
+        for name in names:
+            os.symlink(os.path.join(self.stubs, name), os.path.join(folder, name))
+        return {"PATH": folder}
+
+    def add_claude(self):
+        path = os.path.join(self.stubs, "claude")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(path, 0o755)
+
+    def test_everything_missing_is_listed_and_nothing_written(self):
+        s = Session(self, ["init"], {}, env_extra=self.only_these())
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        self.assertIn("sudo apt install git gh curl", s.out)
+        self.assertIn("git clone --no-checkout https://github.com/modama-rdm/devvm ~/.local/share/devvm", s.out)
+        self.assertIn("Claude Code", s.out)
+        self.assertIn("Nothing was written", s.out)
+        self.assertFalse(os.path.exists(self.conf))
+        self.assertEqual(self.records(), [])
+
+    def test_only_what_is_missing_is_named(self):
+        self.add_claude()
+        s = Session(self, ["init"], {}, env_extra=self.only_these("git", "devvm", "claude"))
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("sudo apt install gh curl", s.out)
+        self.assertNotIn("modama-rdm/devvm", s.out)
+        self.assertNotIn("Claude Code", s.out)
+        self.assertEqual(s.asked, [])
+
+    def test_devvms_own_report_is_shown(self):
+        self.add_claude()
+        hints = ["devvm needs libvirt, virt-install and qemu-img, which are not all installed (missing: virsh).",
+                 "    sudo apt install qemu-system-x86 libvirt-daemon-system virtinst virtiofsd",
+                 "then add dev to the libvirt group: sudo usermod -aG libvirt dev,"]
+        self.change_state(lambda st: st.update(devvm_missing=hints))
+        s = Session(self, ["init"], {})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertEqual(s.asked, [])
+        for line in hints:
+            self.assertIn(line.strip(), s.out)
+        self.assertFalse(os.path.exists(self.conf))
+        probe = [r for r in self.calls("devvm")]
+        self.assertEqual([r["args"] for r in probe], [["ls", "-a"]])
+        self.assertEqual(probe[0]["cwd"], "/")   # no project's .devvm/ is read
+        self.assertEqual(self.calls("gh"), [])
+
+    def test_the_probe_gets_no_git_variable(self):
+        # Review of the field-test fixes, finding 2: devvm finds its project with git rev-parse, which GIT_DIR
+        # and GIT_WORK_TREE would point at a project whose .devvm/ then runs
+        self.add_claude()
+        project = os.path.join(self.tmp, "project")
+        s = Session(self, ["init"], Init.INIT_YES, env_extra={"GIT_DIR": os.path.join(project, ".git"),
+                                                               "GIT_WORK_TREE": project, "GIT_CONFIG_GLOBAL": "/x"})
+        self.assertEqual(s.status, 0, s.out)
+        probe = [r for r in self.calls("devvm") if r["args"] == ["ls", "-a"]]
+        self.assertEqual(len(probe), 1)
+        self.assertEqual([k for k in probe[0]["env"] if k.startswith("GIT_")], [])
+
+    def test_a_missing_claude_code_is_named_and_init_goes_on(self):
+        s = Session(self, ["init"], Init.INIT_YES, env_extra=self.only_these("git", "gh", "curl", "devvm"))
+        self.assertEqual(s.status, 0, s.out)
+        before = s.out[:s.out.index("[bot-token]")]
+        self.assertIn("Claude Code", before)
+        self.assertIn("claude setup-token", before)
+        self.assertIn("another machine", before)
+        self.assertTrue(os.path.exists(os.path.join(self.conf, "site.env")))
+
+    def test_with_everything_in_place_nothing_is_said(self):
+        self.add_claude()
+        s = Session(self, ["init"], Init.INIT_YES)
+        self.assertEqual(s.status, 0, s.out)
+        self.assertTrue(s.out.startswith("[bot-token]"), s.out[:300])
+
+
+class Version(Base):
+    """werkstatt --version (issue 34): the commit it runs from, release or candidate as werkstatt-update
+    --status judges it, from local refs only, and the commit's date. A clone of two commits holds the
+    command under test; the machine's own git, no stand-in, and no network."""
+
+    def setUp(self):
+        super().setUp()
+        self.clone = os.path.join(self.tmp, "clone")
+        os.makedirs(os.path.join(self.clone, "bin"))
+        shutil.copy(SCRIPT, os.path.join(self.clone, "bin", "werkstatt"))
+        for n, date in ((1, "2026-12-01T10:00:00Z"), (2, "2026-12-02T10:00:00Z")):
+            if n == 1:
+                self.git("init", "-q", "-b", "main")
+                self.git("add", "bin/werkstatt")
+            self.git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty",
+                     "-m", str(n), env={"GIT_COMMITTER_DATE": date})
+        self.git("checkout", "-q", "--detach")
+        self.head = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args, env=None):
+        return subprocess.run(["git", "-C", self.clone, *args], check=True, capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin", "HOME": self.home, **(env or {})}).stdout
+
+    def version(self, *extra):
+        return subprocess.run([os.path.join(self.clone, "bin", "werkstatt"), "--version", *extra],
+                              capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin", "HOME": self.home, "LANG": "C.UTF-8"})
+
+    def test_a_release(self):
+        self.git("update-ref", "refs/remotes/origin/stable", "HEAD")
+        out = self.version()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(f"werkstatt {self.head}", out.stdout)
+        self.assertIn("2026-12-02", out.stdout)
+        self.assertIn("a release", out.stdout)
+        self.assertIn("werkstatt-update --status", out.stdout)
+        self.git("checkout", "-q", "--detach", "HEAD~1")   # an older release is a release too
+        self.assertIn("a release", self.version().stdout)
+
+    def test_a_candidate(self):
+        self.git("update-ref", "refs/remotes/origin/stable", "HEAD~1")
+        self.assertIn("a candidate", self.version().stdout)
+        self.git("update-ref", "refs/werkstatt-update/release", "HEAD")   # the release update took counts first
+        self.assertIn("a release", self.version().stdout)
+
+    def test_no_stable_branch(self):
+        self.assertIn("not known", self.version().stdout)
+
+    def test_no_arguments(self):
+        self.assertEqual(self.version("x").returncode, 2)
 
 
 class AdministrativeToken(Base):
@@ -740,7 +909,8 @@ class Steps(Base):
         with open(token_file, "w") as f:
             f.write("sk-ant-x\n")
         os.chmod(token_file, 0o600)
-        s = self.create({"name": "agent-2", "claude-token": token_file})
+        s = self.create({"name": "agent-2", "claude-token": token_file},
+                        args=["create", "--from", "https://github.com/me/project"])
         self.assertEqual(s.status, 0, s.out)
         st = self.state()
         self.assertIn("agent-2", st["vms"])
@@ -751,6 +921,56 @@ class Steps(Base):
         s = self.create(args=["create", "--from", "https://github.com/me/project"])
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("project", self.state()["vms"])
+        self.assertEqual(s.asked[:2], ["name", "werkstatt"])
+
+    def test_a_value_given_as_an_option_is_not_asked(self):
+        # Issue 36 (the principal, 2026-12-07): asked only for what was not given; the summary before the
+        # first act shows every value
+        token_file = os.path.join(self.tmp, "claude-token")
+        with open(token_file, "w") as f:
+            f.write("sk-ant-x\n")
+        os.chmod(token_file, 0o600)
+        s = self.create(args=["create", "-n", "agent-2", "--from", "https://github.com/me/project",
+                              "--werkstatt", "https://github.com/uellue/werkstatt@main",
+                              "--claude-token-file", token_file])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual([a for a in s.asked if a != "delete-claude-token"], CREATE_ORDER[CREATE_ORDER.index("rules"):])
+        before = s.out[:s.out.index("[rules")]
+        for word in ("agent-2", "https://github.com/me/project", "https://github.com/uellue/werkstatt", "b" * 40,
+                     token_file):
+            self.assertIn(word, before)
+        enrol = self.state()["vms"]["agent-2"]["enrolled"]
+        self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], "b" * 40)
+        self.assertEqual(enrol[enrol.index("--claude-token-file") + 1], token_file)
+
+    def test_the_summary_says_no_claude_token(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        before = s.out[:s.out.index("[rules")]
+        self.assertIn("agent-1", before)
+        self.assertIn("https://github.com/me/project", before)
+        self.assertRegex(before, r"Claude token: +none")
+
+    def test_the_claude_token_prompt_says_what_and_how(self):
+        # Issue 37 (the principal, 2026-12-07: "The claude auth prompt I am at right now is cryptic")
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        prompt = "[claude-token] Path of the file with the Claude token (Enter: none for now): "
+        self.assertIn(prompt, s.out)
+        lines = s.out[:s.out.index(prompt)].split("Claude token: none")[0]
+        lines = lines[lines.index("[claude-token]"):]
+        for words in ("Claude Code", "logs in", "claude setup-token", "any machine with Claude Code",
+                      "logged in to the Claude account", "recording", "into a file", "Enter goes on without",
+                      "werkstatt-claude"):
+            self.assertIn(words, lines)
+        self.assertLessEqual(len(lines.strip().splitlines()), 3)
+
+    def test_a_given_file_that_cannot_be_read_is_asked_for(self):
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                              "--claude-token-file", os.path.join(self.tmp, "nosuch")])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertIn("cannot read the file", s.out)
+        self.assertEqual(s.asked.count("claude-token"), 1)
 
     def test_a_wrong_answer_makes_nothing(self):
         s = self.create({"fork": "n"})
@@ -782,7 +1002,7 @@ class Steps(Base):
         # At [limit], n keeps the current limit and goes on (review of w1, finding 5)
         s = self.create({"limit": "n", "token": ""})
         self.assertEqual(s.status, 1, s.out)
-        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "token"])
+        self.assertEqual(s.asked, ["werkstatt", "claude-token", "rules", "limit", "token"])
         self.assertIn("2027-05-01T00:00:00Z", s.out)
         self.assertIn("The current limit stays", s.out)
         self.assertEqual(self.state()["repos"]["egg-bot/project"]["limit"]["expires_at"], "2027-05-01T00:00:00Z")
@@ -794,7 +1014,16 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         self.assertIn("[issues egg-bot/project] Issues switched on in egg-bot/project.\n", s.out)
-        self.assertIn("[label egg-bot/project] The label idea made on egg-bot/project.\n", s.out)
+        self.assertIn('[label egg-bot/project] The label "idea" made in egg-bot/project; no issue was opened.\n', s.out)
+
+    def test_the_label_step_says_what_the_label_is_for(self):
+        # Issue 40 (the principal, 2026-12-07: "Make the label idea on uellue-bot/devvm is worded in a confusing
+        # way. I thought it was picking up an issue to implement.")
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        question = re.search(r"\[label egg-bot/project\][^\n]*?\[y/N\] ", s.out).group(0)
+        for words in ('the label "idea"', "egg-bot/project", "parking ideas", "no issue is opened", "as egg-bot"):
+            self.assertIn(words, question)
 
     def test_the_label_is_found_done_in_github_s_list_of_labels(self):
         # The hallway test of 2026-12-05, point 3: a second run does not ask [label] again
@@ -805,7 +1034,7 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         self.assertNotIn("label", s.asked)
-        self.assertIn("[label egg-bot/project] The label idea exists on egg-bot/project: done.", s.out)
+        self.assertIn('[label egg-bot/project] The label "idea" exists in egg-bot/project: done.', s.out)
         paths = [r["args"] for r in self.bot_calls()[before:]]
         self.assertIn(["api", "-i", "-X", "GET", "repos/egg-bot/project/labels?per_page=100"], paths)
         self.assertFalse([p for p in paths if "repos/egg-bot/project/labels/idea" in p], paths)
@@ -848,7 +1077,7 @@ class Steps(Base):
         s = self.create()
         self.assertEqual(s.status, 0, s.out)
         # The steps on GitHub are found done; the limit is shown and asked again (scenario "Found done")
-        self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token", "rules", "limit", "machine", "token",
+        self.assertEqual(s.asked, ["werkstatt", "claude-token", "rules", "limit", "machine", "token",
                                    "enrol", "token-in"])
         self.assertIn("agent-1 exists", s.out)
         self.assertIn("made from https://github.com/me/project", s.out)
@@ -892,9 +1121,11 @@ class Upstream(Base):
             self.assertFalse(os.path.exists(x))
 
     def test_a_typed_upstream_is_checked_too(self):
-        s = self.create({"from": ["https://github.com/me/project;touch x", ""]})
+        s = self.create({"from": ["https://github.com/me/project;touch x", "https://github.com/me/project"]},
+                        args=["create", "-n", "agent-1"])
         self.assertEqual(s.status, 0, s.out)
         self.assertEqual(s.asked.count("from"), 2)
+        self.assertNotIn("name", s.asked)
 
     def test_with_dot_git(self):
         s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project.git"])
@@ -954,7 +1185,7 @@ class Fork(Base):
             self.assertIn("egg-bot/project", s.out)
             self.assertIn("egg: not a fork", s.out)
             self.assertIn("someone/project" if repo["fork"] else "no parent", s.out)
-            self.assertEqual(s.asked, ["name", "from", "werkstatt", "claude-token"])
+            self.assertEqual(s.asked, ["werkstatt", "claude-token"])
             self.assertEqual(self.calls("devvm"), [])
             self.assertFalse([r for r in self.calls("gh") if {"POST", "PATCH", "PUT"} & set(r["args"])])
 
@@ -1258,7 +1489,9 @@ class Machine(Base):
         s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
                               "--werkstatt", "https://github.com/uellue/werkstatt@main"])
         self.assertEqual(s.status, 0, s.out)
-        self.assertRegex(s.out, r"\[werkstatt\][^\n]*" + "b" * 40)
+        # --werkstatt is not asked (issue 36); the summary before the first step shows the commit
+        self.assertNotIn("werkstatt", s.asked)
+        self.assertRegex(s.out[:s.out.index("[rules")], r"Werkstatt: [^\n]*" + "b" * 40)
         enrol = self.state()["vms"]["agent-1"]["enrolled"]
         self.assertEqual(enrol[enrol.index("--enrol-commit") + 1], "b" * 40)
 
@@ -1322,18 +1555,123 @@ class Mutants(Base):
         self.assertIn("from the machine ?]0;title??[2J", s.out)
         self.assertNotIn("\x1b", s.out)
 
-    def test_a_claude_token_file_others_can_read_is_asked_again(self):
-        f = os.path.join(self.tmp, "claude-token")
+    # Issue 39 (the principal, 2026-12-07): "Yes, offering to make it readable for user only is friendlier";
+    # "~" is expanded; "it would be nice to offer deleting the file. In many cases it will just be a
+    # temporary file."
+
+    def claude_token_file(self, mode=0o600, name="claude-token"):
+        f = os.path.join(self.home, name)
         with open(f, "w") as fh:
             fh.write("sk-ant-x\n")
+        os.chmod(f, mode)
+        return f
+
+    def enrolled_token_file(self):
+        enrol = self.state()["vms"]["agent-1"]["enrolled"]
+        return enrol[enrol.index("--claude-token-file") + 1] if "--claude-token-file" in enrol else None
+
+    def test_a_file_others_can_read_is_made_yours_only_on_yes(self):
         for mode in (0o640, 0o604, 0o644):
+            for answer in ("", "y"):
+                self.set_state(base_state())
+                f = self.claude_token_file(mode)
+                s = self.create({"claude-token": f, "claude-token-mode": answer})
+                self.assertEqual(s.status, 0, s.out)
+                self.assertRegex(s.out, r"\[claude-token-mode\][^\n]*readable for you only \(chmod 600\)\? \[Y/n\] ")
+                self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o600, oct(mode))
+                self.assertEqual(s.asked.count("claude-token"), 1)
+                self.assertEqual(self.enrolled_token_file(), f)
+
+    def test_the_answer_no_asks_for_another_file(self):
+        f = self.claude_token_file(0o644)
+        s = self.create({"claude-token": [f, ""], "claude-token-mode": "n"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(s.asked.count("claude-token"), 2)
+        self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o644)
+        self.assertIsNone(self.enrolled_token_file())
+
+    def test_a_given_file_others_can_read_is_offered_too(self):
+        f = self.claude_token_file(0o640)
+        s = self.create({"claude-token-mode": ""}, args=["create", "-n", "agent-1", "--from",
+                                                         "https://github.com/me/project", "--claude-token-file", f])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("claude-token", s.asked)
+        self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o600)
+        self.assertEqual(self.enrolled_token_file(), f)
+
+    def test_a_tilde_is_expanded(self):
+        f = self.claude_token_file()
+        for typed in ("~/claude-token", "~"):
             self.set_state(base_state())
-            os.chmod(f, mode)
-            s = self.create({"claude-token": [f, ""]})
+            if typed == "~":   # ~ alone is the home folder, which is no file: asked again
+                s = self.create({"claude-token": [typed, ""]})
+                self.assertEqual(s.status, 0, s.out)
+                self.assertIn(f"cannot read the file {self.home}", s.out)
+                continue
+            s = self.create({"claude-token": typed})
             self.assertEqual(s.status, 0, s.out)
-            self.assertEqual(s.asked.count("claude-token"), 2, oct(mode))
-            self.assertIn("chmod 600", s.out)
-            self.assertNotIn("--claude-token-file", self.state()["vms"]["agent-1"]["enrolled"])
+            self.assertEqual(self.enrolled_token_file(), f)
+        self.set_state(base_state())
+        s = self.create(args=["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                              "--claude-token-file", "~/claude-token"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.enrolled_token_file(), f)
+
+    def test_the_file_is_offered_for_deletion_after_the_enrolment(self):
+        f = self.claude_token_file()
+        s = self.create({"claude-token": f, "delete-claude-token": "y"})
+        self.assertEqual(s.status, 0, s.out)
+        self.assertFalse(os.path.exists(f))
+        self.assertLess(s.asked.index("enrol"), s.asked.index("delete-claude-token"))
+        offer = re.search(r"([^\n]*\n)?[^\n]*\[delete-claude-token\][^\n]*\[y/N\] ", s.out).group(0)
+        self.assertIn("agent-1", offer)
+        self.assertIn(f, offer)
+        self.set_state(base_state())
+        f = self.claude_token_file()
+        s = self.create({"claude-token": f})   # Enter keeps it
+        self.assertEqual(s.status, 0, s.out)
+        self.assertTrue(os.path.exists(f))
+        self.assertIn("delete-claude-token", s.asked)
+
+    def test_no_deletion_is_offered_without_a_file_or_after_a_failed_enrolment(self):
+        s = self.create()
+        self.assertNotIn("delete-claude-token", s.asked)
+        self.set_state(base_state())
+        self.change_state(lambda st: st.update(enrol_status=3))
+        f = self.claude_token_file()
+        s = self.create({"claude-token": f})
+        self.assertNotIn("delete-claude-token", s.asked)
+        self.assertTrue(os.path.exists(f))
+
+    # Review of the field-test fixes, finding 1: never through a link, and only the file that was chosen
+
+    def test_a_link_is_refused_and_its_target_left_alone(self):
+        target = self.claude_token_file(0o644, "target")
+        link = os.path.join(self.home, "link")
+        os.symlink(target, link)
+        for args in (None, ["create", "-n", "agent-1", "--from", "https://github.com/me/project",
+                            "--claude-token-file", link]):
+            self.set_state(base_state())
+            s = self.create({"claude-token": [link, ""] if args is None else ""}, args=args)
+            self.assertEqual(s.status, 0, s.out)
+            self.assertIn("symbolic link", s.out)
+            self.assertNotIn("claude-token-mode", s.asked)
+            self.assertEqual(stat.S_IMODE(os.stat(target).st_mode), 0o644)
+            self.assertIsNone(self.enrolled_token_file())
+
+    def test_a_file_put_at_the_path_meanwhile_is_not_deleted(self):
+        for swap in ("file", "link"):
+            self.set_state(base_state())
+            f = self.claude_token_file()
+            other = self.claude_token_file(name="other")
+            self.change_state(lambda st: st.update(swap_token_file=[f, "file" if swap == "file" else other]))
+            s = self.create({"claude-token": f, "delete-claude-token": "y"})
+            self.assertEqual(s.status, 0, s.out)
+            self.assertTrue(os.path.lexists(f), swap)
+            self.assertTrue(os.path.exists(other), swap)
+            self.assertIn("not the file chosen", s.out)
+            self.assertNotIn(f"{f} deleted", s.out)
+            os.unlink(f)
 
     def test_the_scratch_folder_of_the_token_check_is_removed(self):
         scratch = os.path.join(self.tmp, "scratch")
