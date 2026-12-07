@@ -725,6 +725,18 @@ class InitChecksDependencies(Base):
         self.assertEqual(probe[0]["cwd"], "/")   # no project's .devvm/ is read
         self.assertEqual(self.calls("gh"), [])
 
+    def test_the_probe_gets_no_git_variable(self):
+        # Review of the field-test fixes, finding 2: devvm finds its project with git rev-parse, which GIT_DIR
+        # and GIT_WORK_TREE would point at a project whose .devvm/ then runs
+        self.add_claude()
+        project = os.path.join(self.tmp, "project")
+        s = Session(self, ["init"], Init.INIT_YES, env_extra={"GIT_DIR": os.path.join(project, ".git"),
+                                                               "GIT_WORK_TREE": project, "GIT_CONFIG_GLOBAL": "/x"})
+        self.assertEqual(s.status, 0, s.out)
+        probe = [r for r in self.calls("devvm") if r["args"] == ["ls", "-a"]]
+        self.assertEqual(len(probe), 1)
+        self.assertEqual([k for k in probe[0]["env"] if k.startswith("GIT_")], [])
+
     def test_a_missing_claude_code_is_named_and_init_goes_on(self):
         s = Session(self, ["init"], Init.INIT_YES, env_extra=self.only_these("git", "gh", "curl", "devvm"))
         self.assertEqual(s.status, 0, s.out)

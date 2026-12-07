@@ -614,7 +614,10 @@ def check_dependencies():
         missing.append("devvm, after git (its own prerequisites are checked once it is installed):\n    "
                        + DEVVM_INSTALL)
     else:
-        proc = run(["devvm", "ls", "-a"], child_env(), cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
+        # Without any GIT_* variable: GIT_DIR or GIT_WORK_TREE would give devvm's git rev-parse a project,
+        # whose .devvm/ devvm would then run (review of the field-test fixes, finding 2)
+        env = {k: v for k, v in child_env().items() if not k.startswith("GIT_")}
+        proc = run(["devvm", "ls", "-a"], env, cwd="/", stdin=subprocess.DEVNULL, capture_output=True,
                    timeout=API_TIMEOUT)
         if proc.returncode != 0:
             said = (proc.stderr + proc.stdout)[:MAX_OUTPUT].decode("utf-8", "replace").splitlines()
