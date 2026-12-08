@@ -1,0 +1,815 @@
+#!/usr/bin/env -S python3 -I
+"""werkstatt-update [--status | --candidate NAME COMMIT | --replace-clone NAME]
+
+Moves the workstation's clones of Werkstatt and devvm, ~/.local/share/werkstatt and
+~/.local/share/devvm (under $XDG_DATA_HOME when it is set), to their releases. A release is the tip
+of the branch `stable` of a clone's remote `origin`; only the principal moves `stable`.
+
+  werkstatt-update
+      Asks nothing. For devvm, then werkstatt: fetches only the branch `stable` of `origin`
+      and checks out its tip, detached. One line per clone: the commit it moved from and to, or
+      that it is already at the release. A clone at a release is moved in place; untracked files
+      are left alone. A clone at a candidate is not repaired in place: a fresh clone of the
+      release is made beside it, checked, and swapped in, and the old clone is kept beside it as
+      NAME.candidate-<short id>-<date>, with any changed and untracked files; nothing is deleted.
+      The line gives the candidate's full id and where the old clone is.
+      It stops for a clone, says why, leaves it where it is and handles the other clone, when:
+      tracked files in the clone are changed; `origin` has no branch `stable`; the fetch fails;
+      git fsck finds an object in the clone that is not what its id says, or a missing one
+      (then nothing is said of where the clone stands; --status stops alike); or the new tip
+      of `stable` does not contain the release the last plain update took, kept in the clone
+      as refs/werkstatt-update/release (`stable` moved backwards or sideways, or
+      code that ran in the clone changed that record; the line gives the command that takes
+      the new tip). The exit status is then 1. "release" is said only from the tip of `stable`
+      fetched in the same run, never from a ref found in the clone.
+      It takes no commit, branch or other name: a commit that is not a release goes by
+      --candidate.
+
+  werkstatt-update --candidate NAME COMMIT
+      Moves the clone NAME (werkstatt or devvm) to COMMIT, a commit that is not a release.
+      COMMIT is the full id (40 hexadecimal digits) of a commit on a branch of the clone's remote
+      `origin` or of a remote `candidate` (the bot's fork, added by hand). Before it moves, the
+      command lists the planned checks and asks at a terminal for a typed "yes" that they ran
+      on that commit; it cannot see whether they did. The preferred place to try a candidate is a
+      VM. A plain werkstatt-update is the way back to the release.
+
+  werkstatt-update --status
+      Moves nothing. Fetches `stable` of each clone's `origin` and says whether the clone is at
+      a release (the tip of `stable` or an ancestor of it; also whether a newer one exists) or
+      at a candidate (not on `stable`).
+
+  werkstatt-update --replace-clone NAME
+      The way out of a state the command cannot explain (files that differ from the commit
+      although git shows no change, a record it did not write). Makes a fresh clone of the
+      release of NAME (werkstatt or devvm) beside the clone, from the address of its `origin`, as
+      the first install does, checks it, and swaps it in. The old clone is kept beside it as
+      NAME.old-<short id>-<date>, with any changed and untracked files; nothing is deleted. Of
+      the old clone only the addresses of `origin` and `candidate` and the commit of HEAD are
+      read, as files; no git command runs in it.
+
+Git's own test, without this command:
+    git -C ~/.local/share/werkstatt fetch origin stable
+    git -C ~/.local/share/werkstatt merge-base --is-ancestor HEAD origin/stable && echo release
+
+Every git call runs with hooks, the file system monitor, filters, submodule recursion,
+replace refs and grafts switched off, without the GIT_* variables of the environment, with git's
+checks of fetched objects on, and only the protocols https, ssh and file. It fetches no tags. Text from a repository or a remote is printed with bytes outside
+printable ASCII as \\xNN. Werkstatt installs no timer or hook: a clone moves only when you run
+this command.
+
+Exit status: 0 done; 1 a clone stopped, a candidate was refused or not confirmed;
+2 wrong arguments.
+"""
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+NAMES = ("devvm", "werkstatt")  # the order of moves: the command's own clone last
+ACCEPTED = "refs/werkstatt-update/release"  # the release the last plain update took
+ORIGIN_STABLE = "refs/remotes/origin/stable"  # what a first install by hand checked out
+FETCHED = "refs/werkstatt-update/stable"  # the tip just fetched, before it is accepted
+BRANCHES = "refs/werkstatt-update/branches/"  # branches fetched for a candidate
+FULL_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+FETCH_TIMEOUT = 300
+GIT_TIMEOUT = 120
+MAX_TEXT = 300
+MAX_NAMED = 10
+CHECKS = ("the repository's check", "a review by an agent that did not write it",
+          "the hallway test", "the tests of the whole")
+
+# Where the project's releases come from, as owner/repository on GitHub. Any other address that
+# git really uses for origin (after url.*.insteadOf) is marked in the output, and the update
+# goes on: a person may point a clone at a mirror or a fork on purpose.
+PROJECT_REPOSITORIES = {"werkstatt": "uellue/werkstatt", "devvm": "modama-rdm/devvm"}
+PROJECT_ADDRESS = re.compile(r"(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
+                             r"(?P<repository>[^/]+/[^/]+?)(?:\.git)?/?")
+
+
+def is_project_address(name, url):
+    match = PROJECT_ADDRESS.fullmatch(url)
+    return bool(match) and match.group("repository") == PROJECT_REPOSITORIES[name]
+
+
+def mark_address(name, url):
+    if not is_project_address(name, url):
+        print("NOT the project's repository: %s fetches from %s, not https://github.com/%s"
+              % (name, shown(url), PROJECT_REPOSITORIES[name]), flush=True)
+
+
+# The keys of a clone's own configuration (.git/config) that the README's first install leaves
+# (git clone, git remote add --no-tags), that git itself writes there, or that tools write on an
+# ordinary day: branch.*.* (git, VS Code's vscode-merge-base), remote.origin.gh-resolved (gh),
+# user.*. None of them redirects a fetch or names a program. Any other key stops the command for
+# that clone: a candidate's code may have set one that does. Git or a tool may add a key in a
+# later version; add it here, with the version or tool that writes it.
+EXPECTED_KEYS = re.compile(
+    r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase"
+    r"|precomposeunicode|symlinks)"
+    r"|extensions\.(objectformat|refstorage)"
+    r"|remote\.(origin|candidate)\.(url|fetch|tagopt)|remote\.origin\.gh-resolved"
+    r"|branch\.[^\n\0]+\.[^.\n\0]+"
+    r"|user\.[^.\n\0]+")
+
+# Settings for every git call. Filters named in any configuration are switched off per clone;
+# of all attributes, only a filter runs a program, so the attributes files need no setting.
+# submodule.recurse=false, read after the user's configuration, also overrides a
+# fetch.recurseSubmodules there: it keeps switch and fetch out of submodules alike.
+SAFE_CONFIG = (("core.hooksPath", os.devnull), ("core.fsmonitor", "false"),
+               ("submodule.recurse", "false"), ("gc.auto", "0"),
+               ("maintenance.auto", "false"), ("transfer.fsckObjects", "true"),
+               ("protocol.allow", "never"), ("protocol.https.allow", "always"),
+               ("protocol.ssh.allow", "always"), ("protocol.file.allow", "always"),
+               ("advice.detachedHead", "false"), ("http.lowSpeedLimit", "1000"),
+               ("http.lowSpeedTime", "60"))
+
+
+class Stop(Exception):
+    """This clone is not moved; the message says why."""
+
+
+class Mismatch(Stop):
+    """The clone was moved, but its files differ from the commit: its objects are not what
+    they claim to be."""
+
+
+class Untrusted(Stop):
+    """The clone's objects are not what their ids say: nothing is said of where it stands."""
+
+
+class Refused(Exception):
+    def __init__(self, message, status=1):
+        super().__init__(message)
+        self.status = status
+
+
+def shown(data, limit=MAX_TEXT):
+    """Text from a repository or remote, quoted, as printable ASCII: other bytes as \\xNN."""
+    if isinstance(data, str):
+        data = data.encode("utf-8", "surrogateescape")
+    cut = len(data) > limit
+    out = []
+    for byte in data[:limit]:
+        if byte == 0x5C:
+            out.append("\\\\")
+        elif byte == 0x22:
+            out.append('\\"')
+        elif 0x20 <= byte <= 0x7E:
+            out.append(chr(byte))
+        else:
+            out.append("\\x%02x" % byte)
+    return '"' + "".join(out) + '"' + ("..." if cut else "")
+
+
+def git_message(proc):
+    lines = [l for l in proc.stderr.strip().splitlines()
+             if l.strip() and not l.startswith(b"hint:")]
+    return shown(b" | ".join(lines) or b"no message")
+
+
+def base_env(config):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # a graft file that cannot exist: /dev/null itself would count as one, with a hint
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1",
+               GIT_GRAFT_FILE=os.path.join(os.devnull, "none"),
+               GIT_PAGER="cat", LC_ALL="C", LANGUAGE="C",
+               GIT_CONFIG_COUNT=str(len(config)))
+    for i, (key, value) in enumerate(config):
+        env["GIT_CONFIG_KEY_%d" % i] = key
+        env["GIT_CONFIG_VALUE_%d" % i] = value
+    return env
+
+
+def named_files(paths):
+    named = ", ".join(shown(p) for p in paths[:MAX_NAMED])
+    more = len(paths) - MAX_NAMED
+    return named + (" and %d more" % more if more > 0 else "")
+
+
+def usable(remote, url):
+    if not url or url.startswith(b"-") or not re.fullmatch(rb"[\x21-\x7e]+", url):
+        raise Stop("the address of the remote %s is not usable: %s" % (remote, shown(url)))
+    return url
+
+
+def way_out(name):
+    return ("werkstatt-update --replace-clone %s makes a fresh clone of the release and keeps "
+            "this one beside it" % name)
+
+
+def run_git(options, args, cwd, env, ok, timeout, data):
+    """git with options before args, stopped on a timeout or a status not in ok."""
+    try:
+        proc = subprocess.run(["git", *options, *args], cwd=cwd, env=env, capture_output=True,
+                              input=data, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise Stop("git %s took longer than %d seconds" % (args[0], timeout)) from None
+    if proc.returncode not in ok:
+        raise Stop("git %s failed: %s" % (args[0], git_message(proc)))
+    return proc
+
+
+def git_outside(*args, ok=(0,), timeout=GIT_TIMEOUT):
+    """git run outside any clone, with the settings of every git call."""
+    return run_git((), args, "/", base_env(SAFE_CONFIG), ok, timeout, None)
+
+
+def data_home():
+    xdg = os.environ.get("XDG_DATA_HOME", "")
+    if os.path.isabs(xdg):
+        return xdg
+    return os.path.join(os.path.expanduser("~"), ".local", "share")
+
+
+class Clone:
+    def __init__(self, name, path=None):
+        self.name = name
+        self.path = path or os.path.join(data_home(), name)
+        self.gitdir = os.path.join(self.path, ".git")
+        self.fresh_index = os.path.join(self.gitdir, "werkstatt-update.index")
+        self.env = base_env(SAFE_CONFIG)
+        self.tip = None  # the tip of stable of origin fetched in this run
+        if not os.path.isdir(self.path) or os.path.islink(self.gitdir) \
+                or not os.path.isdir(self.gitdir):
+            raise Stop("%s is not a clone with a .git folder of its own; the README's first "
+                       "install makes it" % shown(self.path))
+        self.refuse_own_configuration()
+        self.env = base_env(SAFE_CONFIG + self.filters_off())
+        self.head = self.commit_of("HEAD")
+        if self.head is None:
+            raise Stop("%s has no commit checked out" % shown(self.path))
+        # A fetch by hand may move origin/stable backwards; the command's own ref it does not.
+        self.accepted = self.commit_of(ACCEPTED) or self.commit_of(ORIGIN_STABLE)
+
+    def git(self, *args, ok=(0,), timeout=GIT_TIMEOUT, data=b"", env=None):
+        return run_git(("--git-dir=" + self.gitdir, "--work-tree=" + self.path), args,
+                       self.path, env or self.env, ok, timeout, data)
+
+    def git_fresh_index(self, *args, ok=(0,)):
+        """git judging through the index of our own, not the clone's."""
+        return self.git(*args, ok=ok, env=dict(self.env, GIT_INDEX_FILE=self.fresh_index))
+
+    def refuse_own_configuration(self):
+        """Stop on a key of .git/config that a first install does not set, and on an
+        alternates file: either can redirect a fetch or run a program."""
+        out = self.git("config", "--local", "-z", "--name-only", "--list", ok=(0, 1)).stdout
+        for key in out.split(b"\0"):
+            if key and not EXPECTED_KEYS.fullmatch(key.decode("utf-8", "surrogateescape")):
+                raise Stop("the clone's own configuration holds %s, which a first install does "
+                           "not set and which can redirect a fetch or run a program; look at it "
+                           "with git -C %s config --local --list and remove it with git -C %s "
+                           "config --unset-all %s"
+                           % (shown(key), shown(self.path), shown(self.path), shown(key)))
+        alternates = os.path.join(self.gitdir, "objects", "info", "alternates")
+        if os.path.lexists(alternates):
+            raise Stop("the clone takes objects from another repository, as %s says; a first "
+                       "install does not make that file: remove it" % shown(alternates))
+        attributes = os.path.join(self.gitdir, "info", "attributes")
+        if os.path.lexists(attributes):
+            raise Stop("the clone holds %s, which changes what a checkout writes (line ends, "
+                       "encodings); a first install does not make that file: remove it"
+                       % shown(attributes))
+
+    def filters_off(self):
+        """Every filter driver that some configuration defines, switched off."""
+        out = self.git("config", "-z", "--name-only", "--get-regexp", r"^filter\.",
+                       ok=(0, 1)).stdout
+        drivers = set()
+        for key in out.split(b"\0"):
+            key = key.decode("utf-8", "surrogateescape")
+            if key.startswith("filter.") and key.count(".") >= 2:
+                drivers.add(key[len("filter."):key.rindex(".")])
+        return tuple((("filter.%s.%s" % (d, k)), v) for d in sorted(drivers)
+                     for k, v in (("smudge", ""), ("clean", ""), ("process", ""),
+                                  ("required", "false")))
+
+    def commit_of(self, ref):
+        proc = self.git("rev-parse", "--verify", "--quiet", "--end-of-options",
+                        ref + "^{commit}", ok=(0, 1, 128))
+        out = proc.stdout.decode("ascii", "replace").strip()
+        return out if proc.returncode == 0 and FULL_ID.fullmatch(out) else None
+
+    def contains(self, ancestor, tip):
+        """Whether tip is ancestor or a descendant of it."""
+        if ancestor is None or tip is None:
+            return False
+        return self.git("merge-base", "--is-ancestor", ancestor, tip, ok=(0, 1)).returncode == 0
+
+    def subject(self, commit):
+        message = self.git("cat-file", "commit", commit).stdout.partition(b"\n\n")[2]
+        return shown(message.split(b"\n", 1)[0])
+
+    def describe(self, commit):
+        return "%s %s" % (commit, self.subject(commit))
+
+    def state(self):
+        """Where HEAD stands against the tip of stable fetched in this run; never from a ref
+        that was in the clone before the run."""
+        if self.tip is None:
+            return ("; whether that is a release is not known: stable of origin was not "
+                    "fetched in this run")
+        if self.head == self.tip:
+            return ", the release"
+        if self.contains(self.head, self.tip):
+            return ", an older release"
+        return ", a candidate: not on stable of origin"
+
+    def record_disagrees(self):
+        """The release this command took last, when stable of origin no longer contains it."""
+        if self.accepted is None or self.contains(self.accepted, self.tip):
+            return None
+        return ("the release werkstatt-update took last, %s, is not on stable of origin, which "
+                "now points at %s: either stable moved backwards or sideways, or code that ran "
+                "in the clone (a candidate) changed that record, and the command cannot tell "
+                "which. To take %s as the release: git -C %s update-ref %s %s, then "
+                "werkstatt-update; or werkstatt-update --replace-clone %s, which takes it in a "
+                "fresh clone" % (self.accepted, self.tip, self.tip, shown(self.path), ACCEPTED,
+                                 self.tip, self.name))
+
+    def url(self, remote):
+        proc = self.git("config", "--get", "remote.%s.url" % remote, ok=(0, 1))
+        if proc.returncode != 0:
+            return None
+        url = usable(remote, proc.stdout.rstrip(b"\n"))
+        # the address git really uses, after the user's url.*.insteadOf
+        url = self.git("ls-remote", "--get-url", url).stdout.rstrip(b"\n")
+        return usable(remote, url).decode("ascii")
+
+    def drop_fresh_index(self):
+        try:
+            if os.path.lexists(self.fresh_index):
+                os.remove(self.fresh_index)
+        except OSError as error:
+            raise Stop("cannot remove %s: %s" % (shown(self.fresh_index), error)) from None
+
+    def changed_files(self):
+        """Tracked files whose content differs from HEAD, judged through an index of our own
+        built from HEAD: the clone's index may have been written to hide a change."""
+        self.drop_fresh_index()
+        self.git_fresh_index("read-tree", "HEAD")
+        self.git_fresh_index("update-index", "-q", "--refresh", ok=(0, 1))
+        out = self.git_fresh_index("diff-files", "--name-only", "-z", "--no-ext-diff",
+                                   "--ignore-submodules=none", "--").stdout
+        return sorted(set(p for p in out.split(b"\0") if p))
+
+    def refuse_forged_objects(self):
+        """Code that ran in the clone can replace an object under its id (git hashes no object
+        it reads); git fsck hashes every object and checks that what they name is there."""
+        proc = self.git("fsck", "--no-dangling", "--no-progress", ok=range(256),
+                        timeout=FETCH_TIMEOUT)
+        if proc.returncode != 0:
+            lines = [l for l in (proc.stderr + proc.stdout).splitlines() if l.strip()]
+            raise Untrusted("git fsck finds objects in the clone that are not what their ids say "
+                            "or are missing (%s), so nothing it holds can be judged; %s"
+                            % (shown(b" | ".join(lines[:3]) or b"no message"),
+                               way_out(self.name)))
+
+    def refuse_changed(self):
+        changed = self.changed_files()
+        if changed:
+            raise Stop("tracked files are changed: %s; commit or undo the changes first (git "
+                       "-C %s status). If git status shows none of them as changed, the clone's "
+                       ".git is not what it claims: %s"
+                       % (named_files(changed), shown(self.path), way_out(self.name)))
+        # judged through the index refuse_changed just built from HEAD, not the clone's own
+        out = self.git_fresh_index("ls-files", "--others", "-z").stdout
+        attributes = sorted(p for p in out.split(b"\0")
+                            if p == b".gitattributes" or p.endswith(b"/.gitattributes"))
+        if attributes:
+            raise Stop("the clone holds the untracked %s, which change what a checkout writes "
+                       "(line ends, encodings); a release does not hold them: remove them, or %s"
+                       % (named_files(attributes), way_out(self.name)))
+
+    def drop_branches(self):
+        """Delete every ref under BRANCHES, so that only what this run fetches is there."""
+        out = self.git("for-each-ref", "--format=%(refname)", BRANCHES).stdout
+        commands = b"".join(b"delete " + ref + b"\n" for ref in out.splitlines() if ref)
+        if commands:
+            self.git("update-ref", "--stdin", data=commands)
+
+    def fetch(self, url, refspec, what):
+        self.git("update-ref", "-d", FETCHED, ok=(0, 1))
+        proc = self.git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                        "--end-of-options", url, refspec, ok=(0, 1, 128), timeout=FETCH_TIMEOUT)
+        if proc.returncode != 0:
+            if b"couldn't find remote ref" in proc.stderr:
+                raise Stop("%s has no branch stable" % what)
+            raise Stop("the fetch from %s failed: %s" % (what, git_message(proc)))
+
+    def mark_address(self, url):
+        mark_address(self.name, url)
+
+    def fetch_stable(self):
+        """(address of origin, the tip of its stable)."""
+        url = self.url("origin")
+        if url is None:
+            raise Stop("the clone has no remote origin")
+        self.mark_address(url)
+        what = "origin %s" % shown(url)
+        self.fetch(url, "+refs/heads/stable:" + FETCHED, what)
+        tip = self.git("rev-parse", "--verify", "--quiet", FETCHED, ok=(0, 1)).stdout.strip()
+        tip = tip.decode("ascii", "replace")
+        if not FULL_ID.fullmatch(tip) or \
+                self.git("cat-file", "-t", tip).stdout.strip() != b"commit":
+            raise Stop("stable of %s is not a commit" % what)
+        self.tip = tip
+        return url, tip
+
+    def move(self, commit):
+        """Check out commit, detached, from the index refuse_changed built from HEAD."""
+        if not os.path.isfile(self.fresh_index) or os.path.islink(self.fresh_index):
+            raise Stop("the index built from HEAD is missing")
+        os.replace(self.fresh_index, os.path.join(self.gitdir, "index"))
+        proc = self.git("switch", "--quiet", "--detach", "--no-overwrite-ignore", commit,
+                        ok=(0, 1, 128))
+        if proc.returncode != 0:
+            raise Stop("git refused to check out %s: %s" % (commit, git_message(proc)))
+        self.check_at(commit)
+
+    def first_checkout(self, commit):
+        """In a clone made with --no-checkout: check out commit, detached."""
+        proc = self.git("checkout", "--quiet", "--detach", commit, ok=(0, 1, 128))
+        if proc.returncode != 0:
+            raise Stop("git refused to check out %s in the fresh clone: %s"
+                       % (commit, git_message(proc)))
+        self.check_at(commit)
+
+    def check_at(self, commit):
+        head = self.commit_of("HEAD")
+        detached = self.git("symbolic-ref", "-q", "HEAD", ok=(0, 1)).returncode == 1
+        if head != commit or not detached:
+            raise Stop("after the checkout the clone is not at %s, detached" % commit)
+        self.head = head
+        # The objects in the clone may not be what their ids say (a planted pack): hash the
+        # files that were written and compare them with the commit's ids once more.
+        changed = self.changed_files()
+        self.drop_fresh_index()
+        if changed:
+            raise Mismatch("the clone is at %s, but its files %s differ from the release: the "
+                           "clone's objects are not what their ids say; do not run code from "
+                           "it. %s" % (commit, named_files(changed), way_out(self.name)))
+
+
+def stopped(name, clone, reason):
+    where = ""
+    if isinstance(reason, Untrusted):
+        where = " It stays at %s." % clone.head
+    elif clone is not None and clone.head is not None:
+        try:
+            where = " It stays at %s%s." % (clone.head, clone.state())
+        except Stop:
+            where = " It stays at %s." % clone.head
+    print("%s: stopped, not moved: %s.%s" % (name, reason, where))
+
+
+def devvm_note(path):
+    found = shutil.which("devvm")
+    if found is None:
+        print("Note: no devvm command on the PATH; the README's first install links it.")
+        return
+    real = os.path.realpath(found)
+    if not real.startswith(os.path.realpath(path) + os.sep):
+        print("Note: the devvm on the PATH, %s, runs from %s; that folder was not moved by "
+              "werkstatt-update." % (shown(found), shown(os.path.dirname(real))))
+
+
+def plain():
+    status = 0
+    for name in NAMES:
+        clone = None
+        try:
+            clone = Clone(name)
+            url, tip = clone.fetch_stable()
+            clone.refuse_forged_objects()
+            old = clone.head
+            from_candidate = old != tip and not clone.contains(old, tip)
+            if not from_candidate:  # a candidate's changes are kept in the old folder
+                clone.refuse_changed()
+            at = "stable of origin %s" % shown(url)
+            disagrees = clone.record_disagrees()
+            if disagrees:
+                raise Stop("%s no longer contains %s: %s" % (at, clone.accepted, disagrees))
+            if old == tip:
+                line = "release, already at the release %s, %s" % (clone.describe(tip), at)
+            elif from_candidate:
+                # Not repaired in place: the candidate's code may have changed anything in .git.
+                described, url, kept = fresh_clone(name, "candidate", old, tip, mark=False)
+                line = ("release, left the candidate %s for %s, stable of origin %s, in a fresh "
+                        "clone; the clone at the candidate is kept as %s, with any changed and "
+                        "untracked files it held; remove it when you no longer need it; to try "
+                        "the candidate again: werkstatt-update --candidate %s %s"
+                        % (old, described, shown(url), shown(kept), name, old))
+            else:
+                clone.move(tip)
+                line = "release, moved from %s to %s, %s" % (old, clone.describe(tip), at)
+            try:
+                for ref in (ACCEPTED, ORIGIN_STABLE):
+                    clone.git("update-ref", "-m", "werkstatt-update", ref, tip)
+                clone.accepted = tip
+            except Stop as stop:
+                line += ("; but the record of the release, %s, could not be written: %s; the "
+                         "next plain update may stop for this clone" % (ACCEPTED, stop))
+                status = 1
+            print("%s: %s" % (name, line))
+            if name == "devvm" and old != tip:
+                devvm_note(clone.path)
+        except Mismatch as mismatch:
+            print("%s: STOPPED after the checkout: %s." % (name, mismatch))
+            status = 1
+        except Stop as stop:
+            stopped(name, clone, stop)
+            status = 1
+        finally:
+            cleanup(clone)
+        sys.stdout.flush()
+    return status
+
+
+def cleanup(clone):
+    try:
+        if clone is not None:
+            clone.drop_fresh_index()
+    except Stop:
+        pass
+
+
+def head_as_file(gitdir):
+    """The commit id HEAD of a clone being replaced names, read from its files (HEAD, and the
+    loose ref it names), bounded in size; or None. No git process runs in that clone: its
+    configuration could name a program that git runs to fetch a missing object."""
+    def read(path):
+        try:
+            if not stat.S_ISREG(os.stat(path).st_mode):
+                return b""
+            with open(path, "rb") as f:
+                return f.read(200).strip()
+        except OSError:
+            return b""
+    head = read(os.path.join(gitdir, "HEAD"))
+    if head.startswith(b"ref:"):
+        ref = head[4:].strip()
+        if not re.fullmatch(rb"refs/[A-Za-z0-9._/-]{1,150}", ref) or b".." in ref:
+            return None
+        head = read(os.path.join(gitdir, ref.decode("ascii")))
+    head = head.decode("ascii", "replace")
+    return head if FULL_ID.fullmatch(head) else None
+
+
+def fresh_clone(name, word, old_head=None, expected=None, mark=True):
+    """Make a fresh clone of the release beside the clone NAME, as the README's first install
+    does (no checkout of main, no tags), check it, and swap it in. The old folder is kept beside
+    it under a name with its commit's short id and the date; nothing is deleted. Of the old
+    clone, only the addresses of origin and candidate are read, from its .git/config as a file.
+    Returns (the fresh Clone, the address used, the folder the old clone is kept in)."""
+    data = data_home()
+    path = os.path.join(data, name)
+    gitdir = os.path.join(path, ".git")
+    if not os.path.isdir(path) or os.path.islink(gitdir) or not os.path.isdir(gitdir):
+        raise Stop("%s is not a clone with a .git folder of its own; the README's first install "
+                   "makes it" % shown(path))
+
+    def own(key):
+        proc = git_outside("config", "--file", os.path.join(gitdir, "config"), "--get", key,
+                           ok=(0, 1))
+        return proc.stdout.rstrip(b"\n") if proc.returncode == 0 else None
+    origin = own("remote.origin.url")
+    if origin is None:
+        raise Stop("the clone has no remote origin")
+    # the address git really uses, after the user's url.*.insteadOf
+    url = usable("origin", git_outside("ls-remote", "--get-url", usable("origin", origin))
+                 .stdout.rstrip(b"\n")).decode("ascii")
+    candidate_url = own("remote.candidate.url")
+    if candidate_url is not None:
+        usable("candidate", candidate_url)
+    if old_head is None:
+        old_head = head_as_file(gitdir)
+    short = old_head[:7] + "-" if old_head else ""
+
+    if mark:  # before anything is fetched; the plain update marked it already
+        mark_address(name, url)
+    new = tempfile.mkdtemp(prefix=name + ".new-", dir=data)
+    kept = None
+    try:
+        what = "origin %s" % shown(url)
+        proc = git_outside("clone", "--quiet", "--no-checkout", "--no-tags", "--template=",
+                           "--", url, new, ok=(0, 1, 128), timeout=FETCH_TIMEOUT)
+        if proc.returncode != 0:
+            raise Stop("the fresh clone from %s failed: %s" % (what, git_message(proc)))
+        fresh = Clone(name, new)
+        tip = fresh.git("rev-parse", "--verify", "--quiet", ORIGIN_STABLE, ok=(0, 1)).stdout
+        tip = tip.strip().decode("ascii", "replace")
+        if not tip:
+            raise Stop("%s has no branch stable" % what)
+        if not FULL_ID.fullmatch(tip) or fresh.git("cat-file", "-t", tip).stdout.strip() \
+                != b"commit":
+            raise Stop("stable of %s is not a commit" % what)
+        if expected is not None and tip != expected:
+            raise Stop("stable of %s moved during the run, from %s to %s; run werkstatt-update "
+                       "again" % (what, expected, tip))
+        try:
+            fresh.first_checkout(tip)
+        except Mismatch as mismatch:
+            raise Stop("in the fresh clone: %s" % mismatch) from None
+        fresh.git("update-ref", "-m", "werkstatt-update", ACCEPTED, tip)
+        if candidate_url is not None:
+            fresh.git("remote", "add", "--no-tags", "candidate", candidate_url)
+        described = fresh.describe(tip)
+        base = os.path.join(data, "%s.%s-%s%s" % (name, word, short, time.strftime("%Y-%m-%d")))
+        kept, number = base, 1
+        while os.path.lexists(kept):
+            number += 1
+            kept = "%s-%d" % (base, number)
+        os.rename(path, kept)
+        os.rename(new, path)
+    except BaseException:
+        if kept is not None and os.path.lexists(kept) and not os.path.lexists(path):
+            os.rename(kept, path)
+        # only the folder this run made, by the name mkdtemp gave it
+        if os.path.dirname(new) == data and os.path.basename(new).startswith(name + ".new-") \
+                and os.path.lexists(new):
+            shutil.rmtree(new)
+        raise
+    return described, url, kept
+
+
+def replace_clone(name):
+    if name not in NAMES:
+        raise Refused("NAME is werkstatt or devvm, not %s." % shown(name), 2)
+    try:
+        described, url, kept = fresh_clone(name, "old")
+    except Stop as stop:
+        print("%s: stopped, the clone is as it was: %s." % (name, stop))
+        return 1
+    print("%s: release %s, stable of origin %s, in a fresh clone; the clone that was there is "
+          "kept as %s, with any changed and untracked files it held; remove it when you no "
+          "longer need it" % (name, described, shown(url), shown(kept)))
+    if name == "devvm":
+        devvm_note(os.path.join(data_home(), name))
+    return 0
+
+
+def status():
+    code = 0
+    for name in NAMES:
+        clone = None
+        try:
+            clone = Clone(name)
+            try:
+                url, tip = clone.fetch_stable()
+            except Stop as stop:
+                print("%s: at %s%s; %s" %
+                      (name, clone.describe(clone.head), clone.state(), stop))
+                code = 1
+                continue
+            clone.refuse_forged_objects()
+            at = "stable of origin %s" % shown(url)
+            head = clone.describe(clone.head)
+            disagrees = clone.record_disagrees()
+            if clone.contains(clone.head, tip):
+                line = "release %s, %s" % (head, at)
+                if clone.head != tip:
+                    line += "; a newer release exists: %s; werkstatt-update takes it" % tip
+            else:
+                line = "candidate: not on %s: %s" % (at, head)
+                if not disagrees:
+                    line += ("; a plain werkstatt-update goes back to the release %s in a fresh "
+                             "clone and keeps this one beside it" % tip)
+            if disagrees:
+                line += "; a plain werkstatt-update stops for this clone: %s" % disagrees
+            changed = clone.changed_files()
+            if changed:
+                line += "; %d tracked files are changed" % len(changed)
+            print("%s: %s" % (name, line))
+        except Stop as stop:
+            stopped(name, clone, stop)
+            code = 1
+        finally:
+            cleanup(clone)
+    return code
+
+
+def candidate(name, commit):
+    if name not in NAMES:
+        raise Refused("NAME is werkstatt or devvm, not %s." % shown(name), 2)
+    if not FULL_ID.fullmatch(commit):
+        raise Refused("a candidate needs the commit's full id, 40 hexadecimal digits in lower "
+                      "case, not %s (git -C <clone> rev-parse <name> gives it)." % shown(commit),
+                      2)
+    if not sys.stdin.isatty():
+        raise Refused("the candidate way asks for your yes at a terminal; run it in a terminal.")
+    try:
+        clone = Clone(name)
+    except Stop as stop:
+        raise Refused("%s: not moved: %s." % (name, stop)) from None
+    try:
+        return ask_and_move(name, commit, clone)
+    finally:
+        cleanup(clone)
+
+
+def ask_and_move(name, commit, clone):
+    try:
+        clone.refuse_changed()
+        clone.drop_branches()
+        looked, urls = [], {}
+        for remote in ("origin", "candidate"):
+            url = clone.url(remote)
+            if url is None:
+                looked.append("no remote %s" % remote)
+                continue
+            looked.append("%s %s" % (remote, shown(url)))
+            urls[remote] = url
+            if remote == "origin":
+                clone.mark_address(url)
+            clone.fetch(url, "+refs/heads/*:%s%s/*" % (BRANCHES, remote),
+                        "%s %s" % (remote, shown(url)))
+        clone.refuse_forged_objects()  # before ancestry decides "on a branch" or "release"
+        present = clone.git("cat-file", "-t", commit, ok=(0, 1, 128)).stdout.strip() == b"commit"
+        branches = []
+        if present and urls:  # without a pattern, for-each-ref would list every ref
+            out = clone.git("for-each-ref", "--contains", commit, "--format=%(refname)",
+                            *("%s%s/" % (BRANCHES, r) for r in urls)).stdout
+            branches = [b[len(BRANCHES):] for b in out.decode("utf-8", "surrogateescape")
+                        .splitlines()]
+        if not branches:
+            raise Stop("%s is on no branch of the remotes it looked at: %s"
+                       % (commit, "; ".join(looked)))
+    except Stop as stop:
+        raise Refused("%s: not moved: %s." % (name, stop)) from None
+
+    def where(branch):
+        remote, _, short = branch.partition("/")
+        return "%s of %s %s" % (shown(short), remote, shown(urls[remote]))
+    print("Candidate for %s: %s" % (name, clone.describe(commit)))
+    print("On the branch %s%s." % (", ".join(where(b) for b in branches[:3]),
+                                   " and %d more" % (len(branches) - 3) if len(branches) > 3
+                                   else ""))
+    release = clone.commit_of(BRANCHES + "origin/stable")
+    if release is None:
+        print("origin has no branch stable, so there is no release to count from.")
+    else:
+        beyond = clone.git("rev-list", "--count", "%s..%s" % (release, commit)).stdout
+        print("%d commits beyond the release %s." % (int(beyond.strip() or b"0"), release))
+    print("The planned checks on this commit:")
+    for check in CHECKS:
+        print("  - %s" % check)
+    print("werkstatt-update cannot see whether any of them ran on %s; it takes your word." %
+          commit)
+    print("The preferred place to try a candidate is a VM.")
+    print("Type yes if they ran: ", end="", flush=True)
+    answer = sys.stdin.readline(200).strip()
+    if not sys.stdout.isatty():
+        print()  # at a terminal, the typed line ends the prompt's line
+    if answer != "yes":
+        raise Refused("%s: not moved, the answer was not yes." % name)
+    try:
+        clone.move(commit)
+    except Mismatch as mismatch:
+        raise Refused("%s: STOPPED after the checkout: %s." % (name, mismatch)) from None
+    except Stop as stop:
+        raise Refused("%s: not moved: %s." % (name, stop)) from None
+    at = "stable of origin %s" % shown(urls.get("origin", ""))
+    if clone.contains(commit, clone.commit_of(BRANCHES + "origin/stable")):
+        print("%s: release %s, %s" % (name, clone.describe(commit), at))
+    else:
+        print("%s: candidate %s, from %s; not on %s. The way back to the release: "
+              "werkstatt-update" % (name, clone.describe(commit), where(branches[0]), at))
+    if name == "devvm":
+        devvm_note(clone.path)
+    return 0
+
+
+def main(argv):
+    if argv in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if argv == []:
+        return plain()
+    if argv == ["--status"]:
+        return status()
+    if len(argv) == 3 and argv[0] == "--candidate":
+        return candidate(argv[1], argv[2])
+    if len(argv) == 2 and argv[0] == "--replace-clone":
+        return replace_clone(argv[1])
+    if argv[0].startswith("-"):
+        raise Refused("usage: werkstatt-update [--status | --candidate NAME COMMIT | "
+                      "--replace-clone NAME] (--help says more)", 2)
+    raise Refused("a plain update takes no commit, branch or other name; it goes to the "
+                  "release, the tip of stable. A commit that is not a release goes by "
+                  "werkstatt-update --candidate NAME COMMIT.", 2)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Refused as refused:
+        sys.stdout.flush()
+        print("werkstatt-update: %s" % refused, file=sys.stderr)
+        sys.exit(refused.status)
+    except KeyboardInterrupt:
+        print("\nwerkstatt-update: interrupted.", file=sys.stderr)
+        sys.exit(130)

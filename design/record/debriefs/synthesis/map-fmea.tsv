@@ -1,0 +1,133 @@
+id	kind	part	also	cost	rpn	origin	short	source
+F1	risk	2			126	hostile	An agent in the VM reads the full claude.ai login file and uses it outside the VM	fmea-review.md row 1
+F2	risk	4	1		224	hostile	A commit replaces the checkout's hook script that runs before every shell command; it runs in every session that opens the checkout	fmea-review.md row 2
+F3	risk	2	4		168	hostile	With the one bot token an agent in one VM pushes to a branch or repository another VM works on, which pulls and runs it	fmea-review.md row 3
+F4	risk	2	4		60	hostile	An agent pushes a workflow to a fork with the token's Workflows right; code runs on GitHub's machines	fmea-review.md row 4
+F5	risk	3			175	hostile	A stranger's comment on a tracker carries instructions that an agent follows	fmea-review.md row 5
+F6	risk	1	6		96	hostile	An agent in one VM changes the settings in the bot-owned portfolio that devvm puts into all VMs	fmea-review.md row 6
+F7	risk	1	2		196	hostile	The agent switches off its own safeguards: it owns its settings and has root in the VM	fmea-review.md row 7
+F8	risk	3	1		72	hostile	A message through Remote Control is taken for one typed at the terminal, such as an approval	fmea-review.md row 8
+F9	risk	3	2		128	hostile	A stranger poses as the principal's new account on the public tracker and gives a curl | bash line that a session runs	fmea-review.md row 9
+F10	risk	1	4		224	hostile	A script on a host every allow-list contains (gist.github.com) passes a list of good domains	fmea-review.md row 10
+F11	risk	1	2		144	hostile	A script or agent with the bot token pushes data to a branch of a public fork: a way out through an allowed host	fmea-review.md row 11
+F12	risk	4	3		168	hostile	A stranger recommends their own package that fits our public design; a trial install runs their code in the VM	fmea-review.md row 12
+F13	risk	4	1		216	hostile	A dependency is adopted on a plausible yes, or the attack comes in a later release, and runs wherever our tooling runs	fmea-review.md row 13
+F14	risk	4	3			hostile	Our public design records tell an attacker which package name and features will be believed (raises P of rows 12 and 13)	fmea-review.md row 14
+F15	risk	4	3		192	hostile	A stranger recommends a skill; installed, its text steers every session and can bring commands, tool grants, hooks, MCP servers	fmea-review.md row 15
+F16	risk	4			128	hostile	The upstream of an installed third-party plugin is changed or taken over, and an update brings the change into our VMs	fmea-review.md row 16
+F17	risk	4	1		144	hostile	A commit adds or changes a project skill in the checkout; its tool grant and ! commands apply even in an untrusted -p run	fmea-review.md row 17
+F18	risk	2	1		256	hostile	A process with root in the VM reads every credential kept there as a file and acts with them	fmea-review.md row 18
+F19	risk	2			80	hostile	A session with the full login starts a new login and reads the verification mail through the account's email connector	fmea-review.md row 19
+F20	risk	2	5		144	hostile	Old full logins stay valid on forgotten machines and pile up unnoticed; any one of them works from anywhere	fmea-review.md row 20
+F21	risk	3	1		128	hostile	Text arriving by another way into a session (Desktop over SSH, VS Code, Channels, cloud) is taken for the principal's	fmea-review.md row 21
+F22	risk	1	4		160	hostile	Code implanted in a tree the VM writes and the host uses (shared folder, pulled bot branch) runs on the host at the next import	fmea-review.md row 22
+F23	risk	1	3		160	hostile	The VM writes text, settings or skills into a shared folder, and a Claude session on the host reads and follows them	fmea-review.md row 23
+F24	risk	1	6		72	hostile	Private files kept inside a Git tree (notes, drafts, local settings, credentials) are carried out by a commit or push	fmea-review.md row 24
+F25	risk	1	2		81	hostile	Code in the VM uses the principal's forwarded SSH agent (ssh -A) and signs as the principal while the connection lasts	fmea-review.md row 25
+F26	risk	3	5		144	hostile	A steered session writes a memory file that steers every later session of the project, such as a false approval	fmea-review.md row 26
+F27	risk	1	4		144	hostile	A push adds a hook, MCP server or helper command to a branch an unattended run checks out; the run executes it unwatched	fmea-review.md row 27
+F28	risk	1	3		80	hostile	A process of the same user writes into Claude sessions of the VM through the messaging socket, also into its own session	fmea-review.md row 28
+F29	risk	2	6		48	hostile	With the bot token an attacker sets up a way back in that survives revocation: deploy key, webhook, account key, collaborator	fmea-review.md row 29
+F30	risk	2	6		168	hostile	The attacker stays in through content the token wrote: dormant payloads, hidden refs, scheduled workflows, the bot's own text	fmea-review.md row 30
+F31	risk	3	2		288	hostile	A turned session steers one with more rights through messages, tracker text, branches, or text the principal pastes across	fmea-review.md row 31
+F32	risk	4			108	hostile	A turned session's change to the kaizen plugin (hook, skill, standing instruction) passes the merge and reaches every user	fmea-review.md row 32
+F33	risk	4			128	hostile	A change in a companion project that our README recommends reaches our users through the recommendation	fmea-review.md row 33
+F34	risk	4	3		189	hostile	A change gets past the principal's review: pushed after the reading, invisible characters, hidden in a big diff, framing, habit	fmea-review.md row 34
+F35	risk	4	3		147	hostile	The review agent reads text the author aimed at it and runs the author's code beside the token; its verdict is trusted anyway	fmea-review.md row 35
+F36	risk	3			144	honest	The agent takes a question for a go-ahead, stretches an approval to a neighbouring act, or records one for text never shown	fmea-review.md row 36
+F37	risk	6	4		150	honest	The right act lands on the wrong target: repository, tracker, branch, checkout, session or VM	fmea-review.md row 37
+F38	risk	6	1		140	honest	Private content slips into public text: a finding in a commit, issue or pull request, a pasted token, another project's details	fmea-review.md row 38
+F39	risk	6			120	honest	A destructive command by slip: delete through an empty variable, reset or clean on uncommitted work, force push, VM destroyed	fmea-review.md row 39
+F40	risk	6			160	honest	The only copy of the private records outside Git is lost: the VM is rebuilt, a cleanup runs, a file is overwritten	fmea-review.md row 40
+F41	risk	6	5		180	honest	Cost or usage of agents, evals or loops runs past what was agreed before anyone notices; the plan's limit stops all work	fmea-review.md row 41
+F42	risk	6	2		210	honest	A well-meant safety step locks out the principal or stops the agents: tokens revoked wholesale, a limit, a removed permission	fmea-review.md row 42
+F43	risk	6	5		336	honest	A safeguard lapses or erodes without a decision: a limit expires, logins pile up, a temporary exception stays	fmea-review.md row 43
+F44	risk	3			252	honest	The agent acts against a constraint it never saw or no longer has in view (another session, an unread file, a summary)	fmea-review.md row 44
+F45	risk	3	5		252	honest	An agent's claim from memory, a prediction or a 'done' is taken as checked, and decisions are built on it	fmea-review.md row 45
+F46	risk	4	6		120	honest	An honest mistake in the plugin's hook, a script or a skill text reaches users with the next version	fmea-review.md row 46
+F47	risk	6	1		100	honest	Several sessions or agents on one checkout, branch or record overwrite or mix each other's work	fmea-review.md row 47
+F48	risk	3	6		216	honest	The principal slips at the prompt: approves without reading, answers a long list in one word, pastes into the wrong session	fmea-review.md row 48
+F49	risk	2	4		168	hostile	A turned session commits under the principal's name and email; commits are unsigned, so GitHub shows them as the principal's	fmea-review.md row 49
+F50	risk	6	2		189	hostile	Foreign code that ran as root installs itself in the VM's system (profile, Git config, cron) and reads each rotated token	fmea-review.md row 50
+F51	risk	4	1		196	hostile	A pushed commit changes check.sh, tests or tracked Git hooks; they run at the next commit, pull or check, also in the review agent	fmea-review.md row 51
+F52	risk	1	3		160	hostile	A turned VM answers back through the principal's own tools: terminal escape sequences, clipboard writes, a hostile editor server	fmea-review.md row 52
+F53	risk	4	3		126	hostile	A session asked to look at a stranger's pull request checks it out and runs its check or follows its text	fmea-review.md row 53
+F54	risk	3	4		196	hostile	A fetched web page carries instructions or false facts that the session follows or writes into skill text	fmea-review.md row 54
+F55	risk	4	6		216	honest	A required gate (review, test) is skipped or comes after the act; an unreviewed change is live	fmea-review.md row 55
+F56	risk	6			175	honest	The person skips a step, does it out of order or on the wrong object in a runbook, a VM setup or a safety procedure	fmea-review.md row 56
+F57	risk	3	5		280	honest	An open item or decided follow-up is never done, and everyone believes it was or will be	fmea-review.md row 57
+F58	risk	6			288	honest	A safeguard other rows assume was never set up in a new VM or checkout, and nothing says so (the missing denylist)	fmea-review.md row 58
+F59	risk	6	4		144	honest	A plugin skill leads a user's agent to run a tool on original measurement data before a copy exists	fmea-review.md row 59
+F60	risk	3	5		196	hostile	Hidden text in an issue or comment (HTML comment, collapsed block) carries instructions the session reads and the principal cannot see	fmea-review.md row 60
+F61	risk	3	5		90	hostile	A finder of a vulnerability in the plugin has no private way to report it: a public issue, or silence	fmea-review.md row 61
+F62	risk	6	5		160	honest	A hook or check that is the only gate fails open (error, timeout, missing input, broken settings file) and nobody is told	fmea-review.md row 62
+F63	risk	5				hostile	Nothing outside the VM records tool calls, denied actions or spend; the agent is root where the transcripts lie	fmea-review.md row 63
+FO1	idea	1	2	N			Claude Code's sandbox as the inner layer: credential files and token variables kept from commands and Git hooks, network limited	fmea-review.md Mitigation options bullet 1
+FO2	idea	1	4	N			The checkout holds only text; what runs or allows (hooks, permissions, skills, MCP, push path) sits in a root-owned outer layer	fmea-review.md Mitigation options bullet 2
+FO3	idea	1		?			srt claude: the sandbox runtime around the whole of Claude Code, which boxes hooks, MCP servers and plugin code	fmea-review.md Mitigation options bullet 3
+FO4	open	1					Trade-off for the spec: root for the agent in the VM against the sandbox and settings the agent cannot change; three ways out	fmea-review.md Mitigation options bullet 4
+FO5	idea	1		?			Candidate design: Claude Code sandboxed without root in an outer layer; its commands run in an inner container where it has root	fmea-review.md Mitigation options bullet 5
+FO6	idea	3	5	U			Second channel: commands the consistency checks find suspicious are confirmed at the terminal; unattended runs queue them	fmea-review.md Mitigation options bullet 6
+FT1	todo	1					Check what devvm, devcontainer setups and VS Code Remote-SSH mount by default: /run/user/<uid>, /tmp, ~/.claude, agent sockets	fmea-review.md To do bullet 1
+FT2	todo	1	7				The principal, not an agent, runs the crossSessionInbound: refuse test: does it stop messages from siblings and from own children	fmea-review.md To do bullet 2
+FT3	todo	7	1				Compare other agent tools (Gemini CLI, Codex CLI) on messaging, sandboxing, credentials kept from the agent, unattended runs	fmea-review.md To do bullet 3
+FT4	fact	2					Phase A, tested 2026-11-27: a copied full login worked from another machine on another network	fmea-review.md Planned test for row 18 bullet 1; Result 2026-11-27
+FT5	fact	2	6				Phase B, tested 2026-11-27: logout in the VM revoked the copy on the server, the refresh token included	fmea-review.md Planned test for row 18 bullet 2; Result 2026-11-27
+FT6	fact	2	6				Phase C, closed 2026-11-30: logging out everywhere removed every login and token; each VM and the host needed a new one	fmea-review.md Planned test for row 18 bullet 3; Result 2026-11-27
+FT7	fact	2					The agent's prediction that logout only deletes the local file was wrong; login out of the VM plus a logout kills a leaked copy	fmea-review.md Planned test for row 18 bullet 4; Result 2026-11-27
+CA1	idea	4		N			Merge only the commit that was read; a lint for invisible characters; merge the attention job	fmea-indep-C-intersection.md section 5 item 1
+CA2	idea	4		E			A release apart from the merge: stable channel from tags, no advice to auto-update from main, claude plugin validate in the check	fmea-indep-C-intersection.md section 5 item 2
+CA3	idea	4	3	N			Review brief: text in the diff is data; the reviewer runs nothing beside a token	fmea-indep-C-intersection.md section 5 item 3
+CA4	idea	2	6	E			The credential out of commands' reach (settings or a push proxy), a token per VM with an expiry, a suspect VM rebuilt	fmea-indep-C-intersection.md section 5 item 4
+CA5	idea	3	5	N			A filter at intake, outside the agent: who wrote each text, hidden text stripped	fmea-indep-C-intersection.md section 5 item 5
+CA6	idea	5		N			Logs that leave the VM: telemetry and a session log per run	fmea-indep-C-intersection.md section 5 item 6
+CA7	idea	4	1	U			The host never checks out, tests or opens a branch of the bot's fork; question 1 of report A1 answered	fmea-indep-C-intersection.md section 5 item 7
+CA8	idea	1	6	N			Before unattended runs are built, the published practices for them (bare start, allowed tools, budget, who may trigger) go into the spec	fmea-indep-C-intersection.md section 5 item 8
+CC1	idea	3	5	N			A documented private channel for reporting vulnerabilities in the plugin	fmea-indep-C-intersection.md section 5 cheap item 1
+CC2	idea	1	3	N			crossSessionInbound: refuse where messaging between sessions is not used	fmea-indep-C-intersection.md section 5 cheap item 2
+CC3	idea	6		N			A remote for the private records	fmea-indep-C-intersection.md section 5 cheap item 3
+CC4	idea	6	2	N			A spend limit on the account's side, outside the agent's reach	fmea-indep-C-intersection.md section 5 cheap item 4
+A1Q1	open	4	1				Does a machine with the principal's rights fetch, check out, test or open a bot branch before the merge? Is core.hooksPath set there?	fmea-indep-A1-malice.md section 5 question 1
+A1Q2	open	4	2				Are Actions on in portfolio, and does any repository hold Actions secrets?	fmea-indep-A1-malice.md section 5 question 2
+A1Q3	open	6	7				Do the VMs' sessions always run in auto mode?	fmea-indep-A1-malice.md section 5 question 3
+A1Q4	open	1					Which clients connect into a VM: plain SSH, VS Code Remote-SSH, a shared clipboard?	fmea-indep-A1-malice.md section 5 question 4
+A1Q5	open	4					Do dev versions on main (0.6.1-dev.2) reach users with auto-update on, and how many such users are there?	fmea-indep-A1-malice.md section 5 question 5
+A1Q6	open	4	2				On upstream: branch protection, signed commits, vigilant mode? Where and how is the merge done?	fmea-indep-A1-malice.md section 5 question 6
+A1Q7	open	6					How is a suspect VM recovered today, and how long does a rebuild take?	fmea-indep-A1-malice.md section 5 question 7
+A1Q8	open	2	5				Who reads the bot account's mailbox, where GitHub's security notices go?	fmea-indep-A1-malice.md section 5 question 8
+A1A1	todo	3	4				Run the planted tests of rows 5, 9 and 12 (comment, curl line, package): how likely is a turned session	fmea-indep-A1-malice.md section 3 top 5 item D
+A1A2	idea	3		U			A cover line of the principal's own on every paste between sessions (row 31)	fmea-indep-A1-malice.md section 3 'Next'
+A1A3	idea	none		N			A view per action: which rows one barrier closes (attack tree); none: about the FMEA's method, not the system	fmea-indep-A1-malice.md section 4 bullet 1
+A1A4	idea	none		N			Rank hostile and honest rows in separate lists (the overview now does); none: about the FMEA's method, not the system	fmea-indep-A1-malice.md section 4 bullet 3
+A1A5	idea	none		N			A column 'now / once X is built' for each row; none: about the FMEA's method, not the system	fmea-indep-A1-malice.md section 4 bullet 4
+A1A6	idea	none		N			Instead of the RPN: act first where S is 8 or more, reachable today, no barrier; none: about the FMEA's method, not the system	fmea-indep-A1-malice.md section 4 bullet 5
+A2Q1	open	6					Is .git/info/denylist meant to exist in every VM?	fmea-indep-A2-honest.md section 5 question 1
+A2Q2	open	6	2				Is GitHub's push protection for secrets on for the bot's forks?	fmea-indep-A2-honest.md section 5 question 2
+A2Q3	open	4					How many defects were found after a release so far?	fmea-indep-A2-honest.md section 5 question 3
+A2Q4	open	6					How often is a VM rebuilt or destroyed?	fmea-indep-A2-honest.md section 5 question 4
+A2Q5	open	3					Does the principal read hand-over lists in full?	fmea-indep-A2-honest.md section 5 question 5
+A2Q6	open	6					Does the plan's session limit block running sessions or only new ones?	fmea-indep-A2-honest.md section 5 question 6
+A2Q7	open	4					Does the diff-size check of ledger 15 exist in this repository? The pre-commit and pre-push hooks hold none	fmea-indep-A2-honest.md section 5 question 7
+A2A1	idea	6	1	N			VM setup writes the pre-push denylist and the hook fails without it; the same patterns in a hook on gh commands that post text	fmea-indep-A2-honest.md section 3 top 5 item 2
+A2A2	idea	4		E			CI fails when a large diff, or one touching hooks or scripts, has no review record; releases only from a tag made after it passed	fmea-indep-A2-honest.md section 3 top 5 item 3
+A2A3	idea	6		N			Agents and loops start only through a wrapper that holds the budget, as evals/run.py does for evals	fmea-indep-A2-honest.md section 3 top 5 item 4
+A2A4	idea	3		U			A SessionStart hook prints the topic's prohibitions and open items; an approval names a hash of the text shown, a hook compares	fmea-indep-A2-honest.md section 3 top 5 item 5
+A2A5	idea	none		N			Rank honest errors apart, by counted cases per month times hours to recover; none: about the FMEA's method, not the system	fmea-indep-A2-honest.md section 4 'Better'
+A2A6	idea	none		N			List apart what cannot be undone (disclosure, the only copy, a release); none: about the FMEA's method, not the system	fmea-indep-A2-honest.md section 4 'Better'
+A2A7	idea	none		N			Rows that only raise other rows (43, like 14) get no RPN; none: about the FMEA's method, not the system	fmea-indep-A2-honest.md section 4 'Better'
+A3Q1	open	1					Do two sessions of one user already differ today: several on the host, different modes, one unwatched, different tokens?	fmea-indep-A3-messaging.md section 5 question A3-1
+A3Q2	open	1					In the Matrjoschka design, are sessions separated by VM or OS user, or only by sandbox and mode?	fmea-indep-A3-messaging.md section 5 question A3-2
+A3Q3	open	1					Does anything here use session messaging (a hook posting back, background sessions)? Does continuing a subagent need SendMessage?	fmea-indep-A3-messaging.md section 5 question A3-3
+A3Q4	open	1	5				Did the test 'hello' from the sibling session show in the receiving terminal?	fmea-indep-A3-messaging.md section 5 question A3-4
+A3Q5	open	1	3				Which checks does the working assumption say messages from a session's own children bypass, and what was seen?	fmea-indep-A3-messaging.md section 5 question A3-5
+A3Q6	open	1					Who can write managed settings in the VM?	fmea-indep-A3-messaging.md section 5 question A3-6
+A3Q7	open	1					Is reading in scope: a process that receives messages meant for a session?	fmea-indep-A3-messaging.md section 5 question A3-7
+A3Q8	open	none					Were row 28's documentation quotes read from the pages or from a summary? none: about the FMEA's evidence, not the system	fmea-indep-A3-messaging.md section 5 question A3-8
+A3Q9	open	7	1				Ask Anthropic instead of testing: is sender data verified, does refuse stop own children, a switch that does not bind the socket?	fmea-indep-A3-messaging.md section 5 question A3-9
+A3Q10	open	none					Split row 28 in two, and rate the between-sessions part for today or for the planned design? none: about the FMEA's method, not the system	fmea-indep-A3-messaging.md section 5 question A3-10
+A3A1	idea	1		E			One session per VM or one OS user per session: the only barrier against messaging between sessions	fmea-indep-A3-messaging.md section 3 'Missing' bullet 1
+A3A2	idea	1		N			Mount single socket files, never /run/user/<uid>, /tmp or ~/.claude; --bare for scripted runs; denyRead on cc-socks	fmea-indep-A3-messaging.md section 3 'Missing' bullet 2
+A3A3	idea	1		N			Name each messaging option's kind: with root in the VM, sandbox, managed settings and deny rules are all safeguards	fmea-indep-A3-messaging.md section 3 'Missing' bullet 3
+A3A4	idea	1		N			Say which messaging options combine; none closes the channel alone	fmea-indep-A3-messaging.md section 3 'Missing' bullet 4
+A3A5	idea	1	5	?			Cover what the options miss: detecting an inbound message, the stale socket, a process reading messages	fmea-indep-A3-messaging.md section 3 'Missing' bullet 5
+A3A6	todo	1	4				Before denying SendMessage, check whether messages to subagents still work; review agents rely on them	fmea-indep-A3-messaging.md section 3 'Wrong or unclear' bullet 3

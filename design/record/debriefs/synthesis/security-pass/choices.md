@@ -1,0 +1,23 @@
+# Choices taken by lean in the security pass (private)
+
+Written by the session on 2026-12-02. Not reviewed by a person. Each choice could not wait and is cheap to undo; the principal can overrule each. Questions 229 to 233 were put after the reading; the work went on by the leans until the answers came, about an hour later.
+
+| No. | Choice | Lean taken | How to undo |
+|---|---|---|---|
+| 229 | How a turned agent is rated | until the answer: with everything its VM holds, and with patience. **Answered:** two scenarios, an episode (the more probable) and something hostile with root in the VM; the guard for the second is against rapid spread beyond the VM. Taken into `decisions.md` (which rating is for which scenario) and `not-met.md` (N1 to N3, N9, N12). The two item files were written before the answer and say so in `items.md` | — |
+| 230 | Where 173 ends | until the answer: the principal tricked by a VM stays in scope. **Answered:** yes, "to prevent sth ending up in my hand, not stopping me at every turn". Rules of the items that cost attention at each use are marked in `items.md` as needing the principal's word | — |
+| 231 | The form of the ratings | a table in `decisions.md`; `../fmea_ratings.py` untouched. **Answered:** (a), "and we put it together after"; the joining is a line in `for-the-plan.md` | — |
+| 232 | The worst a wrong command to the home's devices can do | until the answer: rated as damage or a hazard (S 9), marked as an assumption. **Answered:** (a), discomfort and cost; G16 after the move is now 4/7/8 | — |
+| 233 | What changed in today's set-up | nothing assumed. **Answered:** "nothing that I know of"; looking is a second, separate round | — |
+| C1 | Two agents on Sonnet 5.5 for the items | A: Parts 1 to 3 and the rows R7 to R45; B: Parts 4 to 7, across, and K2, K7, K10, K16. `items.md` is a head over their two files, not a merged table | merge the tables by hand |
+| C2 | The length of `guards.md` | 44 rows, about 2,600 words: three pages only in a dense setting | cut the column "Protects" |
+| C3 | What "Today" in `guards.md` and `today.md` rests on | the record of 2026-11-30 and 2026-12-01 only; no state was looked at, not even a file of this VM outside the record | a later pass runs the checks of `for-a-later-pass.md` |
+| C4 | Kinds of guard beyond the glossary's two | "detection, outside" and "the principal's act" are used for guards that neither limit nor check inside a VM; `GLOSSARY.md` has only barrier and safeguard. A glossary entry is proposed for Werkstatt's own glossary (R19), not for the skills repository | reword two columns |
+| C5 | New rows of the rating table | six rows have no row in the analysis (a ping that asks the principal to act; a reader turned by a recording; a post upstream as the bot; row 34 for modama-rdm and for Werkstatt; the automation PC). They are rated in `decisions.md` and carry no number of the analysis yet | number them when the ratings are joined |
+| C6 | `today.md` reported at once | T1 and T2 were told to the principal in the message as soon as the file was written, although neither state is new: their rating is. That part of the work stopped there: nothing was looked up or tried | — |
+| C7 | Questions of the items that are not put now | nine questions wait in `items.md` until their piece is built, as the step back did with choices of that kind; three go to the principal with the report (236, 240, 244) | put them in a later batch |
+| C9 | The check's findings | all 66 taken in, in `guards.md`, `decisions.md`, `not-met.md` (each rewritten), `today.md`, `for-the-plan.md` and `REPORT.md`, which lists what changed. Its two findings on today's set-up are T15 and T16 of `today.md` | — |
+| C10 | The readings of the answer to 229 | first written as the principal's acceptance (no detection inside a taken VM; text between VMs as the slow path); after the check both are questions (242, 243) and nothing is accepted on them | — |
+| C11 | The second batch has fourteen questions | 234 to 247, ordered so that the first six shape the plan's order; six small acceptances are one question (247), with the offer to put them one by one | split 247 |
+| C12 | The leans are not rated | `SECURITY-PASS.md` §4 asks for a rating before and after for the leans too; `decisions.md` says for each what it would loosen or tighten and what would detect, limit and recover, and gives no value, since a lean is not a decision and its design does not exist | rate them when one is taken up |
+| C8 | The check's scope | `guards.md`, `decisions.md` and `not-met.md`, as the brief says; the two item files and `today.md` are not checked by an agent that did not write them | a second check |

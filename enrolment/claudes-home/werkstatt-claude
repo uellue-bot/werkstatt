@@ -1,0 +1,316 @@
+#!/usr/bin/python3 -I
+"""Usage: werkstatt-claude [CLAUDE-ARGUMENTS...]
+       werkstatt-claude --help
+
+Starts a Claude Code session in this machine the way Werkstatt's enrolment set it up:
+
+  cd /opt/werkstatt/claude-home
+  claude --setting-sources user --add-dir CHECKOUT [--add-dir CHECKOUT ...]
+         [--plugin-dir CHECKOUT/PLUGIN_DIR] CLAUDE-ARGUMENTS...
+
+The session starts in Claude's home, a folder that holds nothing, and gets each checkout of the
+machine with --add-dir, the primary repository's first: it reads and edits the checkouts' files,
+but their CLAUDE.md, skills, agents, commands, hooks, MCP servers and settings do not load. Its
+instructions are the text the enrolment placed in /etc/claude-code/CLAUDE.md: Werkstatt's lines,
+the kaizen plugin's standing instructions, and a part per repository with its CLAUDE.md as on
+upstream's default branch at the enrolment, where it was placed as rules.
+Its first reply shows the output of /usr/local/bin/werkstatt-loaded for its session id, the
+instruction files it loaded; any file marked UNEXPECTED there did not come from the enrolment.
+claude is run by its path, ~/.local/bin/claude, where the enrolment's install step puts it and
+where werkstatt-done looks for it, whatever PATH holds (over devvm ssh, ~/.local/bin is not on
+PATH; a claude in a folder earlier on PATH is not started). It is the machine user's own install,
+which that user can change. The starter's own helper, git, is run as /usr/bin/git.
+
+Before the session starts:
+  - The Claude token is read from ~/.config/werkstatt/claude-oauth-token and given to claude in its
+    environment. Without that file no session and no login starts: hand a token over from the
+    workstation with  devvm -n VM setup-dev --claude-token-file FILE.
+  - Variables that would widen what the session loads, or move where it reads from, are removed
+    from the environment: CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD (the checkout's CLAUDE.md),
+    CLAUDE_CODE_SHELL_PREFIX (it wraps every hook, the enrolment's too), CLAUDE_CODE_PLUGIN_DIRS
+    (plugins from folders), CLAUDE_CONFIG_DIR (another ~/.claude) and
+    CLAUDE_CODE_MANAGED_SETTINGS_PATH (another folder of managed settings). claude itself and
+    ~/.claude belong to the machine's user, so this catches mistakes and ordinary paths, not a
+    user who sets out to get around them.
+  - Variables that would run the session on another account or endpoint than the machine's token,
+    or in another mode, are removed, and one line names those that were set: ANTHROPIC_API_KEY,
+    ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX,
+    CLAUDE_CODE_USE_FOUNDRY, CLAUDE_CODE_USE_MANTLE, CLAUDE_CODE_USE_ANTHROPIC_AWS,
+    CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD and CLAUDE_CODE_SIMPLE.
+  - One line per repository whose rules were placed says when upstream's CLAUDE.md has changed
+    since the enrolment ("the placed rules are behind"), or that it could not compare. The session still starts with the placed text; to place
+    the new rules, run the enrolment again on the workstation with the command that line names.
+
+Developing a plugin in the checkout (the parameter plugin_dir):
+  Only for a machine whose work is a Claude Code plugin that lives in its checkout, such as the
+  kaizen plugin in a checkout of the skills repository, and for no other. When the enrolment's
+  parameter file holds a line plugin_dir=FOLDER, a folder of the checkout given relative to it
+  (plugin_dir=plugins/kaizen), werkstatt-claude adds --plugin-dir CHECKOUT/FOLDER and says so in
+  one line. The plugin's skills, agents, commands and hooks then come from the work branch, which
+  the session itself edits, and not from the pinned plugin. Set the line in the parameter file on
+  the workstation (DEVVM_ENROL_PARAMS in ~/.config/devvm/site.env) and run the enrolment again.
+
+All arguments go to claude unchanged, such as --continue (the newest session again) and --resume ID;
+only a first argument --help or -h shows this text and starts no session. claude runs as a child:
+a new session gets an id of its own (--session-id), and when it ends, werkstatt-claude prints
+werkstatt-claude --resume ID  for it, or for the id given with --resume (not after --continue, -p,
+--fork-session or a command), since Claude Code's own line names plain claude, which starts without
+the Claude token. SIGTERM and SIGHUP reach claude too. Exit status: claude's (128 + n after signal
+n), or 1 when no session was started.
+"""
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import uuid
+
+RECORD = "/etc/werkstatt/claude-home"
+START_DIR = "/opt/werkstatt/claude-home"
+TOKEN_FILE = os.path.join(os.path.expanduser("~"), ".config", "werkstatt", "claude-oauth-token")
+# Where enrolment/place.d/20-installs installs Claude Code; werkstatt-done checks the same path
+CLAUDE = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude")
+COMPARE_SECONDS = 20
+OID = re.compile(r"[0-9a-f]{40}")
+# Claude Code's sessions, per starting folder (CLAUDE_CONFIG_DIR, which would move them, is removed below)
+PROJECTS = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+SESSION_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# Widen what a session loads or move where it reads from; --plugin-dir for plugin_dir is a flag.
+REMOVED = {"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_PLUGIN_DIRS",
+           "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_MANAGED_SETTINGS_PATH"}
+# Another account, endpoint or mode than the machine's token gives (env-vars.md, read 2026-12-03);
+# removed and named in one line, so that the person learns it.
+ANOTHER_ACCOUNT = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
+                   "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_MANTLE",
+                   "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_SIMPLE")
+
+
+class NoSession(Exception):
+    pass
+
+
+def read_record(path):
+    values = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                name, sep, value = line.rstrip("\n").partition("=")
+                if sep:
+                    values[name] = value
+    except FileNotFoundError:
+        raise NoSession(f"{path} is missing: the enrolment has not placed Claude's home in this machine. "
+                        "Run it on the workstation: devvm -n VM setup-dev")
+    for name in ("vm", "checkout", "upstream", "rules_commit", "rules_blob"):
+        if not values.get(name):
+            raise NoSession(f"{path} names no {name}; run the enrolment again on the workstation: "
+                            "devvm -n VM setup-dev")
+    return values
+
+
+def read_token(path):
+    try:
+        with open(path, encoding="ascii") as f:
+            token = f.read().strip()
+    except (FileNotFoundError, UnicodeDecodeError):
+        token = ""
+    if not token:
+        raise NoSession(f"No Claude token in {path}, so no session starts and no login is offered. "
+                        "Make a token on the workstation with  claude setup-token  and hand it over "
+                        "from there with  devvm -n VM setup-dev --claude-token-file FILE")
+    return token
+
+
+GIT = "/usr/bin/git"     # by its path: a git earlier on PATH is not the starter's
+
+
+def git_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
+               GIT_ASKPASS="/bin/false", SSH_ASKPASS="/bin/false", LC_ALL="C", PATH="/usr/bin:/bin")
+    return env
+
+
+def upstream_head(url):
+    """(commit, blob id of CLAUDE.md or 'none') at the head of upstream's default branch; reads no blob."""
+    with tempfile.TemporaryDirectory(prefix="werkstatt-claude-") as scratch:
+        repo = os.path.join(scratch, "upstream.git")
+        steps = [[GIT, "clone", "--quiet", "--bare", "--depth", "1", "--filter=blob:none", "--no-tags",
+                  "--", url, repo],
+                 [GIT, "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"],
+                 [GIT, "-C", repo, "ls-tree", "HEAD", "--", "CLAUDE.md"]]
+        out = []
+        for cmd in steps:
+            proc = subprocess.run(cmd, env=git_env(), stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=COMPARE_SECONDS)
+            if proc.returncode != 0:
+                raise OSError(f"git {cmd[1] if cmd[1] != '-C' else cmd[3]} failed")
+            out.append(proc.stdout.decode("ascii", "replace"))
+    commit = out[1].strip()
+    blob = out[2].split()[2] if out[2].strip() else "none"
+    if not OID.fullmatch(commit) or not (blob == "none" or OID.fullmatch(blob)):
+        raise OSError("git gave no commit id")
+    return commit, blob
+
+
+def repositories(record):
+    """The record's repositories in its order: the first without a suffix, the n-th with _n (change
+    w2-several-repositories); each as a dict of checkout, upstream, rules_commit, rules_blob,
+    rules_placed."""
+    out, n = [], 1
+    while True:
+        suffix = "" if n == 1 else f"_{n}"
+        if n > 1 and not record.get("checkout" + suffix):
+            return out
+        entry = {k: record.get(k + suffix, "") for k in ("checkout", "upstream", "rules_commit", "rules_blob")}
+        if not all(entry.values()):
+            raise NoSession(f"{RECORD} names no complete repository {n}; run the enrolment again on the "
+                            "workstation: devvm -n VM setup-dev")
+        entry["rules_placed"] = record.get("rules_placed" + suffix, "yes")
+        out.append(entry)
+        n += 1
+
+
+def rules_line(vm, repo, several):
+    """One line when the placed rules are behind upstream or could not be compared, else None."""
+    which = f" of {repo['upstream']}" if several else ""
+    try:
+        commit, blob = upstream_head(repo["upstream"])
+    except (OSError, subprocess.SubprocessError) as e:
+        return (f"werkstatt-claude: could not compare the placed rules{which} with upstream's CLAUDE.md ({e}); "
+                f"the session starts with the rules placed from {repo['rules_commit']}.")
+    if blob == repo["rules_blob"]:
+        return None
+    return (f"werkstatt-claude: the placed rules{which} are behind: upstream's CLAUDE.md changed since the "
+            f"enrolment (placed from {repo['rules_commit']}, upstream is now at {commit}). The session "
+            f"starts with the placed rules; to place the new ones, run on the workstation: "
+            f"devvm -n {vm} setup-dev")
+
+
+def prepare(argv, environ):
+    """(argv, environment, lines to print) for the session, or NoSession."""
+    record = read_record(RECORD)
+    token = read_token(TOKEN_FILE)
+    if not (os.path.isfile(CLAUDE) and os.access(CLAUDE, os.X_OK)):
+        raise NoSession(f"Claude Code is not installed at {CLAUDE}, where the enrolment installs it. Run "
+                        "the enrolment again on the workstation: devvm -n VM setup-dev --claude-token-file FILE")
+    lines = []
+    repos = repositories(record)
+    for repo in repos:
+        line = rules_line(record["vm"], repo, len(repos) > 1) if repo["rules_placed"] == "yes" else None
+        if line:
+            lines.append(line)
+    checkout = record["checkout"]
+    args = ["claude", "--setting-sources", "user"]
+    for repo in repos:
+        args += ["--add-dir", repo["checkout"]]
+    if record.get("plugin_dir"):
+        plugin = os.path.join(checkout, record["plugin_dir"])
+        args += ["--plugin-dir", plugin]
+        lines.append(f"werkstatt-claude: plugin_dir is set: the plugin in {plugin} is loaded with "
+                     "--plugin-dir; its skills, agents, commands and hooks come from the work branch.")
+    other = [name for name in ANOTHER_ACCOUNT if name in environ]
+    if other:
+        lines.append(f"werkstatt-claude: removed from the environment, so that the session runs on this "
+                     f"machine's Claude token in the usual mode: {', '.join(other)}")
+    env = {k: v for k, v in environ.items() if k not in REMOVED and k not in ANOTHER_ACCOUNT}
+    env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+    return args + list(argv), env, lines
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    try:
+        args, env, lines = prepare(argv, os.environ)
+    except NoSession as e:
+        print(f"werkstatt-claude: {e}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line, file=sys.stderr)
+    os.chdir(START_DIR)
+    session, new = session_of(argv)
+    if new:   # before the person's arguments, which may end in a prompt
+        args[len(args) - len(argv):len(args) - len(argv)] = ["--session-id", session]
+    try:
+        status = run_claude(CLAUDE, args, env)   # a path: no lookup on PATH
+    except OSError as e:
+        print(f"werkstatt-claude: could not start {CLAUDE}: {e.strerror}", file=sys.stderr)
+        return 1
+    # A new session exists only once it has a message
+    if session and (not new or os.path.exists(os.path.join(sessions_folder(), session + ".jsonl"))):
+        print(f"werkstatt-claude: to resume this session, run  werkstatt-claude --resume {session}  (not plain "
+              "claude, as Claude Code's line above says: it would start without the Claude token and the rest "
+              "werkstatt-claude sets up)", file=sys.stderr)
+    return status if status >= 0 else 128 - status   # ended by signal n: 128 + n, as a shell says
+
+
+def at_terminal():
+    """Whether the starter is in the foreground of its terminal, whose Ctrl-C and Ctrl-\\ then reach claude too."""
+    try:
+        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except (OSError, ValueError):
+        return False
+
+
+def run_claude(path, args, env):
+    """claude as a child, so that the resume line can follow its end; its exit status (-n: ended by signal n).
+    SIGTERM and SIGHUP to the starter are passed on to claude, which the starter then waits for, so that no
+    claude with the token outlives it (review of #47, finding 1); so are SIGINT and SIGQUIT, unless the
+    terminal sends them to claude itself. The handlers are set before claude starts; a handler, unlike SIG_IGN,
+    is not inherited across exec."""
+    child = None
+
+    def forward(signum, _frame):
+        if child is not None and child.returncode is None:
+            child.send_signal(signum)
+
+    keys = forward if not at_terminal() else (lambda *_: None)
+    handlers = {signal.SIGTERM: forward, signal.SIGHUP: forward, signal.SIGINT: keys, signal.SIGQUIT: keys}
+    old = {s: signal.signal(s, h) for s, h in handlers.items()}
+    try:
+        child = subprocess.Popen(args, executable=path, env=env)
+        return child.wait()
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+
+
+def sessions_folder():
+    """Claude Code keeps a session as ~/.claude/projects/<the starting folder, every character but letters and
+    digits as ->/<id>.jsonl (sessions.md, "Where transcripts are stored", read 2026-12-07)."""
+    return os.path.join(PROJECTS, re.sub(r"[^A-Za-z0-9]", "-", START_DIR))
+
+
+# claude's commands (claude --help, 2.1.336): no session of their own
+COMMANDS = {"agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs", "mcp",
+            "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update",
+            "upgrade"}
+# Arguments after which the starter does not know the session's id, or there is none: the newest session
+# (--continue), a session without a terminal (-p), a new id for a resumed one (--fork-session), the
+# person's own id, the version or help
+NO_ID = {"-c", "--continue", "-p", "--print", "--fork-session", "--session-id", "-v", "--version", "-h", "--help"}
+
+
+def session_of(argv):
+    """(id, new) of the session werkstatt-claude can name afterwards: a new session gets a random id of its own
+    with --session-id ("Use a specific session ID for the conversation (must be a valid UUID)", claude --help,
+    2.1.336), a session resumed by id keeps it; (None, False) where the id is not known (review of #47,
+    finding 2: the newest file of the folder can be another session's)."""
+    if argv and argv[0] in COMMANDS:
+        return None, False
+    if any(a.split("=", 1)[0] in NO_ID for a in argv):
+        return None, False
+    for i, a in enumerate(argv):
+        if a in ("-r", "--resume"):
+            given = argv[i + 1] if i + 1 < len(argv) else ""
+            return (given, False) if SESSION_ID.fullmatch(given) else (None, False)
+        if a.startswith("--resume="):
+            given = a.split("=", 1)[1]
+            return (given, False) if SESSION_ID.fullmatch(given) else (None, False)
+    return str(uuid.uuid4()), True
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

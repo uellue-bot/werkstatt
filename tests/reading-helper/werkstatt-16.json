@@ -1,0 +1,138 @@
+{
+ "recorded": "uellue-bot/werkstatt 16",
+ "calls": [
+  {
+   "operation": "Thread",
+   "variables": {
+    "owner": "uellue-bot",
+    "name": "werkstatt",
+    "number": 16
+   },
+   "answer": {
+    "data": {
+     "viewer": {
+      "login": "uellue-bot",
+      "databaseId": 358674508
+     },
+     "repository": {
+      "issueOrPullRequest": {
+       "__typename": "Issue",
+       "id": "I_kwDOV8hlOM8AAAABklm5ag",
+       "createdAt": "2026-12-02T17:02:13Z",
+       "lastEditedAt": null,
+       "includesCreatedEdit": false,
+       "createdViaEmail": false,
+       "body": "@uellue: two questions for an inline reply, after the review of all fifteen specifications. Nothing is built.\n\n## For people\n\nThe review by an agent that wrote none of the specifications found twenty points. Two would have blocked the build; both are in specifications, not in code that runs anywhere. All twenty are being worked in, except the two below, which need your word.\n\n**Reported first: the trust question of 75 could be passed as specified (finding V1).** The remembered \"yes\" was tied to git's id of the `.devvm/` folder, but the files were to be unpacked in a way that lets a later commit's message end up as a line of code in them, with the id unchanged. The reviewer tried it and it works. The fix is small and is being written in: unpack by the id itself and check the result against it before anything is run. The case becomes a test of the piece.\n\n**Decided by me on your earlier answers, for you to know (finding V2):** an agent machine is always made with `--from`, never from a checkout (answer 5 on #12, endorsed), and for an agent machine devvm never runs the `.devvm/` of the folder you happen to stand in. Otherwise a branch written by an agent could undo the agent mark. The command of the first try-out is `devvm -n NAME create --agent --from REMOTE`.\n\n### 78: may the bot's fork be the source of an agent machine?\n\nContext: the design says a VM is created from your repository, never from the bot's fork (D 27, 31, 34), because the fork's `main` and its `CLAUDE.md` are written by agents. The list of trusted remotes enforced that. With the question of 75 in its place, nothing does: `create --from https://github.com/uellue-bot/x` and one \"y\" give a session whose rules come from the fork, and the check for foreign commits takes every commit on the fork as \"from upstream\".\n\n- **a** (lean) `create --agent` refuses a remote whose owner is the bot's account, and says to name your repository instead. The workstation knows the bot's account from the enrolment's settings, so this is one comparison and no list. It covers GitHub addresses only.\n- **b** No refusal; the trust question says in plain words when the remote belongs to the bot's account.\n- **c** Accept it as part of the trial, and write it down as a known gap.\n\n> Reply:\n\n### 79: withdraw piece d2 (the site lock)?\n\nContext: with the agent mark of 76, nothing is left of the site lock but one line: `create` says what it shares before it creates. The agent who wrote d2 and the reviewer both propose to withdraw d2 as a piece and build that line with d7, which changes the same lines of devvm. Against: d7 is already the largest devvm piece. Dropping a piece changes the plan, so it is yours to say.\n\n- **a** (lean) Withdraw d2; d7 takes the line; the plan's table says so.\n- **b** d2 stays as a piece of its own.\n\n> Reply:\n\n### Not a question: what you will need to do by hand, later\n\nA plain `update` (77) needs a `stable` branch in `uellue/werkstatt` and in `modama-rdm/devvm`. Neither has one. For the build and its tests a `stable` on the bot's forks is enough, so this can wait until the try-out.\n\n## For agents\n\nNot reviewed by a person. Written by the session that carries out stage 3 of the plan on the build machine.\n\n- The review: `openspec/reviews/2026-12-02-specifications.md` on the branch `build` (`0867ccb`); findings V1 to V20, with what was verified by a command and what is inferred.\n- V1 was reproduced by the reviewer with git 2.47.3: two commits with the same tree id of `.devvm/`, `git archive REV .devvm` with `export-subst` set in the root `.gitattributes`.\n- The answers to #15 are recorded in `openspec/stage-3-answers.md` (`7ab52f1`, `a8f0ad0`).\n- Being worked in on the branches `spec-devvm`, `spec-enrolment`, `spec-werkstatt`, `spec-text`: V1 to V3, V5 to V10, V12 to V20. Held for the replies here: V4 (question 78) and V11 (question 79).\n\nRefs #12, #14, #15\n",
+       "author": {
+        "__typename": "User",
+        "login": "uellue-bot",
+        "databaseId": 358674508
+       },
+       "editor": null,
+       "userContentEdits": {
+        "totalCount": 0,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       },
+       "title": "Stage 3: two questions after the review of the specifications (78, 79)",
+       "number": 16,
+       "timelineItems": {
+        "totalCount": 0,
+        "filteredCount": 0,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       },
+       "comments": {
+        "totalCount": 3,
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOnYyOpHPAAAAAbc1NPA="
+        },
+        "nodes": [
+         {
+          "id": "IC_kwDOV8hlOM8AAAABtoxnYw",
+          "createdAt": "2026-12-02T20:21:59Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "createdViaEmail": false,
+          "body": "@uellue: one more point for when you are back, on cost. The questions 78 and 79 above still stand.\n\n## For people\n\nAll twenty findings of the review are worked into the specifications, except the two that wait for 78 and 79. The specifications are on `build` (`8d68828`); all fifteen pass the strict validation.\n\n### 80: the ceiling will not cover the build\n\nWriting the specifications twice (the reset onto Fable), revising them for your answers and the review have cost about $117 of the $300, and up to about $150 if cache writes are billed at the higher of the two possible rates. The review mark is $225, and I stop at the latest with a quarter left.\n\nNothing is built yet. Fifteen pieces with tests first, a review and a hallway test each will not fit into what is left; my rough guess is $10 to $20 a piece, so $150 to $300 for the build.\n\n- **a** (lean) I build the first three pieces under the present ceiling, as the plan says, and give you a measured cost per piece. You set the ceiling for the rest then.\n- **b** You raise the ceiling now, to a figure you name.\n- **c** The pieces that do not guard are built on a cheaper model than the plan's table names, to stretch the ceiling.\n\n> Reply:\n\n## For agents\n\nNot reviewed by a person. Measured with `usage.py` of the kaizen plugin, run from the build session's starting folder, on 2026-12-02.\n\n| | Output | Cache read | Cache written |\n|---|---|---|---|\n| Directing session, Fable 5.2 | 105 k | 19.3 M | 0.60 M |\n| Directing session, Sonnet 5.5 (before the switch) | 40 k | 5.7 M | 0.17 M |\n| Seven sub-agents on Fable 5.2 (the review among them: 63 k, 5.4 M, 0.29 M) | 847 k | 86.3 M | 4.92 M |\n| One sub-agent on Sonnet 5.5 | 42 k | 4.4 M | 0.17 M |\n\nPriced at list: Fable $8 in, $40 out, $0.20 cache read per million tokens; Sonnet $2, $10, $0.10. Cache writes at 1.25 times the input price give $117; at twice the input price, $150. Which of the two the harness uses was not looked up.\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue-bot",
+           "databaseId": 358674508
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABtzTcfQ",
+          "createdAt": "2026-12-03T05:22:03Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "createdViaEmail": false,
+          "body": "> [@uellue](https://github.com/uellue): two questions for an inline reply, after the review of all fifteen specifications. Nothing is built.\n> ## For people\n> \n> The review by an agent that wrote none of the specifications found twenty points. Two would have blocked the build; both are in specifications, not in code that runs anywhere. All twenty are being worked in, except the two below, which need your word.\n> \n> **Reported first: the trust question of 75 could be passed as specified (finding V1).** The remembered \"yes\" was tied to git's id of the `.devvm/` folder, but the files were to be unpacked in a way that lets a later commit's message end up as a line of code in them, with the id unchanged. The reviewer tried it and it works. The fix is small and is being written in: unpack by the id itself and check the result against it before anything is run. The case becomes a test of the piece.\n> \n> **Decided by me on your earlier answers, for you to know (finding V2):** an agent machine is always made with `--from`, never from a checkout (answer 5 on [#12](https://github.com/uellue-bot/werkstatt/issues/12), endorsed), and for an agent machine devvm never runs the `.devvm/` of the folder you happen to stand in. Otherwise a branch written by an agent could undo the agent mark. The command of the first try-out is `devvm -n NAME create --agent --from REMOTE`.\n> ### 78: may the bot's fork be the source of an agent machine?\n> \n> Context: the design says a VM is created from your repository, never from the bot's fork (D 27, 31, 34), because the fork's `main` and its `CLAUDE.md` are written by agents. The list of trusted remotes enforced that. With the question of 75 in its place, nothing does: `create --from https://github.com/uellue-bot/x` and one \"y\" give a session whose rules come from the fork, and the check for foreign commits takes every commit on the fork as \"from upstream\".\n> \n>     * **a** (lean) `create --agent` refuses a remote whose owner is the bot's account, and says to name your repository instead. The workstation knows the bot's account from the enrolment's settings, so this is one comparison and no list. It covers GitHub addresses only.\n> \n>     * **b** No refusal; the trust question says in plain words when the remote belongs to the bot's account.\n\nThat is my preference. Warn, say what is what, but no refusal. Especially for testing this will be legitimate. And no matter who created the repository, I have to think and check that it is safe.\n\nAlso, we have these monitoring scripts as an additional safeguard, and also general monitoring of bot activities.\n\n> \n>     * **c** Accept it as part of the trial, and write it down as a known gap.\n> \n> \n> > Reply:\n> \n> ### 79: withdraw piece d2 (the site lock)?\n> \n> Context: with the agent mark of 76, nothing is left of the site lock but one line: `create` says what it shares before it creates. The agent who wrote d2 and the reviewer both propose to withdraw d2 as a piece and build that line with d7, which changes the same lines of devvm. Against: d7 is already the largest devvm piece. Dropping a piece changes the plan, so it is yours to say.\n> \n>     * **a** (lean) Withdraw d2; d7 takes the line; the plan's table says so.\n\nYes sounds reasonable. KISS\n\n> \n>     * **b** d2 stays as a piece of its own.\n> \n> \n> > Reply:\n> \n> ### Not a question: what you will need to do by hand, later\n> \n> A plain `update` (77) needs a `stable` branch in `uellue/werkstatt` and in `modama-rdm/devvm`. Neither has one. For the build and its tests a `stable` on the bot's forks is enough, so this can wait until the try-out.\n> ## For agents\n> \n> Not reviewed by a person. Written by the session that carries out stage 3 of the plan on the build machine.\n> \n>     * The review: `openspec/reviews/2026-12-02-specifications.md` on the branch `build` (`0867ccb`); findings V1 to V20, with what was verified by a command and what is inferred.\n> \n>     * V1 was reproduced by the reviewer with git 2.47.3: two commits with the same tree id of `.devvm/`, `git archive REV .devvm` with `export-subst` set in the root `.gitattributes`.\n> \n>     * The answers to [Stage 3: four follow-ups to the reply on #14 (74 to 77) #15](https://github.com/uellue-bot/werkstatt/issues/15) are recorded in `openspec/stage-3-answers.md` (`7ab52f1`, `a8f0ad0`).\n> \n>     * Being worked in on the branches `spec-devvm`, `spec-enrolment`, `spec-werkstatt`, `spec-text`: V1 to V3, V5 to V10, V12 to V20. Held for the replies here: V4 (question 78) and V11 (question 79).\n> \n> \n> Refs [#12](https://github.com/uellue-bot/werkstatt/issues/12), [#14](https://github.com/uellue-bot/werkstatt/issues/14), [#15](https://github.com/uellue-bot/werkstatt/issues/15)\n\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         },
+         {
+          "id": "IC_kwDOV8hlOM8AAAABtzU08A",
+          "createdAt": "2026-12-03T05:23:19Z",
+          "lastEditedAt": null,
+          "includesCreatedEdit": false,
+          "createdViaEmail": false,
+          "body": "> [@uellue](https://github.com/uellue): one more point for when you are back, on cost. The questions 78 and 79 above still stand.\n> ## For people\n> \n> All twenty findings of the review are worked into the specifications, except the two that wait for 78 and 79. The specifications are on `build` (`8d68828`); all fifteen pass the strict validation.\n> ### 80: the ceiling will not cover the build\n> \n> Writing the specifications twice (the reset onto Fable), revising them for your answers and the review have cost about $117 of the $300, and up to about $150 if cache writes are billed at the higher of the two possible rates. The review mark is $225, and I stop at the latest with a quarter left.\n> \n> Nothing is built yet. Fifteen pieces with tests first, a review and a hallway test each will not fit into what is left; my rough guess is $10 to $20 a piece, so $150 to $300 for the build.\n> \n>     * **a** (lean) I build the first three pieces under the present ceiling, as the plan says, and give you a measured cost per piece. You set the ceiling for the rest then.\n> \n>     * **b** You raise the ceiling now, to a figure you name.\n\nLet's go with a $400 ceiling then. Cost of doing business, and in particular hallway tests will be important.\n> \n>     * **c** The pieces that do not guard are built on a cheaper model than the plan's table names, to stretch the ceiling.\n> \n> \n> > Reply:\n> \n> ## For agents\n> \n> Not reviewed by a person. Measured with `usage.py` of the kaizen plugin, run from the build session's starting folder, on 2026-12-02.\n> \tOutput \tCache read \tCache written\n> Directing session, Fable 5.2 \t105 k \t19.3 M \t0.60 M\n> Directing session, Sonnet 5.5 (before the switch) \t40 k \t5.7 M \t0.17 M\n> Seven sub-agents on Fable 5.2 (the review among them: 63 k, 5.4 M, 0.29 M) \t847 k \t86.3 M \t4.92 M\n> One sub-agent on Sonnet 5.5 \t42 k \t4.4 M \t0.17 M\n> \n> Priced at list: Fable $8 in, $40 out, $0.20 cache read per million tokens; Sonnet $2, $10, $0.10. Cache writes at 1.25 times the input price give $117; at twice the input price, $150. Which of the two the harness uses was not looked up.\n\n",
+          "author": {
+           "__typename": "User",
+           "login": "uellue",
+           "databaseId": 25689052
+          },
+          "editor": null,
+          "userContentEdits": {
+           "totalCount": 0,
+           "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+           },
+           "nodes": []
+          },
+          "isMinimized": false,
+          "minimizedReason": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}
