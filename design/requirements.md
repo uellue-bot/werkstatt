@@ -352,6 +352,7 @@ Extracted by an agent (Claude Sonnet 5.5) on 2026-12-02 from rounds 1 to 111 of 
 | round 106, item 264 | “goes as a recommendation into Werkstatt, incl. how to make these recommended settings.” | function | partly 2.7 (recommended setup is the default) |
 | round 109 | “The work will include synchronized steps in skills, devvm and werkstatt, and we'll want to run tests for the whole ensemble.” | test | new |
 | round 109 | “If possible, I'd like the implementation to run "by itself" until I can try sth out. […] Until then, we should be able to cover everything with tests and hallway tests run by agents, with all the usual review steps etc that we have been using.” | operation | partly 2.7 (GUIs by hallway test; independent review) |
+| 2026-12-09 (`uellue-bot/werkstatt#84`) | “we should be mindful of GitHub's computing time. So either we limit the frequency of pushes, or we trigger the full check only e.g. by opening a draft PR” / “we should only wait for the check to complete before handing off a branch. ANd if we wait anyway, the smarter thing would be to run the full check "as needed" locally” | constraint | new |
 
 ### 3.2.8 Portability and distribution
 
