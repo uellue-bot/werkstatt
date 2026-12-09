@@ -1,0 +1,23 @@
+# The whole check (./check.sh) on every push and pull request. Before a push, agents run only
+# ./check.sh --fast, which leaves out tests/test_werkstatt.py; this job runs it.
+# python3 and shellcheck come with GitHub's ubuntu-24.04 image (actions/runner-images,
+# images/ubuntu/Ubuntu2404-Readme.md, image 20261129.29.1: shellcheck 0.9.0, Python 3.12.3).
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check
+        run: ./check.sh

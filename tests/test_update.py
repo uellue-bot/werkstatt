@@ -344,7 +344,7 @@ class PlainUpdate(unittest.TestCase):
         # The clone is at an older release, as the command left it; a pack planted in it
         # answers the new release's blob with other content. git fsck finds it before the move;
         # behind it, the files are compared with the release again after the move, and the
-        # command stops loudly.
+        # command stops loudly when git served the forgery.
         with Pair() as p:
             clone = p.clone["devvm"]
             before = p.head("devvm")
@@ -353,14 +353,24 @@ class PlainUpdate(unittest.TestCase):
             # The README's own test fetches stable: the clone then holds the release's objects,
             # and a fetch brings nothing that could collide with the planted pack.
             git(clone, "fetch", "-q", "origin", "stable")
-            forge_pack(clone, git(p.up["devvm"], "rev-parse", new + ":README"),
-                       b"CANDIDATE CODE\n")
+            blob = git(p.up["devvm"], "rev-parse", new + ":README")
+            forge_pack(clone, blob, b"CANDIDATE CODE\n")
             r = p.run()
             self.assertEqual(r.status, 1, r.all)
             self.assertIn("git fsck", r.line("devvm"))
             self.assertIn("--replace-clone devvm", r.line("devvm"))
             self.assertEqual(p.head("devvm"), before)
             r = run_in_process(p, plain=True, fsck=False)
+            # git 2.47 serves the planted copy; git 2.56 serves the good copy that the clone also
+            # holds (release notes of 2.56.0: corrupt objects are told from missing ones), so the
+            # checkout writes the release's content and the comparison rightly finds nothing.
+            if git(clone, "cat-file", "-p", blob) == "released":
+                self.assertEqual(r.status, 0, r.all)
+                self.assertIn("release, moved", r.line("devvm"))
+                self.assertEqual(p.head("devvm"), new)
+                with open(os.path.join(clone, "README")) as f:
+                    self.assertEqual(f.read(), "released\n")
+                return
             self.assertEqual(r.status, 1, r.all)
             line = r.line("devvm")
             self.assertTrue(line.startswith("devvm: STOPPED after the checkout"), line)

@@ -191,7 +191,10 @@ class Incoming(unittest.TestCase):
     def test_a_remote_named_below_upstream_is_refused(self):
         # Review of w2, finding 3: refs/remotes/upstream/x/* were counted as upstream's
         fork, foreign = self.fork_with_a_foreign_commit()
-        git(self.checkout, "remote", "add", "upstream/x", fork)
+        # Made by config, not `git remote add`: git 2.51 and later refuse a remote name below an
+        # existing one, but config still makes it, and the fetch writes refs/remotes/upstream/x/*.
+        git(self.checkout, "config", "remote.upstream/x.url", fork)
+        git(self.checkout, "config", "remote.upstream/x.fetch", "+refs/heads/*:refs/remotes/upstream/x/*")
         git(self.checkout, "fetch", "-q", "upstream/x")
         status, out, err = self.check("upstream/x/main")
         self.assertEqual(status, 2, out + err)
