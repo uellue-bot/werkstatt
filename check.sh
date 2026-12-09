@@ -12,9 +12,9 @@
 #   5. the tests in tests/, in parallel (tools/run_tests.py). --fast leaves out the three slowest modules:
 #      test_werkstatt and test_update, the tests of bin/werkstatt and werkstatt-update, which run on the
 #      principal's workstation, not in an agent machine; and test_run_tests, the tests of the runner itself,
-#      whose deadline tests wait for the deadline. CI runs them after each push.
+#      whose deadline tests wait for the deadline. ./check.sh runs them before a hand-over.
 # The hook .githooks/pre-push runs the private-data check on the commits of a push, then ./check.sh --fast;
-# it is active after git config core.hooksPath .githooks. CI runs the whole check on every push.
+# it is active after git config core.hooksPath .githooks. CI runs the whole check on pull requests.
 cd "$(dirname "$0")" || exit 1
 # Run from a git hook, git's own variables (GIT_DIR, GIT_INDEX_FILE and others) would reach the tests, whose
 # git commands in scratch folders would then change this repository.
@@ -76,7 +76,7 @@ if ! result=$(python3 -I tools/run_tests.py $leave_out --done-fd 3 3>&1 >&2) || 
 fi
 
 if [ -n "$leave_out" ]; then
-    echo "check.sh: the fast parts passed; test_werkstatt, test_update and test_run_tests were left out (./check.sh and CI run them)"
+    echo "check.sh: the fast parts passed; test_werkstatt, test_update and test_run_tests were left out (./check.sh runs them; run it before handing the branch over)"
 else
     echo "check.sh: all parts passed"
 fi

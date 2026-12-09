@@ -191,9 +191,14 @@ With `--done-fd N`, `tools/run_tests.py` SHALL write `passed` to file descriptor
 
 ### Requirement: CI runs the whole check
 
-`.github/workflows/check.yml` SHALL run the whole `./check.sh`, without `--fast`, on every push and every pull request, with read access to the repository's contents only. Source: `uellue-bot/werkstatt#84`; `design/plan.md`, section 5.
+`.github/workflows/check.yml` SHALL run the whole `./check.sh`, without `--fast`, on every pull request, drafts included, on every push to `main`, and when started by hand, with read access to the repository's contents only. It SHALL NOT run on a push to any other branch, to spare GitHub's runners; the whole check before a branch is handed over runs locally. Source: `uellue-bot/werkstatt#84`, the principal's request of 2026-12-09; `design/plan.md`, section 5.
 
-#### Scenario: A push (assumed)
+#### Scenario: A pull request (assumed)
 
-- **WHEN** a branch is pushed to a repository with the workflow and actions enabled
+- **WHEN** a pull request, draft or not, is opened or updated in a repository with the workflow and actions enabled
 - **THEN** the job `check` runs `./check.sh` and fails when the check fails
+
+#### Scenario: A push of a branch (assumed)
+
+- **WHEN** a branch other than `main` is pushed and no pull request is open for it
+- **THEN** the job `check` does not run
