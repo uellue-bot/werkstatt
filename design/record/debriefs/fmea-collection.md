@@ -3301,4 +3301,350 @@ The build session measured its cost after the first three built pieces ($9 for t
 - `design/kaizen.md`: two notes for the debrief.
 - `design/README.md`: the collection holds rounds 1 to 119.
 
-The next free item number is 300.
+## Round 120, 2026-12-09: a board for the principal
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal asked for a kanban board first (uellue-bot/werkstatt#95). The session ran the requirements interview on this one topic in two rounds of questions, numbered 3 to 13 in the chat, each with the agent's lean; the answers are `requirements.md`, section 6.
+
+### The principal's words
+
+> 300 Yes, we augment the token and facilitate the necessary tool calls while keeping the guards up. Not sure if we just want to allowlist, or if we want to integrate that into the guarded reader tool.
+> 3 yes exactly!
+> 4 We can start with that. I guess it is easy to adjust? Since there's a lot open, the important bits are workstreams that are currently active. So maybe we have another one for backlog (moved aside until I activate it), and perhaps also workstreams that could be picked up next?
+> 6 yes, agents assign labels and people, and that then is reflected in the board.
+> 7 we have the portfolio repo in uellue-bot? That would fit I think
+> 8 yes, ok!
+
+> 5 from everything in uellue-bot to get started. I'd also like sth that keeps track of PRs and issues in other repos that are not bot. We can possibly use issues in portfolio that mirror and track them, but not sure if that's the best way to do this.
+> 9 sounds good!
+> 10 yes, perfect!
+> 11 yes exactly, I think we found one use
+> 12 perfect!
+> 13 ok we "polish" that as we go
+
+(The number 300 is added here; the other numbers are the chat's questions, not items of this collection.)
+
+### Read for its form
+
+- **300: a decision with an open how.** The token gets the permission for projects; the guards stay up. How reading is let through was open, and settled by 12.
+- **301 (3, 4, 9): the need and the columns.** The need is to see at a glance what waits for the principal; the columns are Backlog, Next, for the principal, agent working, waiting on someone else, done. "We can start with that" is a start, not a final form.
+- **302 (10): a card is a workstream,** its lead issue with sub-issues.
+- **303 (6, 13): agents set labels and assignees, the board follows;** the mechanism is polished as it goes.
+- **304 (7, 11): the board is a Project of `uellue-bot` linked to `uellue-bot/portfolio`.** This puts the portfolio back in use, against "No portfolio ... in use" of round 46 (items 120, 121): a new use found, as round 46 foresaw ("We add a map/misc repo if and when we need it").
+- **305 (12): writes pass as mutations; reads go through a board mode of `werkstatt-read`.** "perfect!" to the agent's lean.
+- **306 (5): everything in `uellue-bot` to start;** tracking issues and pull requests elsewhere is wanted, the way open ("not sure").
+- **307 (8): the glossary's terms.**
+
+### Done
+
+- `design/requirements.md`, section 6: the topic.
+- `design/examples.md`: E67 to E69.
+- `design/design.md`, section 3: the portfolio line.
+- `design/README.md`: the collection holds rounds 1 to 120.
+
+## Round 121, 2026-12-09: a classic token for the board
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session found that GitHub lists a permission for projects in fine-grained tokens only for organizations, while the board of round 120 belongs to the user `uellue-bot`; it put three ways to the principal as question 21 (a classic token with only the scope `project`, beside the machine's token; an organization that owns the board; a GitHub App), without a lean, and how to check (22).
+
+### The principal's words
+
+> 308 I only saw it in classic token, not in fine-grained token. I guess we add a classic token for projects for now? I think we had an open issue to distinguish the commenting token from the pushing token, so that tracks I guess!
+
+(The number 308 is added here.)
+
+### Read for its form
+
+- **308: a fact checked, and a choice "for now".** The principal checked: the permission is offered for classic tokens, not for fine-grained ones of the user. The choice is way (a), a second token of the bot, classic, with the scope `project`; "for now" leaves it open to change. The issue named (a token for comments apart from the token for pushes) was not found by number in this session.
+
+### Done
+
+- `design/requirements.md`, section 6: the token.
+- `design/design.md`, section 3: the portfolio line.
+- `design/README.md`: the collection holds rounds 1 to 121.
+
+## Round 122, 2026-12-09: the leans of the board's change, its ceiling, a new issue
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session put the change `board-reading` to the principal with four questions: its four leans (23: decisions 3, 5, 6 and 8 of the change's design), a ceiling of $30 (24), which issue separates the token for comments from the token for pushes (25), and building `werkstatt project-token` first so that the principal can send a token in and the probe can run (26).
+
+### The principal's words
+
+> 309 23 yes, 310 24 make that 100, 311 25 let's open a new one then, we can consolidate later. 312 26 go ahead
+
+(The numbers 309 to 312 are added here.)
+
+### Read for its form
+
+- **309: four leans accepted:** a token per machine; a draft card always data; an unknown `gh project` subcommand denied; field values as notes.
+- **310: a ceiling of $100 for the change,** in place of the $30 proposed; by the ceiling rule of round 113, a review at three quarters ($75).
+- **311: a new issue,** to be merged with the older one later.
+- **312: the order:** `werkstatt project-token` first, then the probe, then the rest.
+
+### Done
+
+- `openspec/changes/board-reading/design.md`: who decided, and the ceiling.
+- `design/README.md`: the collection holds rounds 1 to 122.
+
+## Round 123, 2026-12-09: the project token in the machine, wider than built for; the board filled
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal placed the project token in `werkstatt-dev` by hand (as `~/.config/werkstatt/projects-token`; the session renamed it to `project-token`, the name the code reads). The probe found that gh 2.46's `gh project` commands refuse a token with only `project` and ask for `read:org` and `read:discussion`; the session wrote `werkstatt-board` with GraphQL mutations instead and advised against the two scopes (`read:discussion` reads text the guard does not cover; `werkstatt project-token` refuses a token with more than `project`). The board was visible to the bot's account only. The session filled it with the 90 open issues and pull requests of the three forks, sorted by author, assignee and label.
+
+### The principal's words
+
+> 313 I can give you read:org and red:discussion, just a sec...
+> I've added regardless, doesn't hurt at all here I think
+> 314 Btw, I can only see that board with your account, not with my own.
+> Fixed it, invited myself. Since we only do that once, we can check it off I guess
+> 315 Very nice, I like it!
+
+(The numbers 313 to 315 are added here.)
+
+### Read for its form
+
+- **313: an override, recorded as a finding** (requirements, section 5 of the document: "An override is recorded as such a finding, not hidden"). The token in `werkstatt-dev` has the scopes `project, read:discussion, read:org`; the change as built asks for `project` alone, and `werkstatt project-token` would refuse this token. Whether to widen that check is open (`requirements.md`, section 6, open questions).
+- **314: a step of the principal's, once per board,** not built: the principal's own account is invited to the bot's board.
+- **315: the first filling is accepted as a start;** the columns are the agent's sort by author, assignee and label, not by reading the issues.
+
+### Done
+
+- `design/requirements.md`, section 6: the token's scopes, the invitation, the open question.
+- `openspec/changes/board-reading/probes.md`: the probes.
+- `design/README.md`: the collection holds rounds 1 to 123.
+
+## Round 124, 2026-12-10: one session keeps the board, the Disponent
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After the hand-over of `board-reading` on uellue-bot/werkstatt#95 (items 27 to 31), the principal answered and opened the question how the board runs in practice. Over five messages in the chat the session put items 32 to 41 to the principal, each with its lean; it opened uellue-bot/werkstatt#99 for item 34 and recorded the discussion on #95.
+
+### The principal's words
+
+> 316 27 whatever works! Probably good to have a single entry point for the agent
+> 28 we need to discuss a bit more how this will run in practice
+> 29 good idea, but later!
+> 30 ...that is the topic to discuss!
+> 31 not yet!
+
+> 317 So, the thing to discuss is how this will run in practice. I think it would just bload context and lead to confusion if every werkstatt VM tries to manage my schedule. Instead, I'd like one dedicated Claude session that keeps an overview and manages the cards. Here are some thoughts on that:
+> 318 It doesn't need to be a Werkstatt VM since it will not work on code, will not need root etc. Instead, technically a sandboxed Claude with its own, separate "home folder" for memory, instructions, and scratch; the project management token, and a token that will allow interacting with comments, issue tracker etc would be enough. I'll only have one of these sessions at a time. Probably I'd access it remotely with Remote Control, so a full login would be required. I think artifacts will be very useful as well, e.g. prepare sth quickly that I can interact with. The board, repos and issue trackers are its most important state, so no problem to reinitialize after a restart.
+> 319 I'd like to not only use this directly for Werkstatt, but also to help me manage other upstream repos -- e.g. a nice overview with "ready to merge" PRs that are sitting upstream, such as dependabot updates that passed CI.
+> 320 One of the next ideas will be also working on private projects in Werkstatt and outside. That means, I suppose, I'd invite uellue-bot as a collaborator, and uellue-bot uses a token that authenticates it and gives it permission to read the private upstream issue tracker, PRs etc. It also adds items to the board as appropriate.
+
+> 321 It feels like this will also be able to fill a monitoring role, i.e. keeping an eye on activities across my projects. That would fit very nicely with managing the activity board I think, and flagging anything that needs my attention -- for whatever reason.
+> 322 32 with sandbox I don't just mean bubblewrap or the Claude sandbox. Could be Apptainer, could be Docker, a lightweight MicroVM, ... Thing is, it will not run any heavy load and needs no local privileges -- just network egress, tokens, and local scratch space.
+> 323 33 yes of course!
+> 324 34 Ok, please make an Issue to investigate GitHub apps for the future. I think this fits nicely, but going ther enow would derail the rest here I fear. We can test with the token for now, and then migrate it to an app when implementing support for private projects.
+> 325 35 exactly!
+> 36 let's think. A steward carries quite a bit of authority, while this is more of an assistant / secretary / office manager role.
+> 326 37 I think this could become a part of Werkstatt. E.g. when I have Werkstatt deployed on a host, I can also bring up such a VM/container/... easily. I think the Kanban issue is the right place for follow-up?
+
+> 327 38 let's start with that! I guess that is sth I will work out within the Claude session once it exists.
+> 328 39 I think moving and tagging cards will do for now, the rest we figure out interactively! I think we can first focus on getting such a session up, the rest is then more instructions for that session. We just need to engineer a way how such updates become a permanent part of Werkstatt. Probably issues, then implementation here, then rollout as usual, then reload / rebuild as needed? The session itself can change its own behavior and file issues, but will not have push rights to any repo.
+> 36 I'd also throw aide in the mix. More proposals, also from German (fitting the Werkstatt theme)
+> 36 Disponent would be dispatcher / dispatch in English, right?
+
+> 329 36 Disponent it is! 330 40 go ahead, 331 41 yes! 332 Also, feel free to use that token and project to test whatever you are building, and also your own tokens you hold here. From there we see what we need to give the actual tool. Also, no problem to request additional tokens or permissions for testing, if they make it work better.
+
+> 333 ...ah, and we should do the double login thing: Give it a token for normal work, and I log in as needed to activate remote control. Then deactivate once I don't need it anymore
+
+(The numbers 316 to 333 are added here; the other numbers are the chat's items.)
+
+### Read for its form
+
+- **316: the stricter guard stays** (item 27, decision 3 of `board-reading`): every `gh project` call denied; `werkstatt-board` is the agent's single way to write to the board. 28 and 30 were left to this discussion, 29 and 31 later.
+- **317: one dedicated session keeps the overview and the cards;** the agent machines do not manage the principal's schedule. With 303 (agents set labels and assignees), this session is what turns them into the board.
+- **318: what it is and holds:** not an agent machine; a sandboxed Claude Code session with a home of its own (memory, instructions, scratch), the project token and a token for comments and trackers; one at a time; reached by Remote Control; artifacts wanted; its state is on GitHub, so a restart loses nothing that matters.
+- **319: beyond Werkstatt,** an overview of the principal's other upstream repositories, for example pull requests ready to merge such as dependabot's that passed CI.
+- **320: private projects later,** the bot invited as collaborator and reading with a token; the session adds their items to the board. An idea for a later stage.
+- **321: a monitoring role,** flagging whatever needs the principal's attention; not the **Watcher**, whose checks are of origin and security.
+- **322 (32): the sandbox's kind is open** (container, Apptainer, micro-VM); its needs are network egress, tokens and scratch, no local privileges, no heavy load.
+- **323 (33): the reading guard and `werkstatt-read` come along,** in front of every read.
+- **324 (34): a GitHub App for private repositories is for later** (uellue-bot/werkstatt#99); a token for the tests now.
+- **325 (35): its writes:** the board, labels, comments on the bot's trackers; upstream repositories read only, no comments, no merges.
+- **326 (37): part of Werkstatt,** brought up easily on a host where Werkstatt is deployed; the follow-up on uellue-bot/werkstatt#95.
+- **327 (38): what needs attention is worked out in the session,** starting from the agent's list (an agent's hand-over or question, a pull request of the principal's waiting, CI red on a default branch, a stranger's issue or comment, an upstream pull request ready to merge, a quiet agent machine).
+- **328 (39): flags are card moves and labels, to start.** First the session up; the rest is its instructions. A change it wants to keep goes as an issue, is implemented in Werkstatt, rolled out and reloaded; the session changes its own behaviour and files issues, and has no push right to any repository.
+- **329 (36): the name is Disponent,** the German trade word for who keeps the planning board and tells the master what waits; after "steward" (too much authority), clerk, aide, Famulus and Adlatus, and "dispatcher" as its English form (claims more than the role). A glossary term.
+- **330 (40): requirements and a change proposal,** at the agent's estimate of $10 to $15, before any build.
+- **331 (41): `board-reading` stays as it is** until this design says whether agent machines need a project token.
+- **332: for tests, the session may use the project token, the board and its own tokens,** and ask for more tokens or permissions; what the tool needs follows from the tests. The request names the token and why; the principal places it (machine's instructions: no one is asked to type or paste a token here).
+- **333: two logins,** in the line of round 15: a token for normal work; a full login by the principal only while Remote Control is wanted, then logged out.
+
+### Done
+
+- `design/requirements.md`, section 7: the topic.
+- `GLOSSARY.md`: **Disponent**.
+- `design/design.md`, section 3: the board's line.
+- `design/examples.md`: E70 to E72.
+- `design/README.md`: the collection holds rounds 1 to 124.
+
+## Round 125, 2026-12-10: one session, promoted by a login; the Disponent's ceiling and probes
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session put the change `disponent` to the principal with items 42 to 47: the sandbox, the GitHub token, a second session for the full login, the ceiling, publishing one test artifact, and a log-in inside the trial container. The principal answered four of them; 42 and 43 stand unanswered.
+
+### The principal's words
+
+> 334 44 nah, I'd promote a session with /login (that is confirmed to work) and then /logout (not sure if the token stays then), and resume if that's needed. I'll test it, but I surely don't want two Claude sessions in parallel.
+> 335 45 sounds sensible!
+> 336 46 yes please go ahead!
+> 337 47 ok! We can also test the token vs /login bit there. Feel free to implant your token from here for this test.
+
+(The numbers 334 to 337 are added here; the other numbers are the chat's items.)
+
+### Read for its form
+
+- **334 (44): no second session.** The one Disponent session is promoted with `/login` and brought back with `/logout`, resumed if needed; the agent's lean of a second session is declined. "Confirmed to work" is the principal's experience; whether the token takes over again after `/logout`, and whether `/login` wins over a token in the environment (the docs' precedence says the token comes first), are open and tested in probe P4.
+- **335 (45): a ceiling of $60 for the build,** with a review at $45.
+- **336 (46): one private test artifact may be published** for probe P3.
+- **337 (47): the principal logs in once inside the trial container;** the token-against-login question is tested there. The session may put this machine's Claude token into the trial container for that test.
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decisions 5 and 10.
+- `design/README.md`: the collection holds rounds 1 to 125.
+
+## Round 126, 2026-12-10: no restart loop; the principal restarts and resumes
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After probe P4 (`/logout` ended the session), the session put the Disponent's `claude --continue` into a loop inside tmux, so that it came back on the token after a log-out, and told the principal the trial ran so. The principal tried it.
+
+### The principal's words
+
+> 338 It worked, but it is actually hard to leave! Ctrl-d,d just restarts again. I didn't like it, I'd rather restart / resume myself
+
+(The number 338 is added here.)
+
+### Read for its form
+
+- **338: no automatic restart.** When `claude` ends (a log-out, Ctrl-D), the Disponent stops; the principal starts it again, resumed (`werkstatt disponent start` runs `claude --continue`). What the probe showed stays: before each start, onboarding is marked done and the home trusted, since `/logout` resets them. A consequence the agent notes: while it is stopped, the Disponent watches nothing.
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decision 5.
+- `openspec/changes/disponent/probes.md`: the note.
+- `design/README.md`: the collection holds rounds 1 to 126.
+
+## Round 127, 2026-12-10: the Disponent's sandbox and token; the build starts
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### The principal's words
+
+> 339 This worked better, let's go with that!
+> 340 42 yes, 341 43 yes, go ahead
+> 342 btw feel free to install podman plus dependencies etc here to try it out properly
+
+(The numbers 339 to 342 are added here.)
+
+### Read for its form
+
+- **339: the trial without a loop is accepted** (round 126).
+- **340 (42): a rootless container,** Podman on the host, built from Werkstatt with the agent machines' guard files.
+- **341 (43): the GitHub tokens:** a fine-grained token of the bot that cannot push, and the project token. "go ahead": the build starts, within the ceiling of round 125.
+- **342: Podman may be installed in `werkstatt-dev` for the trials;** installed the same hour from Debian (`podman uidmap passt fuse-overlayfs`, Podman 5.4.2), rootless.
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decisions 1 and 4.
+- `design/README.md`: the collection holds rounds 1 to 127.
+
+## Round 128, 2026-12-10: the Disponent's ceiling raised
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+After the review of the build (2 findings to fix, 14 to consider), the session told the principal that the fixes would pass the review mark of $45, at about $30 spent by its estimate, and stay under $60.
+
+### The principal's words
+
+> 343 set the ceiling to 100, please!
+
+(The number 343 is added here.)
+
+### Read for its form
+
+- **343: the build's ceiling is $100,** in place of $60 (round 125, item 335); by the ceiling rule of round 113, a review at three quarters ($75).
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decision 10.
+- `design/README.md`: the collection holds rounds 1 to 128.
+
+## Round 129, 2026-12-10: the Disponent's hand-over answered
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session handed the built change over on uellue-bot/werkstatt#95 with items 48 to 51: the Disponent's GitHub token, the hallway test, permission prompts of an unattended `/loop`, and removing the morning's Docker trial.
+
+### The principal's words
+
+> 48 does Issues read and write, plus PR read allow commenting on PRs?
+> 344 49 ok!
+> 345 50 I guess we allowlist things that we encounter and are legitimate. I think not too bad if I have to unblock things.
+> 346 51 yes, go ahead!
+
+(The numbers 344 to 346 are added here; 48 is a question, answered in the chat.)
+
+### Read for its form
+
+- **344 (49): the hallway test runs,** then the pull request draft.
+- **345 (50): an allow list grows from cases met,** each legitimate; being asked to unblock is acceptable meanwhile. No list is built ahead.
+- **346 (51): the Docker trial container, its volume and image are removed** (done the same hour).
+
+### Done
+
+- `design/README.md`: the collection holds rounds 1 to 129.
+
+## Round 130, 2026-12-10: pull requests writable for the Disponent; the hallway test
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+To the principal's question 48, the session answered that GitHub's table of fine-grained permissions lists commenting and labelling under both Issues and Pull requests write without saying which a pull request needs, read it as Pull requests write, and proposed adding it; it put the hallway test's leans with model and cost.
+
+### The principal's words
+
+> 347 48 ok so let's add PR:write, sounds like we need it for labeling, possibly closing and whatnot.
+> 348 Go ahead with the hallway test!
+
+(The numbers 347 and 348 are added here.)
+
+### Read for its form
+
+- **347: the Disponent's GitHub token also gets Pull requests read and write,** for labels, comments "possibly closing and whatnot". Closing stays an act that needs the principal's word in the session (the machine's instructions), so the instruction text allows labels, assignees and comments on pull requests and not closing; the token would allow it.
+- **348: the hallway test runs** with the leans as proposed (Sonnet 5.5, about 15 to 25 minutes).
+
+### Done
+
+- `openspec/changes/disponent/design.md`: decision 4.
+- `bin/werkstatt`, `docs/disponent.md`, `enrolment/disponent/instructions.md`: the permission.
+- `design/README.md`: the collection holds rounds 1 to 130.
+
+The next free item number is 349.

@@ -549,3 +549,81 @@ The topic started on 2026-11-27, from the failure-mode analysis of the set-up do
 - [answered] The aim is a good trade-off, not perfect safety (principal, 2026-11-30): "not to make it perfectly safe, but to find a good trade-off that doesn't make it less safe than other established practices. People pip install from GitHub all the time, without protection directly on their host." The benchmark for a recommendation is established practice, and a recommendation may not be less safe than it.
 - [answered] The ways in (tracker text, packages, skills and plugins, pushes from another VM, shared folders, Remote Control and other ways into a session, the account's integrations, logins left on other machines) are a second axis, not a class. The analysis is laid out as a grid of ways in against classes, so that an empty cell shows.
 
+## 6. Topic: a board for the principal
+
+Interview started 2026-12-09 in the agent machine `werkstatt-dev`, with the principal in the chat, from the issue uellue-bot/werkstatt#95 (filed by the build machine's session the same day, from the debrief of the rollout stretch: "a specific friction was me losing track over the many many issues, comments and PRs"). The principal's decisions are round 120 of the collection (`record/debriefs/fmea-collection.md`). Written by the agent; the principal's words are quoted, the rest is marked.
+
+### Demand
+- [answered] The need: at a glance, what waits for the principal, and where; a kanban board is the form chosen for it ("yes exactly!", to the agent's reading). Related, from section 1.1: decisions spread over chat, issue comments and the debrief, with no list of what is open where.
+- [answered] What matters most is the workstreams that are active now: "Since there's a lot open, the important bits are workstreams that are currently active."
+- [answered] The scale on 2026-12-09: about 50 open issues on `uellue-bot/werkstatt`, 11 on `uellue-bot/devvm`, 25 on `uellue-bot/skills`, plus draft pull requests, upstream pull requests and comments (uellue-bot/werkstatt#95).
+
+### Current solutions
+- [answered] Established tool: a GitHub Project (Projects v2). GitHub's documentation (read 2026-12-09, "Adding items to your project"): "you can include issues and pull requests from any organization"; its auto-add workflow adds them "from a repository when they meet specific filter criteria", one repository per workflow. [unknown] Whether issues of repositories owned by a user (`uellue/werkstatt`, `uellue/skills`) can be added is not said there; trying it on the real board resolves it ("let's just try with the actual board").
+- [answered] The board exists: the principal made it as `uellue-bot`, https://github.com/users/uellue-bot/projects/1 (2026-12-09), and invited their own account to it, once ("Since we only do that once, we can check it off"; round 123).
+
+### Requirements
+- [answered] A card is a workstream: its lead issue on the working tracker, with its other issues and pull requests under it as sub-issues ("yes, perfect!").
+- [answered] Columns, a start that is easy to change ("We can start with that"; "sounds good!"): *Backlog* (moved aside until the principal activates it), *Next* (could be picked up), *for the principal*, *agent working*, *waiting on someone else*, *done* (landed on upstream's default branch). [answered] The columns are the options of the Project's single-select field "Status".
+- [answered] Who moves the cards: "agents assign labels and people, and that then is reflected in the board." How a label becomes a column is polished as it goes ("ok we 'polish' that as we go"); [answered] to start, the agent's hand-over sets the Status field together with the label or assignee, with no automation of its own ("let's try and add features as needed").
+- [answered] Which repositories, to start: "everything in uellue-bot".
+- [deferred] Besides: "sth that keeps track of PRs and issues in other repos that are not bot" (open questions below).
+- [answered] Where it lives: a Project of `uellue-bot`, linked to the repository `uellue-bot/portfolio` ("yes exactly, I think we found one use"), which puts the portfolio back in use.
+- [answered] Terms: those of `GLOSSARY.md` (principal, working tracker, upstream, workstream).
+- Acceptance examples: E67 to E69 in `examples.md`.
+
+### Interfaces and safety
+- [answered] The machines' token gets the permission for projects, and the guards stay up: "we augment the token and facilitate the necessary tool calls while keeping the guards up." [answered] Since fine-grained tokens of a user offer no permission for projects, this is a second token of the bot, classic, with the scope `project`: "I guess we add a classic token for projects for now?" (round 121; the principal checked GitHub's form). [answered] In `werkstatt-dev` the principal gave it `read:org` and `read:discussion` too, which gh's `gh project` commands ask for: "I've added regardless, doesn't hurt at all here I think" (round 123, recorded as an override).
+- [answered] Changing the board (adding a card, setting a field) is a GraphQL mutation, which the reading guard already lets pass; reading the board goes through a new mode of `werkstatt-read` that marks each title by its author, since a card's title can be anyone's text ("perfect!", to the agent's lean).
+- [answered] Today the reading guard refuses every GraphQL query (seen 2026-12-09 in `werkstatt-dev`), so no agent machine can read a Project yet.
+- [record] A gap to close before the token is widened: the guard checks the gh command groups `status`, `issue`, `pr`, `search`, `release`, `api` and `view` (`enrolment/reading-helper/werkstatt-reading-guard`, `GH_WORDS`), not `project`. `gh project item-list` would print every card's title unmarked once the token may read projects; today the token cannot, so nothing is open yet.
+
+### Open questions
+- Issues and pull requests on repositories that are not the bot's (upstreams, other projects): cards on the board directly, or an issue in `uellue-bot/portfolio` that mirrors and tracks each ("not sure if that's the best way to do this"); for the principal, after the trial board shows whether direct cards work.
+- [answered by section 7] How the project token reaches a machine: it reaches none; the Disponent holds it, through `werkstatt disponent token project` (round 127, item 341; change `disponent`, decision 8).
+- [answered by section 7] Whether the check takes a token with `read:org` and `read:discussion` besides `project`, as the principal gave `werkstatt-dev` (round 123): the check of exactly `project` stays (round 127, item 341; change `disponent`, decision 8).
+- Grouping the cards into workstreams (a lead issue with sub-issues), which needs the issues' content; the first filling is one card per open issue or pull request, sorted by author, assignee and label (round 123).
+- Who writes to the board in practice: one session, the **Disponent**, not every agent machine (section 7, round 124); whether agent machines need a project token at all follows from section 7.
+
+## 7. Topic: the Disponent, one session that keeps the board
+
+Started 2026-12-10 in the agent machine `werkstatt-dev`, with the principal in the chat, after the hand-over of the change `board-reading` on uellue-bot/werkstatt#95 (follow-up there, at the principal's word: "I think the Kanban issue is the right place for follow-up?"). The principal's decisions are round 124 of the collection (`record/debriefs/fmea-collection.md`), items 316 to 333. Written by the agent; the principal's words are quoted, the rest is marked.
+
+### Demand
+- [answered] One session keeps the overview and the cards, so that the agent machines do not: "it would just bload context and lead to confusion if every werkstatt VM tries to manage my schedule. Instead, I'd like one dedicated Claude session that keeps an overview and manages the cards."
+- [answered] Beyond Werkstatt: "help me manage other upstream repos -- e.g. a nice overview with "ready to merge" PRs that are sitting upstream, such as dependabot updates that passed CI."
+- [answered] A monitoring role: "keeping an eye on activities across my projects ... and flagging anything that needs my attention -- for whatever reason." Not the **Watcher**, whose checks are of origin and security [assumed: the line between the two is the agent's].
+- [deferred] Private projects, in Werkstatt and outside: the bot invited as collaborator, reading their trackers with a token, adding their items to the board; at the stage of support for private projects (open questions).
+
+### Current solutions
+- [record] Today the session that builds a change moves its cards itself (`werkstatt-board`, change `board-reading`); the principal reads GitHub's notifications and the board in the browser.
+- [assumed] Claude Code itself offers what the session needs to be reached and to show things: Remote Control, artifacts, scheduled prompts within a session. Which of them work with a token and which need a full login is to be checked (2.2 below, the change's probes).
+
+### Requirements
+- [answered] One session at a time: "I'll only have one of these sessions at a time."
+- [answered] Its name is **Disponent** (`GLOSSARY.md`): "Disponent it is!"
+- [answered] It turns labels and assignees into card moves; its flags, to start, are card moves and labels: "moving and tagging cards will do for now, the rest we figure out interactively!" What needs the principal's attention is worked out in the session: "let's start with that! I guess that is sth I will work out within the Claude session once it exists." The starting list, the agent's: an agent's hand-over or question, a pull request of the principal's waiting, CI red on a default branch, a stranger's issue or comment, an upstream pull request ready to merge, a quiet agent machine.
+- [answered] First the session up; what it does is then its instructions: "I think we can first focus on getting such a session up, the rest is then more instructions for that session."
+- [answered] How its changes become permanent: "Probably issues, then implementation here, then rollout as usual, then reload / rebuild as needed? The session itself can change its own behavior and file issues, but will not have push rights to any repo." [assumed] Its own memory changes its behaviour until the next rebuild; the instruction text is placed and read-only, and the memory is listed at each start for the principal's review, as in an agent machine.
+- [answered] Part of Werkstatt: "when I have Werkstatt deployed on a host, I can also bring up such a VM/container/... easily."
+- [answered] Its state is on GitHub: "The board, repos and issue trackers are its most important state, so no problem to reinitialize after a restart."
+- [answered] Artifacts: "I think artifacts will be very useful as well, e.g. prepare sth quickly that I can interact with."
+- Acceptance examples: E70 to E72 in `examples.md`.
+
+### Interfaces and safety
+- [answered] The sandbox: "It doesn't need to be a Werkstatt VM since it will not work on code, will not need root etc. Instead, technically a sandboxed Claude with its own, separate "home folder" for memory, instructions, and scratch"; "Could be Apptainer, could be Docker, a lightweight MicroVM, ... it will not run any heavy load and needs no local privileges -- just network egress, tokens, and local scratch space." Which one is open.
+- [answered] Its tokens: "the project management token, and a token that will allow interacting with comments, issue tracker etc would be enough."
+- [answered] Its writes: the board, labels, comments on the bot's trackers; upstream repositories are read only, no comments, no merges ("exactly!", to the agent's lean). No push right to any repository.
+- [answered] Every read goes through the reading guard and `werkstatt-read` ("yes of course!"). [assumed] It reads more text of strangers than any agent machine (upstream issues, comments, dependabot's pull requests), so the guard is its main barrier against an injected instruction.
+- [answered] Two logins: "Give it a token for normal work, and I log in as needed to activate remote control. Then deactivate once I don't need it anymore", in the line of round 15 ("Avoid full logins for Claude. Use token by default, log in only if warranted for remote control ... and then log out again. We should flag any full login sessions we encounter.").
+- [answered] Private repositories: tested with a token now; a GitHub App investigated for later, uellue-bot/werkstatt#99.
+- [answered] For the tests, the building session may use the project token, the board and its own tokens, and ask for more: "no problem to request additional tokens or permissions for testing, if they make it work better." The principal places a token; nobody is asked to paste one into a machine.
+
+### Open questions
+- Which sandbox (container, Apptainer, micro-VM), on which host; for the principal, after the change's proposal compares them.
+- [unknown] Which of Remote Control, artifacts and scheduled prompts work with a token alone, and which need the full login; resolved by the change's probes.
+- How the Disponent notices what changed: on a timer of its own, or when the principal asks; resolved by trying, in the session.
+- Whether the board's columns and the Disponent's flags need labels beyond `release` and `idea` (the machine's instructions: ask before creating a label); in the session.
+- Private projects and other people's repositories: the token now, a GitHub App later (#99); at the stage of support for private projects.
+- Grouping the cards into workstreams (section 6): "good idea, but later!" — a task for the Disponent once it runs [assumed].
+

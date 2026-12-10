@@ -1,7 +1,7 @@
-"""Stand-ins for gh, devvm, git and curl in the tests of bin/werkstatt (tests/test_werkstatt.py).
+"""Stand-ins for gh, devvm, git, curl and podman in the tests of bin/werkstatt (tests/test_werkstatt.py).
 
-Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm, git and curl
-that the tests put first on PATH. The state of the stand-in GitHub, the VMs and the remotes is the
+Called as `python3 -I werkstatt_fake.py NAME ARGS...` from small wrappers named gh, devvm, git, curl and
+podman that the tests put first on PATH. The state of the stand-in GitHub, the VMs and the remotes is the
 JSON file $FAKE_STATE; every call is appended to the JSON lines file $FAKE_RECORD with its
 arguments, its whole environment and its standard input, so that a test can search them.
 
@@ -439,6 +439,69 @@ def curl(state, args):
     return 0
 
 
+def podman(state, args):
+    """The container tool of werkstatt disponent: state["podman"] holds whether the Disponent's container
+    runs and what its status report says; state["podman_build_status"] and ["podman_run_status"] make a
+    build or a run fail."""
+    p = state.setdefault("podman", {})
+    name = "werkstatt-disponent"
+    if args[:1] == ["build"]:
+        if state.get("podman_build_status"):
+            print("Error: building at STEP 3: exit status 1", file=sys.stderr)
+            return state["podman_build_status"]
+        p["built"] = p.get("built", 0) + 1
+        save(state)
+        print("Successfully tagged localhost/werkstatt-disponent:latest")
+        return 0
+    if args[:1] == ["ps"]:
+        if p.get("running"):
+            print(name)
+        return 0
+    if args[:1] == ["run"] and "--entrypoint" in args:   # the start log read from the volume
+        for line in p.get("start_log", []):
+            print(line)
+        return 0
+    if args[:1] == ["run"]:
+        if p.get("running"):
+            print(f'Error: the container name "{name}" is already in use', file=sys.stderr)
+            return 125
+        if state.get("podman_run_status"):
+            print("Error: crun: cannot start", file=sys.stderr)
+            return state["podman_run_status"]
+        p["running"] = not p.get("stops_at_once")
+        save(state)
+        print("0123456789abcdef" * 4)
+        return 0
+    if args[:1] == ["stop"]:
+        if not p.get("running"):
+            print(f"Error: no container with name or ID \"{name}\" found", file=sys.stderr)
+            return 125
+        p["running"] = False
+        save(state)
+        print(name)
+        return 0
+    if args[:1] == ["exec"]:
+        if not p.get("running"):
+            print(f"Error: no container with name or ID \"{name}\" found", file=sys.stderr)
+            return 125
+        if args[-1] == "--screen":   # one answer per call; the last one stays
+            screens = p.get("screen", ["Session screen: at its prompt, no error seen."])
+            print(screens.pop(0) if len(screens) > 1 else screens[0])
+            p["screen"] = screens
+            save(state)
+            return 0
+        if args[-1] == "--status":
+            for line in p.get("status_lines", ["Claude credential: the Claude token",
+                                               "Full login: none (no /home/disponent/.claude/.credentials.json)"]):
+                print(line)
+            return 0
+        if args[-5:] == ["-f", "/dev/null", "attach", "-t", "disponent"]:
+            print("[detached (from session disponent)]")
+            return 0
+    print(f"fake podman: not handled: {args}", file=sys.stderr)
+    return 2
+
+
 def main():
     name, args = sys.argv[1], sys.argv[2:]
     # Standard input is read only where the command takes it: the token sent into a machine
@@ -446,7 +509,8 @@ def main():
     record(name, args, stdin)
     state = load()
     status = {"gh": lambda: gh(state, args), "devvm": lambda: devvm(state, args, stdin),
-              "git": lambda: git(state, args), "curl": lambda: curl(state, args)}[name]()
+              "git": lambda: git(state, args), "curl": lambda: curl(state, args),
+              "podman": lambda: podman(state, args)}[name]()
     sys.exit(status)
 
 
