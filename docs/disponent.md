@@ -2,7 +2,7 @@
 
 The Disponent is one Claude Code session, in a container of its own on your workstation, that keeps the bot's board. It turns the agents' labels and assignees into card moves and flags what waits for you. You talk to it in its terminal or, while you are logged in there, by Remote Control. There is only ever one.
 
-**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards, set labels and assignees and write comments on issues and pull requests of the bot's repositories, and read public upstream repositories. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
+**What it may do:** read issues and pull requests through `werkstatt-read` (the same reading guard as in an agent machine denies the other ways), read the board, move cards and set their fields (such as Workstream; fields and options you make in the browser), set labels and assignees and write comments on issues and pull requests of the bot's repositories, and read public upstream repositories. Overviews of upstream repositories, CI state and quiet agent machines are not set up yet; you work them out with it in the session.
 
 **What it may not do:** push, make branches or pull requests, or write anything to a repository that is not the bot's (no comment, no label, no merge upstream). Its GitHub tokens do not allow it; that is the barrier, not a rule it follows. Its instructions also ask your word before it publishes anything, closes an issue, or edits a text the bot did not write.
 
@@ -56,6 +56,8 @@ While a login is in, a turned Disponent could reach whatever your Claude account
 ## Changing what it does
 
 Talk to it: it changes how it works through its memory, whose files `start` and `status` list by name and date. To read one, ask the session, or run `podman exec werkstatt-disponent cat /home/disponent/.claude/projects/-home-disponent/memory/MEMORY.md` (another file by its name). What should last, it files as an issue on the bot's Werkstatt repository; the change then goes into its instructions (`enrolment/disponent/instructions.md`) by a pull request, and the next `werkstatt disponent start` after `stop` builds the image with it.
+
+The kaizen plugin is in its session, at the commit `enrolment/kaizen.pin` names: ask it for a debrief (`/kaizen:debrief`), and say "note for the debrief: …" to have your words kept. Since it cannot commit, its notes for the ledger go as comments on the bot's Werkstatt issue "Ledger notes from the Disponent" (#104), from where an agent with push rights carries them into Werkstatt's ledger, `design/kaizen.md`, when you ask it to: only comments of `uellue-bot` signed "Written by the Disponent", each marked in the ledger as from the Disponent and not confirmed, and shown to you before the commit. A debrief's private report stays on its volume, in `/home/disponent/.claude/debriefs/`.
 
 The image has Debian's `gh` and the Claude Code of the stable channel at the time of its first build; neither is pinned. To update Claude Code in it, remove the image before the next start: `podman image rm werkstatt-disponent`.
 

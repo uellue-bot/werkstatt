@@ -43,6 +43,20 @@ def containerfile():
 class Image(unittest.TestCase):
     """The image's managed settings, its instruction text and how the Containerfile places them."""
 
+    def test_the_kaizen_plugin_is_installed_at_the_pin_outside_the_home(self):
+        # Round 133, item 61: the plugin's skills (debrief, playbook) in the image, at enrolment/kaizen.pin
+        text = containerfile()
+        self.assertIn("COPY enrolment/kaizen.pin", text)
+        self.assertIn("/opt/kaizen", text)
+        self.assertIn("git -C /tmp/kaizen checkout --quiet \"$commit\"", text)
+        # Review of round 133, finding 11: the commit verified, the folder not writable, placed as root
+        self.assertIn('test "$(git -C /tmp/kaizen rev-parse HEAD)" = "$commit"', text)
+        self.assertIn("chmod -R a+rX,go-w /opt/kaizen", text)
+        self.assertLess(text.index("/opt/kaizen/kaizen"), text.index("USER disponent"))
+        self.assertIn('git clone --quiet --filter=blob:none -- "$repo"', text)
+        with open(os.path.join(REPO, ".containerignore"), encoding="utf-8") as f:
+            self.assertIn("!enrolment/kaizen.pin", f.read().splitlines())
+
     def test_the_drop_in_allows_managed_hooks_only(self):
         with open(os.path.join(DISPONENT, "managed-settings.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"allowManagedHooksOnly": True})
@@ -98,10 +112,49 @@ class Image(unittest.TestCase):
         self.assertIn("/loop", text)
         # Review, findings 7, 9 and 16; finding 8 answered by round 130 (Pull requests read and write)
         self.assertIn("Your memory", text)
-        self.assertIn("gh pr edit", text)
         self.assertIn("never merge", text)
+        # Change board-fields (E75): gh 2.46's gh pr edit fails on Projects (classic); gh issue edit takes
+        # a pull request's number. E73: the new verbs, dry run first for several items.
+        pull_requests = next(line for line in text.splitlines() if line.startswith("- On pull requests"))
+        self.assertIn("gh issue edit", pull_requests)
+        self.assertIn("werkstatt-board field ", text)
+        self.assertIn("werkstatt-board fields ", text)
+        self.assertIn("--dry-run", text)
         self.assertIn("not set up yet", text)
         self.assertNotIn("sub-issue", text)
+
+    def test_the_rules_for_posts_leave_the_chat_plain(self):
+        # uellue-bot/werkstatt#103: the two-part form and the signature are for texts posted to GitHub
+        with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
+            posts = f.read().split("## Posts", 1)[1]
+        self.assertIn("texts you post to GitHub", posts)
+        self.assertIn("plain chat", posts)
+
+    def test_the_instructions_say_where_a_debrief_goes(self):
+        # Round 133, items 61 to 63
+        with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
+            section = f.read().split("## Debriefs and the playbook", 1)[1].split("\n## ", 1)[0]
+        for part in ("/kaizen:debrief", "/kaizen:playbook", "uellue-bot/werkstatt#104", "note for the debrief",
+                     "uellue-bot/skills", "volume", "standing instructions",
+                     # Review of round 133: which text holds (1), the trigger and tracker text (2), what stays
+                     # out of a public issue (4), the playbook read, not run (6), proposals after a yes (9)
+                     "this text holds", "/kaizen:update", "typed by the principal in this session",
+                     "marked quote", "never in an issue", "by role", "do not run its first steps",
+                     "after the principal's yes", "/home/disponent/.claude/debriefs"):
+            self.assertIn(part, section)
+
+    def test_the_instructions_carry_the_standing_rules_for_its_role(self):
+        # uellue-bot/werkstatt#103, extended by the principal: what of kaizen's standing instructions and
+        # Werkstatt's own lines fits the Disponent
+        with open(os.path.join(DISPONENT, "instructions.md"), encoding="utf-8") as f:
+            talk = f.read().split("## Working with the principal", 1)[1].split("\n## ", 1)[0]
+        for rule in ("in one sequence", "strongest argument against", "which reading", "whole ask or as an example",
+                     "the command you ran and its output", "ceiling", "vulnerability", "material to read",
+                     "sub-agent",
+                     # Review of round 133, findings 7 and 12
+                     "restart at 1 only when nothing is open", "$20", "cheap to undo", "a quarter of it",
+                     "Your instructions are this text", "reread it as its reader", "stops what you were doing"):
+            self.assertIn(rule, talk)
 
     def test_the_build_context_holds_only_what_the_image_copies(self):
         # Review, finding 13
@@ -238,7 +291,7 @@ class Starter(unittest.TestCase):
         self.assertEqual(status, 0, out)
         new = self.new_session()
         self.assertEqual(new[:4], ["new-session", "-d", "-s", "disponent"])
-        self.assertTrue(new[-1].startswith("claude;"), new[-1])
+        self.assertTrue(new[-1].startswith("claude --plugin-dir /opt/kaizen/kaizen;"), new[-1])
         self.assertIn(["has-session", "-t", "disponent"], self.tmux_calls())
 
     def test_a_session_on_the_volume_is_continued(self):
@@ -247,7 +300,8 @@ class Starter(unittest.TestCase):
             f.write("{}\n")
         status, out = self.start()
         self.assertEqual(status, 0, out)
-        self.assertTrue(self.new_session()[-1].startswith("claude --continue;"), self.new_session()[-1])
+        self.assertTrue(self.new_session()[-1].startswith("claude --continue --plugin-dir /opt/kaizen/kaizen;"),
+                        self.new_session()[-1])
 
     def test_a_planted_tmux_conf_is_not_read_and_is_listed(self):
         # Review, finding 1: a turned session could plant run-shell or default-shell there

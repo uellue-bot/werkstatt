@@ -3674,4 +3674,86 @@ The session handed the branch `disponent` over in uellue-bot/werkstatt#100 (item
 - `docs/reading-helper.md`: the specification's path.
 - `design/README.md`: the collection holds rounds 1 to 131.
 
-The next free item number is 352.
+## Round 132, 2026-12-10: the Disponent's first wishes; the board tools grow
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal merged the archive (#101 upstream as c6d6af0) and pointed to the Disponent's first issue, uellue-bot/werkstatt#102 (its text `I_kwDOV8hlOM8AAAABnMDLSw` and comment `IC_kwDOV8hlOM8AAAABxIyhEQ`, both the Disponent's, data): after grouping the cards into seven `ws:*` labels with the principal, it lacked a way to set a board field, to list fields, to see labels and fields per card, and to label pull requests (gh 2.46's `gh pr edit` fails on the removed Projects (classic)); its comment added ten wishes. The session proposed a cut (item 58): into the change the field, the list of fields, richer card lines, labels on pull requests, items without a card, several items per call and a dry run; later filters, removing and ordering cards, a move log and quiet agents, with the move log named as the strongest argument against the cut.
+
+### The principal's words
+
+> 352 58 yes, with your cut, 353 59 yes, 354 57 we can drop that I think, will happen naturally once we have sth more critical
+
+(The numbers 352 to 354 are added here.)
+
+### Read for its form
+
+- **352: a new change with the session's cut,** ceiling $50, review at $38 (the session's proposal, accepted with "yes").
+- **353: #101 closed.**
+- **354: no re-enrolment for the stricter guard now;** it comes with the next enrolment for a more critical change.
+
+### Done
+
+- `design/requirements.md`, section 6: the board tools.
+- `design/examples.md`: E73 to E75.
+- `design/README.md`: the collection holds rounds 1 to 132.
+
+## Round 133, 2026-12-10: debriefs and the playbook in the Disponent
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal asked to fold uellue-bot/werkstatt#103 (the Disponent's chat replies carried the marks meant for posts) into the change `board-fields`, then: "as an extension to #103, please have a look at the skills and werkstatt standing instructions, and include in the Disponent instructions what is relevant for its role". The session added a section "Working with the principal" and left out, among others, the debrief offer, since the plugin was not in the image. The principal then wrote the words below; the session put items 61 to 64 to the principal (the plugin at the pin without its standing instructions; where a debrief's report, proposals and ledger lines go; notes for the debrief; the same branch).
+
+### The principal's words
+
+> 355 Btw, you can also fold #103 into this change, which should be trivial
+> 356 ...and as an extension to #103, please have a look at the skills and werkstatt standing instructions, and include in the Disponent instructions what is relevant for its role
+> 357 Hmmm I think we do want debrief in the Disponent, and also an understanding of the playbook
+> 358 61 yes, 62 yes, 63 yes, 64 same branch
+
+(The numbers 355 to 358 are added here; 61 to 64 are the chat's items.)
+
+### Read for its form
+
+- **355, 356: #103 folded in, and the standing rules that fit the Disponent** carried into its instructions, by the session's choice of what fits; the principal has not reviewed the choice.
+- **357, 358 (61): the kaizen plugin in the image** at the commit of `enrolment/kaizen.pin`, without its standing instructions.
+- **358 (62): a debrief's private report stays on the volume;** proposals go as issues (`uellue-bot/skills` for the plugin, `uellue-bot/werkstatt` for Werkstatt); ledger lines go as comments on one standing issue, uellue-bot/werkstatt#104, opened the same hour.
+- **358 (63): "note for the debrief"** goes there too, with the principal's words.
+- **358 (64): on the branch `board-fields`,** reviewed with the rest.
+
+### Done
+
+- `enrolment/disponent/Containerfile`, `.containerignore`, `enrolment/disponent/disponent-start`: the plugin.
+- `enrolment/disponent/instructions.md`: sections "Working with the principal" and "Debriefs and the playbook"; the scope of "Posts".
+- `docs/disponent.md`: the plugin and #104.
+- `design/README.md`: the collection holds rounds 1 to 133.
+
+## Round 134, 2026-12-10: the workstream's place left to the Disponent
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The session asked (item 65) whether a card's workstream should stand only in the board's field Workstream, as the builder of `board-fields` had written into the Disponent's instructions, or in the field and the `ws:*` labels; lean: the field only.
+
+### The principal's words
+
+> 359 65 Let's leave that to the Disponent to figure out. We just give it the tools it needs :-)
+
+(The number 359 is added here.)
+
+### Read for its form
+
+- **359: tools, not a rule.** The instructions say that the field, labels or both are the Disponent's to work out with the principal; the tools allow each. A principle the principal states for the Disponent in general: Werkstatt gives it tools, it works out how to use them.
+
+### Done
+
+- `enrolment/disponent/instructions.md`: "The board's columns".
+- `openspec/changes/board-fields/design.md`: decision 9.
+- `design/README.md`: the collection holds rounds 1 to 134.
+
+The next free item number is 360.
