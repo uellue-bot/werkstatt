@@ -3756,4 +3756,27 @@ The session asked (item 65) whether a card's workstream should stand only in the
 - `openspec/changes/board-fields/design.md`: decision 9.
 - `design/README.md`: the collection holds rounds 1 to 134.
 
-The next free item number is 360.
+## Round 135, 2026-12-10: the board tools merged; archive and clean-up
+
+Written by the session in the agent machine `werkstatt-dev` (Claude Code, Opus 5.5). Not reviewed by a person as a text.
+
+### What happened
+
+The principal opened and merged the pull request of `board-fields` (`uellue/werkstatt` #17, commit 587677e), handed over in uellue-bot/werkstatt#105.
+
+### The principal's words
+
+> 360 merged #105, please archive, and also clean up what is done!
+
+(The number 360 is added here.)
+
+### Read for its form
+
+- **360: archive `board-fields`, and clean up what is done.** The session's reading, said in the chat before acting: close the issues whose work landed upstream (uellue-bot/werkstatt#102, #103, and the hand-over #105), and delete this machine's branches that are merged; #95 (parts not built) and #104 (the standing notes issue) stay open.
+
+### Done
+
+- `openspec/changes/archive/2026-12-10-board-fields/`; `openspec/specs/board/`, `disponent/`, `tracker-reading/` updated.
+- `design/README.md`: the collection holds rounds 1 to 135.
+
+The next free item number is 361.
