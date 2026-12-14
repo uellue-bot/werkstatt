@@ -231,6 +231,9 @@ def api(state, login, token, method, path, fields):
 
 
 def gh(state, args):
+    if args == ["--version"]:   # as gh prints it; Debian's package adds its own words in the brackets
+        print(f"gh version {state.get('gh_version', '2.107.0 (2026-12-10)')}\nhttps://github.com/cli/cli/releases/latest")
+        return 0
     if args[:2] == ["auth", "login"] and "--with-token" not in args:
         folder = os.environ["GH_CONFIG_DIR"]
         login = state["browser_login"]
@@ -327,6 +330,14 @@ def devvm(state, args, stdin):
             return 1
         print("  VM                           STATE      IP               USED  SNAPSHOTS")
         return 0
+    if args[:1] == ["images"] and len(args) == 2:   # devvm's check of a SPEC (change distros), as it answers
+        if args[1] in ("debian:13", "ubuntu:24.04", "rocky:9") or "://" in args[1]:
+            print(f"{args[1]}: family x, https://example.org/x.qcow2, sha256 {'0' * 64}")
+            return 0
+        print(f"Unknown image {args[1]}; the short names are: debian:13 ubuntu:24.04 rocky:9", file=sys.stderr)
+        print("or name a cloud image by URL: https://…qcow2#sha256=HEX&family=debian|ubuntu|el[&osinfo=ID]",
+              file=sys.stderr)
+        return 1
     if args[:1] != ["-n"] or len(args) < 3:
         print(f"fake devvm: not handled: {args}", file=sys.stderr)
         return 2
@@ -410,6 +421,9 @@ def devvm(state, args, stdin):
 def git(state, args):
     while args[:1] == ["-c"]:
         args = args[2:]
+    if args == ["--version"]:
+        print(f"git version {state.get('git_version', '2.47.3')}")
+        return 0
     if args[:1] == ["ls-remote"]:
         pats = [a for a in args[1:] if a.startswith("refs/")]
         url = next(a for a in args[1:] if a.startswith("https://"))

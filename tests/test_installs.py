@@ -2,6 +2,7 @@
 (change 6-enrolment-machine-half, requirement "What a machine gets is Werkstatt's list, pinned").
 The installs themselves are tried in a VM: tests/vm/enrolment-machine-half.sh and the change's
 trials.md."""
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -33,7 +34,9 @@ class Installs(unittest.TestCase):
     def test_the_list_of_the_tree(self):
         plan = self.step.read_installs(REPO)
         self.assertEqual(plan["claude"], "stable")
-        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick", "gh"])
+        self.assertEqual(plan["apt"], ["xvfb", "xterm", "xdotool", "imagemagick"])
+        self.assertEqual(plan["dnf"], ["xorg-x11-server-Xvfb", "xterm", "xdotool", "ImageMagick"])
+        self.assertEqual(plan["gh"], "cli.github.com")
         with open(os.path.join(REPO, "enrolment", "kaizen.pin")) as f:
             pin = dict(line.strip().split("=", 1) for line in f if "=" in line and not line.startswith("#"))
         markets = {p[0]: p for p in plan["plugins"]}
@@ -62,6 +65,53 @@ class Installs(unittest.TestCase):
         with self.assertRaises(self.step.Refused):
             self.step.read_installs(self.tmp)
 
+    def test_dnf_and_gh_lines_are_checked(self):
+        # Change distros, decision 14: gh comes from GitHub's repository, named by one value only
+        for text in ("dnf=xterm;rm\n", "gh=example.org\n", "gh=\n"):
+            with self.subTest(text=text):
+                shutil.rmtree(os.path.join(self.tmp, "enrolment"), ignore_errors=True)
+                self.write_list(text)
+                with self.assertRaises(self.step.Refused):
+                    self.step.read_installs(self.tmp)
+
+    def os_release(self, text):
+        path = os.path.join(self.tmp, "os-release")
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def test_the_package_tool_from_os_release(self):
+        # Change distros, decision 10: the machine's own /etc/os-release decides apt or dnf
+        cases = {'ID=debian\nVERSION_ID="13"\n': "apt",
+                 'ID=ubuntu\nID_LIKE=debian\n': "apt",
+                 'ID="rocky"\nID_LIKE="rhel centos fedora"\n': "dnf",
+                 'ID=arch\n': None}
+        for text, tool in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.step.package_tool(self.os_release(text)), tool)
+        self.assertIsNone(self.step.package_tool(os.path.join(self.tmp, "none")))
+
+    def test_the_items_follow_the_package_tool(self):
+        said = []
+
+        class Stand:
+            def __init__(self, user, home):
+                pass
+
+            def __getattr__(self, kind):
+                def do(*args):
+                    return f"{kind} {' '.join(map(str, args))} done."
+                return do
+        self.step.Installs = Stand
+        plan = self.step.read_installs(REPO)
+        self.step.install(plan, "egg", self.tmp, said.append, tool="dnf")
+        self.assertIn("Installing the packages xorg-x11-server-Xvfb xterm xdotool ImageMagick with dnf ...", said)
+        self.assertIn("Installing gh from GitHub's repository cli.github.com ...", said)
+        self.assertIn("gh dnf done.", said)
+        self.assertFalse([line for line in said if "apt" in line], said)
+        with self.assertRaises(self.step.Refused):
+            self.step.install(plan, "egg", self.tmp, said.append, tool=None)
+
     def test_each_install_is_said_as_it_starts_and_ends(self):
         # Issue 46: the installs take minutes; each item shows as it starts, its result as it ends, not all at
         # the step's end
@@ -77,13 +127,15 @@ class Installs(unittest.TestCase):
                     return f"{kind} done."
                 return do
         self.step.Installs = Stand
-        self.step.install(self.step.read_installs(REPO), "egg", self.tmp, said.append)
+        self.step.install(self.step.read_installs(REPO), "egg", self.tmp, said.append, tool="apt")
         # devvm#13's review: ~/.local/bin on the PATH of every shell, first, as the tools below go there
         self.assertEqual(said[:3], ["Installing the PATH line at the top of ~/.bashrc ...", "(doing path_line)",
                                     "path_line done."])
-        self.assertEqual(said[3:6], ["Installing Debian packages xvfb xterm xdotool imagemagick gh ...",
+        self.assertEqual(said[3:6], ["Installing the packages xvfb xterm xdotool imagemagick with apt ...",
                                      "(doing apt)", "apt done."])
-        self.assertEqual(said[6], "Installing Claude Code, channel stable ...")
+        self.assertEqual(said[6:9], ["Installing gh from GitHub's repository cli.github.com ...", "(doing gh)",
+                                     "gh done."])
+        self.assertEqual(said[9], "Installing Claude Code, channel stable ...")
         self.assertIn("Installing the plugin kaizen@uellue ...", said)
         self.assertIn("Installing Node.js 22 ...", said)
         self.assertEqual(said[-3:], ["Installing @fission-ai/openspec with npm ...", "(doing npm)", "npm done."])
@@ -107,6 +159,93 @@ class Installs(unittest.TestCase):
         out = subprocess.run(["bash", "--norc", "-c", f'{self.step.PATH_LINE}\n{self.step.PATH_LINE}\necho "$PATH"'],
                              env={"HOME": "/home/egg", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
         self.assertEqual(out.stdout.strip(), "/home/egg/.local/bin:/home/egg/bin:/usr/bin:/bin")
+
+    # Review 1 of change distros, finding 2: Installs.dnf and Installs.gh with a stubbed run, the commands each
+    # runs and the files each writes; finding 1: GitHub's key comes with the tree, nothing is downloaded for it
+
+    def stub_commands(self, missing=(), unavailable=()):
+        """run and status of the step replaced: each command recorded, gh --version answered; rpm -q fails for
+        MISSING, dnf list --available for UNAVAILABLE."""
+        ran = []
+
+        def run(cmd, what, env=None):
+            ran.append(list(cmd))
+            return "gh version 2.107.0 (2026-11-20)\n" if cmd[:2] == ["gh", "--version"] else ""
+
+        def status(cmd, env=None):
+            ran.append(list(cmd))
+            return 1 if (cmd[:2] == ["rpm", "-q"] and cmd[2] in missing) or \
+                (cmd[:3] == ["dnf", "-q", "list"] and cmd[-1] in unavailable) else 0
+        self.step.run, self.step.status = run, status
+        return ran
+
+    def stub_paths(self):
+        # A umask that would leave the keys unreadable to apt's and dnf's helpers unless the step sets the mode
+        self.addCleanup(os.umask, os.umask(0o077))
+        for name in ("GH_KEYRING", "GH_APT_LIST", "GH_RPM_REPO", "GH_RPM_KEY"):
+            setattr(self.step, name, os.path.join(self.tmp, "etc", name.lower()))
+
+    def read(self, path, mode="r"):
+        with open(path, mode) as f:
+            return f.read()
+
+    def test_the_keys_of_github_come_with_the_tree(self):
+        # As published at https://cli.github.com/packages/ and checked on 2026-12-12 against the SHA256 sums and the
+        # fingerprints 2C6106201985B60E6C7AC87323F3D4EA75716059 (expired) and
+        # 7F38BBB59D064DBCB3D84D725612B36462313325 that https://github.com/cli/cli/blob/trunk/docs/install_linux.md
+        # lists
+        sums = {"githubcli-archive-keyring.gpg": "6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b",
+                "githubcli-archive-keyring.asc": "cec6e9ed82d3949ca5f4428cc968b41ef5e7416cb3653cdfc2a421977663bbfd"}
+        for name, digest in sums.items():
+            with self.subTest(name=name):
+                path = os.path.join(REPO, "enrolment", "keys", name)
+                self.assertEqual(hashlib.sha256(self.read(path, "rb")).hexdigest(), digest)
+
+    def test_gh_on_apt_from_githubs_repository_with_the_shipped_key(self):
+        self.stub_paths()
+        ran = self.stub_commands()
+        said = self.step.Installs("egg", self.tmp).gh("apt")
+        self.assertEqual(ran, [["apt-get", "update", "-qq"], ["apt-get", "install", "-y", "-qq", "gh"],
+                               ["gh", "--version"]])
+        self.assertEqual(said, "gh version 2.107.0 (2026-11-20), from GitHub's repository.")
+        self.assertEqual(self.read(self.step.GH_KEYRING, "rb"),
+                         self.read(os.path.join(REPO, "enrolment", "keys", "githubcli-archive-keyring.gpg"), "rb"))
+        self.assertEqual(os.stat(self.step.GH_KEYRING).st_mode & 0o777, 0o644)
+        self.assertEqual(self.read(self.step.GH_APT_LIST),
+                         f"deb [arch=amd64 signed-by={self.step.GH_KEYRING}] https://cli.github.com/packages stable "
+                         "main\n")
+        # A key fetched by an earlier enrolment is replaced by the tree's
+        with open(self.step.GH_KEYRING, "wb") as f:
+            f.write(b"another key")
+        self.step.Installs("egg", self.tmp).gh("apt")
+        self.assertEqual(self.read(self.step.GH_KEYRING, "rb"),
+                         self.read(os.path.join(REPO, "enrolment", "keys", "githubcli-archive-keyring.gpg"), "rb"))
+
+    def test_gh_on_dnf_from_githubs_repository_with_the_shipped_key(self):
+        self.stub_paths()
+        ran = self.stub_commands()
+        self.step.Installs("egg", self.tmp).gh("dnf")
+        self.assertEqual(ran, [["dnf", "install", "-y", "-q", "gh"], ["gh", "--version"]])
+        self.assertEqual(self.read(self.step.GH_RPM_KEY),
+                         self.read(os.path.join(REPO, "enrolment", "keys", "githubcli-archive-keyring.asc")))
+        self.assertEqual(os.stat(self.step.GH_RPM_KEY).st_mode & 0o777, 0o644)
+        self.assertEqual(self.read(self.step.GH_RPM_REPO),
+                         "[gh-cli]\nname=packages for the GitHub CLI\nbaseurl=https://cli.github.com/packages/rpm\n"
+                         f"enabled=1\ngpgcheck=1\ngpgkey=file://{self.step.GH_RPM_KEY}\n")
+
+    def test_dnf_installs_what_is_missing_after_epel_and_crb(self):
+        ran = self.stub_commands(missing=("epel-release", "xterm", "xdotool"), unavailable=("xdotool",))
+        said = self.step.Installs("egg", self.tmp).dnf(["xterm", "xdotool", "ImageMagick"])
+        self.assertEqual([c for c in ran if c[0] != "rpm" and c[:3] != ["dnf", "-q", "list"]],
+                         [["dnf", "install", "-y", "-q", "epel-release"], ["crb", "enable"],
+                          ["dnf", "install", "-y", "-q", "xterm"]])
+        self.assertEqual(said, "Packages installed: xterm. No package of xdotool for this machine: the kaizen "
+                               "hallway test by eye cannot run here.")
+        # All there: nothing is run but the queries
+        ran = self.stub_commands()
+        said = self.step.Installs("egg", self.tmp).dnf(["xterm"])
+        self.assertEqual(ran, [["rpm", "-q", "xterm"]])
+        self.assertEqual(said, "Packages: all of xterm were installed already.")
 
     def test_the_installed_commit_is_read_from_claudes_record(self):
         folder = os.path.join(self.tmp, ".claude", "plugins")
