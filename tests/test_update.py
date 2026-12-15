@@ -10,20 +10,19 @@ The plain way runs without a terminal; the candidate way gets its answer through
 import contextlib
 import hashlib
 import importlib.machinery
-import io
 import importlib.util
+import io
 import os
 import pty
 import re
 import shutil
 import struct
-import stat
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import zlib
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "bin", "werkstatt-update")
@@ -104,7 +103,7 @@ class Result:
 
     def line(self, name):
         """The one line of the standard output that starts with the clone's name."""
-        lines = [l for l in self.out.splitlines() if l.startswith(name + ": ")]
+        lines = [line for line in self.out.splitlines() if line.startswith(name + ": ")]
         assert len(lines) == 1, self.all
         return lines[0]
 
@@ -1658,8 +1657,8 @@ class ReadmeCommands(unittest.TestCase):
                           ("https://github.com/uellue-bot/werkstatt", p.fork["werkstatt"]),
                           ("https://github.com/uellue-bot/devvm", p.fork["devvm"])):
             text = text.replace(url, path)
-        blocks = re.findall(r"```sh\n(.*?)```", text, re.S)
-        way_back = [l for l in text.splitlines() if l.startswith("**The way back**")][0]
+        blocks = re.findall(r"```sh\n(.*?)```", text, re.DOTALL)
+        way_back = [line for line in text.splitlines() if line.startswith("**The way back**")][0]
         return blocks, re.findall(r"`(git -C [^`]+)`", way_back)
 
     def sh(self, p, command):
@@ -1681,7 +1680,7 @@ class ReadmeCommands(unittest.TestCase):
             for block in install:
                 r = self.sh(p, block)
                 self.assertEqual(r.returncode, 0, r.stderr)
-            add = [l for b in blocks for l in b.splitlines() if "remote add" in l]
+            add = [line for b in blocks for line in b.splitlines() if "remote add" in line]
             self.assertTrue(add)
             r = self.sh(p, add[-1] + " && git -C ~/.local/share/werkstatt fetch -q candidate")
             self.assertEqual(r.returncode, 0, r.stderr)

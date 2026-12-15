@@ -71,7 +71,7 @@ REASONS = ("holds the quiet declaration", "loaded at a session's start",
            "quiet declaration could not be read")
 
 LOADED_NAMES = {b"claude.md", b"claude.local.md", b"agents.md", b".mcp.json"}
-QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.M)  # the plain form only
+QUIET_TOKEN = re.compile(rb"(?:^|\s)werkstatt-quiet(?=\s|$)", re.MULTILINE)  # the plain form only
 LOADED_FOLDERS ={b".claude", b".claude-plugin"}
 RUN_BY_NAME = {b"makefile", b"gnumakefile", b"conftest.py", b".envrc", b"package.json",
                b"pyproject.toml", b".pre-commit-config.yaml", b"tox.ini", b"justfile",
@@ -288,12 +288,12 @@ def is_binary(data):
 
 
 def lines_of(data):
-    return [l.rstrip(b"\r") for l in data.split(b"\n")]
+    return [line.rstrip(b"\r") for line in data.split(b"\n")]
 
 
 def has_encoded_run(old, new):
     added = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
-    if any(ENCODED.search(l) for l in added):
+    if any(ENCODED.search(line) for line in added):
         return True
     # An encoded run wrapped over lines: consecutive lines that are runs only, one of them added.
     run, touched = 0, False
@@ -314,9 +314,9 @@ COMMAND_MARK = re.compile(rb"!\s*`|```!")
 # JavaScript's \s, which Claude Code's patterns use, and Python's extra white space.
 SPACE = ("\t\n\v\f\r             "
          "     　﻿\x1c\x1d\x1e\x1f\x85")
-CLOSING_LINE = re.compile("^---[%s]*$" % re.escape(SPACE.replace("\n", "")), re.M)
+CLOSING_LINE = re.compile("^---[%s]*$" % re.escape(SPACE.replace("\n", "")), re.MULTILINE)
 KEY_LINE = re.compile(r"([A-Za-z0-9_-]+)[ \t]*:")
-ANCHOR = re.compile(r"(?:^|[\s\[{,])&\S", re.M)
+ANCHOR = re.compile(r"(?:^|[\s\[{,])&\S", re.MULTILINE)
 TEXT_KEYS = {"name", "description"}  # frontmatter keys that only name or describe
 
 
@@ -388,7 +388,7 @@ def runs_or_allows(old, new):
         return True
     old_changed = collections.Counter(lines_of(old)) - collections.Counter(lines_of(new))
     new_changed = collections.Counter(lines_of(new)) - collections.Counter(lines_of(old))
-    if any(COMMAND_MARK.search(l) for l in list(old_changed) + list(new_changed)):
+    if any(COMMAND_MARK.search(line) for line in list(old_changed) + list(new_changed)):
         return True
     return frontmatter_changed_beyond_text(old, new)
 

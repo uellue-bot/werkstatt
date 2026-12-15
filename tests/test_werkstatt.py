@@ -11,8 +11,8 @@ import datetime
 import json
 import os
 import pty
-import resource
 import re
+import resource
 import select
 import shutil
 import signal
@@ -362,7 +362,7 @@ class Init(Base):
             self.assertIn(line + "\n", site)
         with open(os.path.join(self.conf, "enrol-params")) as f:
             params = f.read()
-        self.assertEqual(sorted(l for l in params.splitlines() if l and not l.startswith("#")),
+        self.assertEqual(sorted(line for line in params.splitlines() if line and not line.startswith("#")),
                          sorted(["bot_name=Egg Bot", "bot_email=222+egg-bot@users.noreply.github.com",
                                  "bot_login=egg-bot", "principal_id=111", "principal_login=me"]))
         self.assertIn("werkstatt create", s.last_lines(3))
@@ -1388,7 +1388,7 @@ class Upstream(Base):
             out = subprocess.run([SCRIPT, *args], env=self.env(), capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertLessEqual(len(out.stdout.splitlines()), 24, out.stdout)
-            self.assertLessEqual(max(len(l) for l in out.stdout.splitlines()), 100)
+            self.assertLessEqual(max(len(line) for line in out.stdout.splitlines()), 100)
             self.assertIn(nxt, out.stdout)
         self.assertEqual(self.records(), [])
 
@@ -1425,7 +1425,7 @@ class Fork(Base):
         self.assertNotIn("\x1b", s.out)
         self.assertNotIn("\x07", s.out)
         self.assertNotIn("‮", s.out)
-        line = next(l for l in s.out.splitlines() if "a?[2J" in l or "a\\x1b" in l)
+        line = next(line for line in s.out.splitlines() if "a?[2J" in line or "a\\x1b" in line)
         self.assertIn("b", line)
 
     def test_the_fork_is_new(self):
@@ -1767,7 +1767,7 @@ class Token(Base):
         self.assertNotIn("token-permissions", s.asked)
         # Nothing more is said than without the check: the lines of [token] are those of before issue 83
         step = s.out[s.out.index("[token]"):s.out.index("[machine]")]
-        self.assertEqual(re.findall(r"^\[token\] (\S+ \S+)", step, re.M),
+        self.assertEqual(re.findall(r"^\[token\] (\S+ \S+)", step, re.MULTILINE),
                          ["Open this", "There, under", "The token", "Paste the", "The token"])   # "Checked" follows the prompt
         # The probes were made, each a read or a POST without a body, which GitHub refuses without acting
         probes = [r["args"][4:] for r in self.calls("gh") if r["env"].get("GH_TOKEN") == GOOD]
@@ -2547,7 +2547,7 @@ class AddCommand(Base):
         out = subprocess.run([SCRIPT, "add", "--help"], env=self.env(), capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertLessEqual(len(out.stdout.splitlines()), 24, out.stdout)
-        self.assertLessEqual(max(len(l) for l in out.stdout.splitlines()), 100)
+        self.assertLessEqual(max(len(line) for line in out.stdout.splitlines()), 100)
         self.assertIn("werkstatt-claude", out.stdout)
 
 
