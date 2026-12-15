@@ -165,7 +165,7 @@ class Base(unittest.TestCase):
         os.makedirs(self.home)
         self.stubs = os.path.join(self.tmp, "stubs")
         os.mkdir(self.stubs)
-        for name in ("gh", "devvm", "git", "curl", "podman"):
+        for name in ("gh", "devvm", "git", "curl", "podman", "docker"):
             path = os.path.join(self.stubs, name)
             with open(path, "w") as f:
                 f.write(f'#!/bin/sh\nexec {sys.executable} -I {FAKE} {name} "$@"\n')
@@ -173,9 +173,9 @@ class Base(unittest.TestCase):
         self.state_file = os.path.join(self.tmp, "state.json")
         self.record_file = os.path.join(self.tmp, "record.jsonl")
         self.set_state(base_state())
-        # The stand-ins must be what the command finds, never the machine's own gh or podman, nor a curl
-        # that reaches the network
-        for name in ("gh", "curl", "podman"):
+        # The stand-ins must be what the command finds, never the machine's own gh, podman or docker, nor a
+        # curl that reaches the network
+        for name in ("gh", "curl", "podman", "docker"):
             found = shutil.which(name, path=self.env()["PATH"])
             if found != os.path.join(self.stubs, name):
                 raise RuntimeError(f"the stand-in {name} is not found first on the test's PATH, but {found}; stopping")
@@ -1780,6 +1780,160 @@ class Machine(Base):
         for r in self.calls("devvm"):
             for var in ("GH_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN"):
                 self.assertNotIn(var, r["env"])
+
+
+class Backend(Base):
+    """werkstatt create --backend libvirt|podman|docker (change containers, decision 13; E96): passed to devvm
+    create, and for a container the tool and devvm checked before any step on GitHub."""
+
+    ARGS = ["create", "-n", "agent-1", "--from", "https://github.com/me/project"]
+
+    def setUp(self):
+        super().setUp()
+        self.write_settings()
+
+    def no_github_step(self, s):
+        self.assertNotIn("fork", s.asked)
+        self.assertNotIn("egg-bot/project", self.state()["repos"])
+        self.assertFalse([r for r in self.calls("devvm") if "create" in r["args"]])
+
+    def test_the_backend_reaches_devvm_create(self):
+        for backend in ("podman", "docker", "libvirt"):
+            with self.subTest(backend=backend):
+                self.set_state(base_state())
+                s = self.create(args=self.ARGS + ["--backend", backend])
+                self.assertEqual(s.status, 0, s.out)
+                self.assertEqual(s.asked, CREATE_ORDER)
+                self.assertEqual(self.state()["vms"]["agent-1"]["create_args"],
+                                 ["--agent", "--from", "https://github.com/me/project", "--backend", backend])
+                self.assertRegex(s.out[:s.out.index("[rules")], rf"Backend: +{backend}\n")
+                self.assertRegex(s.out, rf"\[machine\][^\n]*create --agent --from \S+ --backend {backend}")
+                checked = [r["args"] for r in self.calls(backend)]
+                self.assertEqual(checked, [] if backend == "libvirt" else [["ps", "-q"]])
+
+    def test_the_gpu_reaches_devvm_create(self):
+        """--gpu for a container agent machine (the principal, 2026-12-14, items 111, 115, 116): passed to devvm
+        create, shown in the summary and kept in the command to run again."""
+        for backend in ("podman", "docker"):
+            with self.subTest(backend=backend):
+                self.set_state(base_state())
+                s = self.create(args=self.ARGS + ["--backend", backend, "--gpu"])
+                self.assertEqual(s.status, 0, s.out)
+                self.assertEqual(self.state()["vms"]["agent-1"]["create_args"],
+                                 ["--agent", "--from", "https://github.com/me/project", "--backend", backend, "--gpu"])
+                self.assertRegex(s.out[:s.out.index("[rules")], r"GPU: +all of the host's NVIDIA GPUs\n")
+
+    def test_the_gpu_is_refused_for_libvirt_and_twice(self):
+        for extra, why in ((["--backend", "libvirt", "--gpu"], "--gpu is for a container"),
+                           (["--backend", "podman", "--gpu", "--gpu"], "takes --gpu once")):
+            with self.subTest(extra=extra):
+                s = self.create(args=self.ARGS + extra)
+                self.assertEqual(s.status, 2, s.out)
+                self.assertEqual(s.asked, [])
+                self.assertIn(why, s.out)
+                self.assertIn("Nothing was made", s.out)
+                self.assertEqual(self.records(), [])
+
+    def test_without_gpu_none_is_asked_for(self):
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertNotIn("--gpu", self.state()["vms"]["agent-1"]["create_args"])
+        self.assertNotIn("GPU:", s.out)
+
+    def test_without_backend_devvm_chooses(self):
+        s = self.create()
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["create_args"],
+                         ["--agent", "--from", "https://github.com/me/project"])
+        self.assertRegex(s.out[:s.out.index("[rules")], r"Backend: +devvm's default \(DEVVM_BACKEND, else libvirt\)")
+        self.assertEqual(self.calls("podman") + self.calls("docker"), [])
+
+    def test_an_unknown_or_repeated_backend_is_refused(self):
+        for extra, why in ((["--backend", "lxc"], "--backend takes libvirt, podman or docker"),
+                           (["--backend", "podman", "--backend", "docker"], "takes --backend once")):
+            with self.subTest(extra=extra):
+                s = self.create(args=self.ARGS + extra)
+                self.assertEqual(s.status, 2, s.out)
+                self.assertEqual(s.asked, [])
+                self.assertIn(why, s.out)
+                self.assertIn("Nothing was made", s.out)
+                self.assertEqual(self.records(), [])
+
+    def test_a_tool_that_is_not_installed(self):
+        os.remove(os.path.join(self.stubs, "docker"))
+        folder = os.path.join(self.tmp, "only")
+        os.mkdir(folder)
+        os.symlink(sys.executable, os.path.join(folder, "python3"))
+        for name in ("gh", "devvm", "git", "curl", "podman"):
+            os.symlink(os.path.join(self.stubs, name), os.path.join(folder, name))
+        s = self.create(args=self.ARGS + ["--backend", "docker"], env_extra={"PATH": folder})
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("Docker is not installed", s.out)
+        self.assertIn("sudo apt install docker.io", s.out)
+        self.no_github_step(s)
+        self.assertIn("--backend docker", s.last_lines())   # the command to run again
+
+    def test_a_tool_that_does_not_answer(self):
+        said = "permission denied while trying to connect to the Docker daemon socket"
+        self.change_state(lambda st: st.update(tool_fails={"docker": [1, said]}))
+        s = self.create(args=self.ARGS + ["--backend", "docker"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("Docker does not answer", s.out)
+        self.assertIn(said, s.out)
+        self.assertIn("usermod -aG docker", s.out)
+        self.assertIn("as good as root", s.out)
+        self.no_github_step(s)
+        # Podman's words are shown too, without the group's hint
+        self.set_state(base_state())
+        self.change_state(lambda st: st.update(tool_fails={"podman": [125, "Error: cannot set up namespace"]}))
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("Podman does not answer", s.out)
+        self.assertIn("cannot set up namespace", s.out)
+        self.assertNotIn("usermod", s.out)
+        self.no_github_step(s)
+
+    def test_a_devvm_without_backends(self):
+        self.change_state(lambda st: st.update(devvm_without_backends=True))
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("this devvm makes no containers", s.out)
+        self.no_github_step(s)
+        probe = [r for r in self.calls("devvm") if r["args"] == ["ls", "-a"]]
+        self.assertEqual(len(probe), 1)
+        self.assertEqual(probe[0]["cwd"], "/")
+        self.assertEqual([k for k in probe[0]["env"] if k.startswith("GIT_")], [])
+
+    def test_a_devvm_whose_ls_fails_is_quoted(self):
+        """devvm's ls -a lists what answered and fails while libvirt does not answer (rebase onto distros): its
+        words, not "makes no containers", as devvm create would refuse with them too."""
+        said = ["libvirt is installed but not running: qemu:///system does not answer. Start it:",
+                "    sudo systemctl start libvirtd"]
+        self.change_state(lambda st: st.update(devvm_ls_fails=said))
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertNotIn("makes no containers", s.out)
+        self.assertIn("devvm ls -a failed", s.out)
+        self.assertIn("    sudo systemctl start libvirtd", s.out)
+        self.no_github_step(s)
+
+    def test_a_devvm_whose_ls_fails_with_words_on_stdout_is_quoted(self):
+        """ls prints its notes below the table, to stdout; a libvirt that fails otherwise than "not running" (an
+        authentication error, say) leaves stderr empty (review 4 of the change, finding 1)."""
+        note = "libvirt (qemu:///system) did not answer, so its VMs are not listed: error: authentication failed"
+        self.change_state(lambda st: st.update(devvm_ls_notes=[note], devvm_ls_fails=[]))
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 1, s.out)
+        self.assertIn("devvm ls -a failed", s.out)
+        self.assertIn("error: authentication failed", s.out)
+        self.no_github_step(s)
+
+    def test_a_second_start_names_the_backend(self):
+        s = self.create(args=self.ARGS + ["--backend", "podman"], stop_at="machine")
+        self.assertIn("--backend podman", s.last_lines())
+        s = self.create(args=self.ARGS + ["--backend", "podman"])
+        self.assertEqual(s.status, 0, s.out)
+        self.assertEqual(self.state()["vms"]["agent-1"]["create_args"][-2:], ["--backend", "podman"])
 
 
 class Mutants(Base):
