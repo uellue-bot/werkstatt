@@ -1,0 +1,108 @@
+<title>Decisions Waiting</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of decision rows, grouped by tracker; the question leads, the lean follows */
+:root{
+  --bg:#f6f7f8; --surface:#ffffff; --ink:#1c2228; --muted:#5b6670; --line:#dde2e6;
+  --accent:#1f6f8b; --accent-soft:#e3f0f4; --lean:#2f6b3a; --lean-soft:#e6f2e7; --wait:#8a5a00; --wait-soft:#fbf0dc;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161a; --surface:#1a2026; --ink:#e4e9ed; --muted:#9aa6b0; --line:#2c353d;
+  --accent:#6fb8d2; --accent-soft:#1d3440; --lean:#8fcf98; --lean-soft:#1e3322; --wait:#e2b45c; --wait-soft:#3a2d14; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#12161a; --surface:#1a2026; --ink:#e4e9ed; --muted:#9aa6b0; --line:#2c353d;
+  --accent:#6fb8d2; --accent-soft:#1d3440; --lean:#8fcf98; --lean-soft:#1e3322; --wait:#e2b45c; --wait-soft:#3a2d14; color-scheme:dark;}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:2rem 3rem}
+main{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:2rem}
+header h1{font-size:1.75rem;font-weight:600;margin:0 0 .35rem;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:65ch}
+h2{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 .6rem;font-weight:600}
+section{display:flex;flex-direction:column}
+.list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden}
+.row{display:grid;grid-template-columns:9.5rem 1fr;gap:.25rem 1rem;padding:.9rem 1rem;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.ref{font-family:var(--mono);font-size:.85rem;font-weight:500}
+.ref a{color:var(--accent);text-decoration:none}
+.ref a:hover,.ref a:focus-visible{text-decoration:underline}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+.ref small{display:block;font-family:var(--sans);color:var(--muted);font-weight:400;font-size:.78rem;margin-top:.15rem}
+.q{margin:0;font-weight:500}
+.ctx{margin:.25rem 0 0;color:var(--muted);font-size:.9rem}
+.lean{display:inline-block;margin-top:.45rem;padding:.15rem .55rem;border-radius:999px;background:var(--lean-soft);color:var(--lean);font-size:.83rem}
+.lean.wait{background:var(--wait-soft);color:var(--wait)}
+.ready{border:1px solid var(--line);border-radius:8px;background:var(--accent-soft);padding:.9rem 1rem}
+.ready p{margin:.2rem 0 0}
+.ready a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.85em}
+.draft{margin:.5rem 0 0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono);font-size:.82rem;white-space:pre-wrap;overflow-x:auto}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+</style>
+
+<style>
+.lean.run{background:var(--accent-soft);color:var(--accent)}
+.when{color:var(--muted);font-size:.85rem;margin:0}
+details>summary{cursor:pointer;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary h2{display:inline}
+details>summary::after{content:" \25BE";color:var(--muted)}
+details:not([open])>summary::after{content:" \25B8"}
+.count{color:var(--muted);font-weight:normal;font-size:.9rem}
+</style>
+<main>
+<header>
+  <h1>Decisions Waiting</h1>
+  <p>What needs your word, rebuilt from the trackers at TIME (<code>loop-state</code>). Reply in the issue or the chat; the tag under each row is my lean or what happens next. Sections fold; click a heading.</p>
+</header>
+
+<section><details open><summary><h2>Pull requests and hand-overs</h2> <span class="count">1</span></summary>
+  <div class="list">
+    <div class="row"><div class="ref">ITEM<small>where</small></div>
+      <div><p class="q">What waits, in one or two sentences.</p>
+      <span class="lean">Lean: ...</span></div></div>
+  </div>
+</details></section>
+
+<section><details open><summary><h2>Your word, in the chat</h2> <span class="count">1</span></summary>
+  <div class="list">
+    <div class="row"><div class="ref">ITEM<small>where</small></div>
+      <div><p class="q">What waits, in one or two sentences.</p>
+      <span class="lean">Lean: ...</span></div></div>
+  </div>
+</details></section>
+
+<section><details open><summary><h2>Your word, in the issues</h2> <span class="count">1</span></summary>
+  <div class="list">
+    <div class="row"><div class="ref">ITEM<small>where</small></div>
+      <div><p class="q">What waits, in one or two sentences.</p>
+      <span class="lean">Lean: ...</span></div></div>
+  </div>
+</details></section>
+
+<section><details open><summary><h2>Your word, to make active</h2> <span class="count">1</span></summary>
+  <div class="list">
+    <div class="row"><div class="ref">ITEM<small>where</small></div>
+      <div><p class="q">What waits, in one or two sentences.</p>
+      <span class="lean">Lean: ...</span></div></div>
+  </div>
+</details></section>
+
+<section><details open><summary><h2>In progress, or parked</h2> <span class="count">1</span></summary>
+  <div class="list">
+    <div class="row"><div class="ref">ITEM<small>where</small></div>
+      <div><p class="q">What waits, in one or two sentences.</p>
+      <span class="lean">Lean: ...</span></div></div>
+  </div>
+</details></section>
+
+<section><details open><summary><h2>Runs unasked</h2></summary>
+  <p class="when">...</p>
+</details></section>
+
+<section><details><summary><h2>Settled since yesterday's page</h2></summary>
+  <p class="when">...</p>
+</details></section>
+</main>
