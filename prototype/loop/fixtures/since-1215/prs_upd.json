@@ -1,0 +1,87 @@
+[
+ {
+  "assignees": [],
+  "author": {
+   "login": "uellue-bot"
+  },
+  "closedAt": "2026-12-16T09:06:53Z",
+  "createdAt": "2026-12-16T09:06:35Z",
+  "isDraft": true,
+  "number": 126,
+  "repository": {
+   "name": "werkstatt",
+   "nameWithOwner": "uellue-bot/werkstatt"
+  },
+  "state": "closed",
+  "updatedAt": "2026-12-16T09:06:55Z",
+  "url": "https://github.com/uellue-bot/werkstatt/pull/126"
+ },
+ {
+  "assignees": [],
+  "author": {
+   "login": "uellue"
+  },
+  "closedAt": "2026-12-15T16:50:58Z",
+  "createdAt": "2026-12-15T16:38:03Z",
+  "isDraft": false,
+  "number": 35,
+  "repository": {
+   "name": "devvm",
+   "nameWithOwner": "modama-rdm/devvm"
+  },
+  "state": "merged",
+  "updatedAt": "2026-12-15T16:50:58Z",
+  "url": "https://github.com/modama-rdm/devvm/pull/35"
+ },
+ {
+  "assignees": [],
+  "author": {
+   "login": "uellue"
+  },
+  "closedAt": "2026-12-15T16:49:27Z",
+  "createdAt": "2026-12-15T16:31:04Z",
+  "isDraft": false,
+  "number": 34,
+  "repository": {
+   "name": "devvm",
+   "nameWithOwner": "modama-rdm/devvm"
+  },
+  "state": "merged",
+  "updatedAt": "2026-12-15T16:50:13Z",
+  "url": "https://github.com/modama-rdm/devvm/pull/34"
+ },
+ {
+  "assignees": [],
+  "author": {
+   "login": "uellue"
+  },
+  "closedAt": "2026-12-15T16:20:34Z",
+  "createdAt": "2026-12-15T16:07:07Z",
+  "isDraft": false,
+  "number": 33,
+  "repository": {
+   "name": "devvm",
+   "nameWithOwner": "modama-rdm/devvm"
+  },
+  "state": "merged",
+  "updatedAt": "2026-12-15T16:21:54Z",
+  "url": "https://github.com/modama-rdm/devvm/pull/33"
+ },
+ {
+  "assignees": [],
+  "author": {
+   "login": "uellue"
+  },
+  "closedAt": "2026-12-15T16:15:13Z",
+  "createdAt": "2026-12-15T16:05:43Z",
+  "isDraft": false,
+  "number": 31,
+  "repository": {
+   "name": "werkstatt",
+   "nameWithOwner": "uellue/werkstatt"
+  },
+  "state": "merged",
+  "updatedAt": "2026-12-15T16:16:00Z",
+  "url": "https://github.com/uellue/werkstatt/pull/31"
+ }
+]

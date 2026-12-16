@@ -1,0 +1,961 @@
+#!/usr/bin/env -S python3 -I
+"""loop-state: collect tracker metadata and say what waits for the principal.
+
+Reads config.json and session.json next to this file, asks GitHub for metadata only
+(gh search, gh pr list, gh api .../branches), reads titles with werkstatt-read for the
+items it shows (cached by updatedAt), writes state.json and prints a summary.
+Prints no tracker text except the title lines werkstatt-read marks.
+"""
+
+import argparse
+import concurrent.futures
+import copy
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SEARCH_FIELDS = "repository,number,author,state,createdAt,updatedAt,closedAt,assignees,url"
+PR_FIELDS_CLOSED = (
+    "number,state,isDraft,author,createdAt,updatedAt,mergedAt,closedAt,headRefName,"
+    "headRefOid,headRepositoryOwner,baseRefName,url"
+)
+PR_FIELDS = PR_FIELDS_CLOSED + ",mergeable,reviewDecision,statusCheckRollup"
+GH_TIMEOUT = 120  # seconds for one gh or werkstatt-read call
+CI_GRACE_SECONDS = 600  # a PR head without any check after this long: "no CI" is final
+EMPTY_SESSION = {
+    "last_sync": None,
+    "items": [],
+    "principal_steps": [],
+    "handovers": [],
+    "routines": {},
+    "waiting": {},
+    "on_hold": {},
+}
+
+
+# ---------------------------------------------------------------- time helpers
+def parse_t(s):
+    return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+
+
+def fmt_t(t):
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ge(a, b):
+    """a >= b for ISO timestamps (None is never >=)."""
+    return bool(a) and bool(b) and parse_t(a) >= parse_t(b)
+
+
+def split_key(key):
+    repo, n = key.rsplit("#", 1)
+    return repo, int(n)
+
+
+def valid_key(key):
+    """owner/repo#n"""
+    repo, _, n = (key or "").rpartition("#")
+    return n.isdigit() and repo.count("/") == 1 and all(repo.split("/"))
+
+
+# ---------------------------------------------------------------- gh access
+def run_cmd(argv):
+    """Run a command (an argument list, no shell) with a timeout; a timeout is exit 124."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=GH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", "timed out after %d s" % GH_TIMEOUT)
+
+
+class Gh:
+    """Runs gh, counts calls, optionally records each output as a fixture."""
+
+    def __init__(self, record_dir=None):
+        self.calls = 0
+        self.record_dir = record_dir
+
+    def json(self, name, args):
+        self.calls += 1
+        for attempt in (1, 2):
+            p = run_cmd(["gh"] + args)
+            if p.returncode == 0:
+                break
+            if attempt == 2:
+                raise RuntimeError("gh %s failed: %s" % (args[:2], p.stderr.strip()[:300]))
+            self.calls += 1
+            time.sleep(2)
+        out = p.stdout.strip()
+        data = json.loads(out) if out.startswith(("[", "{")) else out.split()
+        for rec in data if isinstance(data, list) else []:
+            for who in ("author", "headRepositoryOwner"):
+                if isinstance(rec, dict) and isinstance(rec.get(who), dict):
+                    rec[who] = {"login": rec[who].get("login")}  # keep no display names
+        if self.record_dir:
+            with open(os.path.join(self.record_dir, name + ".json"), "w") as f:
+                json.dump(data, f, indent=1, sort_keys=True)
+        return data
+
+
+def search_args(kind, repos, extra):
+    args = ["search", kind]
+    for r in repos:
+        args += ["-R", r]
+    return args + extra + ["--limit", "1000", "--json", SEARCH_FIELDS + (",isDraft" if kind == "prs" else "")]
+
+
+def collect_phase1(gh, cfg, query_since):
+    repos = sorted(list(cfg["forks"]) + [v["upstream"] for v in cfg["forks"].values()])
+    jobs = {
+        "issues_open": search_args("issues", repos, ["--state", "open"]),
+        "prs_open": search_args("prs", repos, ["--state", "open"]),
+        "issues_upd": search_args("issues", repos, ["--updated", ">=" + query_since]),
+        "prs_upd": search_args("prs", repos, ["--updated", ">=" + query_since]),
+    }
+    with concurrent.futures.ThreadPoolExecutor(4) as ex:
+        futs = {k: ex.submit(gh.json, k, a) for k, a in jobs.items()}
+        return {k: f.result() for k, f in futs.items()}
+
+
+def upstreams_to_fetch(cfg, data, cache):
+    """(upstream, part) pairs whose PR list must be fetched. part "open": every open PR with
+    its CI, needed while the upstream has open PRs, after an update since the cached copy,
+    or without one. part "closed": the last merged or closed PRs, without CI, needed only
+    after a PR closed since the cached copy, or without one."""
+    need = []
+    for fork, f in sorted(cfg["forks"].items()):
+        up = f["upstream"]
+        c = cache.get(up) or {}
+        prs = [p for p in data["prs_open"] + data["prs_upd"] if p["repository"]["nameWithOwner"] == up]
+        co = c.get("open")
+        if (
+            co is None
+            or any(p["state"] == "open" for p in prs)
+            or any(not ge(co["fetched_at"], p["updatedAt"]) for p in prs)
+        ):
+            need.append((up, "open"))
+        cc = c.get("closed")
+        if cc is None or any(p["state"] != "open" and not ge(cc["fetched_at"], p["updatedAt"]) for p in prs):
+            need.append((up, "closed"))
+    return need
+
+
+def pr_list_args(repo, part, limit):
+    if part == "open":
+        return ["pr", "list", "-R", repo, "--state", "open", "--limit", "1000", "--json", PR_FIELDS]
+    return ["pr", "list", "-R", repo, "--state", "closed", "--limit", str(limit), "--json", PR_FIELDS_CLOSED]
+
+
+def merge_pr_lists(cache):
+    """{upstream: [PRs]} from the cached parts; a PR in both keeps its later record."""
+    out = {}
+    for up, c in sorted(cache.items()):
+        by_n = {}
+        for part in ("closed", "open"):
+            for pr in (c.get(part) or {}).get("prs", []):
+                old = by_n.get(pr["number"])
+                if (
+                    old is None
+                    or not ge(old.get("updatedAt"), pr.get("updatedAt"))
+                    or old.get("updatedAt") == pr.get("updatedAt")
+                ):
+                    by_n[pr["number"]] = pr
+        out[up] = [by_n[n] for n in sorted(by_n)]
+    return out
+
+
+# ---------------------------------------------------------------- the decisions
+def ci_rollup(checks):
+    if not checks:
+        return "none"
+    states = []
+    for c in checks:
+        concl = (c.get("conclusion") or c.get("state") or "").upper()
+        status = (c.get("status") or "COMPLETED").upper()
+        if status != "COMPLETED" or concl in ("", "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS"):
+            states.append("pending")
+        elif concl in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+            states.append("success")
+        else:
+            states.append("failure")
+    for s in ("failure", "pending"):
+        if s in states:
+            return s
+    return "success"
+
+
+def none_is_final(head_seen_at, now, grace=CI_GRACE_SECONDS):
+    """No check at all on a head first seen at head_seen_at: still pending (CI not yet
+    queued) for `grace` seconds, then final. The three upstreams run CI on every PR."""
+    if not head_seen_at or not now:
+        return False
+    return (parse_t(now) - parse_t(head_seen_at)).total_seconds() >= grace
+
+
+def pr_class(pr, waiting=None, head_seen_at=None, now=None):
+    """What an open upstream PR from a bot branch waits for; waiting: session.json's note of
+    whom a green PR waits for before the principal merges it."""
+    c = pr_class_ci(pr, head_seen_at, now)
+    if c == "to merge" and waiting:
+        return "waits for " + waiting
+    return c
+
+
+def pr_class_ci(pr, head_seen_at=None, now=None):
+    ci = ci_rollup(pr.get("statusCheckRollup"))
+    if pr.get("isDraft"):
+        return "draft"
+    if pr.get("mergeable") == "CONFLICTING":
+        return "conflict"
+    if ci == "failure":
+        return "red"
+    if ci == "none":
+        # no check after the grace time: a workflow waits for approval, or none ran
+        return "no CI" if none_is_final(head_seen_at, now) else "pending"
+    if ci == "pending":
+        return "pending"
+    if ci == "success" and pr.get("mergeable") == "MERGEABLE":
+        return "to merge"
+    return "pending"  # mergeable UNKNOWN: GitHub still computing
+
+
+def where_key(where):
+    """owner/repo#n from an item's "where" (owner/repo#n or a GitHub issue or PR URL), else None."""
+    w = (where or "").strip()
+    if w.startswith("https://github.com/"):
+        parts = w[len("https://github.com/") :].split("/")
+        if len(parts) >= 4 and parts[2] in ("issues", "pull") and parts[3].isdigit():
+            return "%s/%s#%s" % (parts[0], parts[1], parts[3])
+        return None
+    if "#" in w and "/" in w.split("#", 1)[0] and w.rsplit("#", 1)[1].isdigit() and " " not in w:
+        return w
+    return None
+
+
+def prune(reported, window):
+    """Keep what was reported at or after the window's start."""
+    return {k: v for k, v in reported.items() if ge(v, window)}
+
+
+def decide(cfg, session, since, data, prev, now=None):
+    """Pure: from the inputs, the state with its sections. `data` holds the gh outputs:
+    issues_open, prs_open, issues_upd, prs_upd (search), upstream_prs {repo: [pr list]},
+    branches {fork: [names]}. `prev` is the previous state.json or {}. `now`: the time of
+    the collection (decides when "no CI" is final)."""
+    bot = cfg["bot"]
+    principal = cfg.get("principal")
+    overlap = dt.timedelta(seconds=cfg.get("search_overlap_seconds", 120))
+    window = fmt_t(parse_t(since) - overlap)
+    up_of = {fork: f["upstream"] for fork, f in cfg["forks"].items()}
+    base_of = {f["upstream"]: f.get("base", "main") for f in cfg["forks"].values()}
+    repos = set(up_of) | set(up_of.values())
+    on_hold = session.get("on_hold") or {}
+    waiting = session.get("waiting") or {}
+
+    items = {}  # key -> metadata
+
+    def add(rec, kind):
+        key = "%s#%d" % (rec["repository"]["nameWithOwner"], rec["number"])
+        old = items.get(key)
+        if (
+            old
+            and old.get("updatedAt") != rec.get("updatedAt")
+            and ge(old.get("updatedAt"), rec.get("updatedAt"))
+        ):
+            return old  # the two searches ran apart: the later record holds
+        it = items.setdefault(key, {"key": key, "kind": kind})
+        it.update(
+            {
+                "state": rec["state"].lower(),
+                "author": (rec.get("author") or {}).get("login"),
+                "createdAt": rec.get("createdAt"),
+                "updatedAt": rec.get("updatedAt"),
+                "closedAt": rec.get("closedAt"),
+                "url": rec.get("url"),
+                "assignees": sorted(a.get("login") for a in rec.get("assignees") or []),
+            }
+        )
+        return it
+
+    for rec in data["issues_upd"]:
+        add(rec, "issue")
+    for rec in data["prs_upd"]:
+        add(rec, "pr")
+    for rec in data["issues_open"]:
+        add(rec, "issue")
+    for rec in data["prs_open"]:
+        add(rec, "pr")
+    up_prs = {}
+    for repo, prs in sorted(data.get("upstream_prs", {}).items()):
+        for pr in prs:
+            key = "%s#%d" % (repo, pr["number"])
+            up_prs[key] = pr
+            it = items.setdefault(key, {"key": key, "kind": "pr"})
+            it.update(
+                {
+                    "state": pr["state"].lower(),
+                    "author": (pr.get("author") or {}).get("login"),
+                    "createdAt": pr.get("createdAt"),
+                    "updatedAt": pr.get("updatedAt"),
+                    "closedAt": pr.get("closedAt"),
+                    "mergedAt": pr.get("mergedAt"),
+                    "url": pr.get("url"),
+                    "head": "%s:%s"
+                    % ((pr.get("headRepositoryOwner") or {}).get("login"), pr.get("headRefName")),
+                    "headOid": pr.get("headRefOid"),
+                    "mergeable": pr.get("mergeable"),
+                    "isDraft": pr.get("isDraft"),
+                }
+            )
+            if pr["state"] == "OPEN":
+                it["ci"] = ci_rollup(pr.get("statusCheckRollup"))
+    prev_items = prev.get("items", {})
+    head_seen = {}  # open upstream PR key -> when its current head was first seen
+    for key, pr in up_prs.items():
+        if pr["state"] != "OPEN":
+            continue
+        p = prev_items.get(key, {})
+        if p.get("headOid") and p.get("headOid") == pr.get("headRefOid") and p.get("head_seen_at"):
+            head_seen[key] = p["head_seen_at"]
+        else:  # first sight of this head: a push updates the PR, so updatedAt is not before it
+            head_seen[key] = pr.get("updatedAt") or now
+        items[key]["head_seen_at"] = head_seen[key]
+    # what earlier runs reported, by key -> updatedAt; a rerun with the same since repeats
+    if prev.get("since") == since and "reported_before" in prev:
+        reported_before = prev["reported_before"]
+    elif "reported" in prev:
+        reported_before = prev["reported"]
+    elif prev.get("since") and prev.get("since") != since:  # state.json of the first prototype
+        reported_before = {c["key"]: c["updatedAt"] for c in prev.get("changed", [])}
+    else:
+        reported_before = {}
+    reported_before = prune(reported_before, window)
+
+    # ---- CHANGED
+    changed = []
+    for key in sorted(items, key=split_key):
+        it = items[key]
+        what = []
+        if ge(it.get("updatedAt"), window) and reported_before.get(key) != it.get("updatedAt"):
+            p = prev_items.get(key, {})
+            if it["state"] == "merged" and ge(it.get("mergedAt") or it.get("closedAt"), window):
+                what.append("merged")
+            elif it["state"] == "closed" and ge(it.get("closedAt"), window):
+                what.append("closed")
+            elif ge(it.get("createdAt"), since):
+                what.append("new")
+            elif it["state"] == "open" and p.get("state") in ("closed", "merged"):
+                what.append("reopened")
+            else:
+                what.append("updated")
+        pci = prev_items.get(key, {}).get("ci")
+        if it.get("ci") and pci and pci != it["ci"]:
+            what.append("CI %s->%s" % (pci, it["ci"]))
+        if what:
+            changed.append(
+                {
+                    "key": key,
+                    "kind": it["kind"],
+                    "what": what,
+                    "updatedAt": it.get("updatedAt"),
+                    "state": it["state"],
+                }
+            )
+
+    # ---- hand-overs and upstream PRs from bot branches
+    waits, after_merge, for_session = [], [], []
+
+    def bot_prs(up, branch):
+        found = [
+            pr
+            for k, pr in up_prs.items()
+            if k.startswith(up + "#")
+            and (pr.get("headRepositoryOwner") or {}).get("login") == bot
+            and pr.get("headRefName") == branch
+        ]
+        return sorted(found, key=lambda p: p.get("createdAt") or "")
+
+    handled_prs = set()
+    merged_now = []  # (pr key, handover)
+    for hkey in sorted(on_hold):
+        waits.append({"act": "on hold", "key": hkey, "note": on_hold[hkey]})
+    for ho in session.get("handovers", []):
+        hkey = ho.get("issue") or ""
+        if hkey in on_hold:
+            continue  # shown as on hold above
+        fork = hkey.rsplit("#", 1)[0]
+        up = up_of.get(fork)
+        if up is None or not hkey.rsplit("#", 1)[-1].isdigit():
+            for_session.append(
+                {
+                    "act": "check",
+                    "key": hkey,
+                    "note": "hand-over not on a bot fork of config.json: fix it in session.json",
+                }
+            )
+            continue
+        hit = items.get(hkey)
+        if hit is None and hkey in prev_items:
+            hit = items[hkey] = dict(prev_items[hkey], carried=True)  # not in this run's results
+        hit = hit or {}
+        hstate = hit.get("state", "unknown")
+        if hstate in ("closed", "merged"):
+            for_session.append(
+                {
+                    "act": "drop",
+                    "key": hkey,
+                    "note": "hand-over issue is %s: remove it from session.json" % hstate,
+                }
+            )
+            continue
+        unknown_note = (
+            "state unknown (not in the search results yet: index lag?); kept" if hstate == "unknown" else ""
+        )
+        if not ho.get("branch"):
+            waits.append(
+                {
+                    "act": "post",
+                    "key": hkey,
+                    "url": hit.get("url"),
+                    "note": unknown_note or "act in the issue",
+                }
+            )
+            continue
+        prs = [
+            p
+            for p in bot_prs(up, ho["branch"])
+            if not hit.get("createdAt")
+            or ge(p.get("createdAt") or p.get("updatedAt"), hit["createdAt"])
+            or p["state"] == "OPEN"
+        ]
+        if not prs:
+            waits.append(
+                {
+                    "act": "to open",
+                    "key": hkey,
+                    "branch": ho["branch"],
+                    "note": unknown_note,
+                    "url": "https://github.com/%s/compare/%s...%s:%s" % (up, base_of[up], bot, ho["branch"]),
+                }
+            )
+            continue
+        pr = prs[-1]
+        pkey = "%s#%d" % (up, pr["number"])
+        handled_prs.add(pkey)
+        if pr["state"] == "OPEN":
+            waits.append(
+                {
+                    "act": pr_class(pr, waiting.get(pkey), head_seen.get(pkey), now),
+                    "key": pkey,
+                    "handover": hkey,
+                    "branch": ho["branch"],
+                    "ci": ci_rollup(pr.get("statusCheckRollup")),
+                    "mergeable": pr.get("mergeable"),
+                    "url": pr.get("url"),
+                }
+            )
+        elif pr["state"] == "MERGED":
+            merged_now.append((pkey, pr, ho))
+        else:
+            for_session.append(
+                {
+                    "act": "closed unmerged",
+                    "key": pkey,
+                    "handover": hkey,
+                    "note": "the PR was closed without merge; ask what holds",
+                }
+            )
+
+    for pkey, pr in sorted(up_prs.items()):
+        if pkey in handled_prs or (pr.get("headRepositoryOwner") or {}).get("login") != bot:
+            continue
+        if pr["state"] == "OPEN":
+            waits.append(
+                {
+                    "act": pr_class(pr, waiting.get(pkey), head_seen.get(pkey), now),
+                    "key": pkey,
+                    "handover": None,
+                    "branch": pr.get("headRefName"),
+                    "ci": ci_rollup(pr.get("statusCheckRollup")),
+                    "mergeable": pr.get("mergeable"),
+                    "url": pr.get("url"),
+                }
+            )
+        elif pr["state"] == "MERGED" and ge(pr.get("mergedAt"), window):
+            merged_now.append((pkey, pr, None))
+
+    for pkey, pr, ho in merged_now:
+        up, _ = split_key(pkey)
+        fork = next((f for f, u in up_of.items() if u == up), None)
+        branch = pr.get("headRefName")
+        if branch in data.get("branches", {}).get(fork, []):
+            for_session.append({"act": "delete branch", "key": pkey, "branch": "%s:%s" % (fork, branch)})
+        if ho:
+            for_session.append({"act": "close hand-over", "key": ho["issue"], "pr": pkey})
+            for cov in ho.get("covers", []):
+                cit = items.get(cov, {})
+                if cit.get("state") != "open":
+                    continue
+                crepo, _ = split_key(cov)
+                if crepo in up_of:  # a bot fork: the session may close it
+                    after_merge.append({"act": "close", "key": cov, "pr": pkey})
+                else:
+                    waits.append({"act": "close upstream", "key": cov, "pr": pkey, "url": cit.get("url")})
+
+    # ---- new upstream PRs from bot branches: watch
+    for pkey, pr in sorted(up_prs.items()):
+        if (
+            pr["state"] == "OPEN"
+            and (pr.get("headRepositoryOwner") or {}).get("login") == bot
+            and ge(pr.get("createdAt"), window)
+        ):
+            for_session.append({"act": "watch", "key": pkey, "url": pr.get("url")})
+
+    item_keys = set()
+    for it in session.get("items", []):
+        row = {
+            "act": "item",
+            "n": it["n"],
+            "gist": it.get("gist"),
+            "where": it.get("where"),
+            "asked_at": it.get("asked_at"),
+        }
+        key = where_key(it.get("where"))
+        if key:
+            row["key"] = key
+            item_keys.add(key)
+            rec = items.get(key)
+            if rec and rec.get("state") in ("closed", "merged"):
+                row["flag"] = "its %s is %s: answered?" % (rec["kind"], rec["state"])
+            elif rec and ge(rec.get("updatedAt"), window):
+                row["flag"] = "its %s was updated %s" % (rec["kind"], rec["updatedAt"])
+            elif not rec and key.rsplit("#", 1)[0] in repos:
+                row["flag"] = "not among the open issues and PRs: closed?"
+        waits.append(row)
+    for st in session.get("principal_steps", []):
+        waits.append({"act": "step", "gist": st.get("gist"), "url": st.get("url")})
+
+    # ---- open issues and PRs assigned to the principal that nothing above covers
+    covered = (
+        set(on_hold)
+        | set(waiting)
+        | item_keys
+        | handled_prs
+        | {ho.get("issue") for ho in session.get("handovers", [])}
+        | {c for ho in session.get("handovers", []) for c in ho.get("covers", [])}
+    )
+    for key in sorted(items, key=split_key):
+        it = items[key]
+        if it.get("state") == "open" and principal in (it.get("assignees") or []) and key not in covered:
+            waits.append(
+                {
+                    "act": "assigned",
+                    "key": key,
+                    "url": it.get("url"),
+                    "note": "assigned to %s; no hand-over or item covers it" % principal,
+                }
+            )
+
+    order = [
+        "to merge",
+        "conflict",
+        "no CI",
+        "to open",
+        "close upstream",
+        "post",
+        "item",
+        "step",
+        "assigned",
+        "waits for",
+        "red",
+        "pending",
+        "draft",
+        "on hold",
+    ]
+
+    def rank(w):
+        a = "waits for" if w["act"].startswith("waits for ") else w["act"]
+        return order.index(a) if a in order else len(order)
+
+    waits.sort(key=rank)
+
+    reported = dict(reported_before)
+    for c in changed:
+        if c.get("updatedAt"):
+            reported[c["key"]] = c["updatedAt"]
+    shown = sorted(
+        k
+        for k in (
+            {c["key"] for c in changed}
+            | {w["key"] for w in waits if "key" in w}
+            | {w["handover"] for w in waits if w.get("handover")}
+            | {a["key"] for a in after_merge}
+            | {f["key"] for f in for_session}
+        )
+        if valid_key(k)
+    )
+    shown.sort(key=split_key)
+    return {
+        "since": since,
+        "window": window,
+        "now": now,
+        "items": items,
+        "changed": changed,
+        "waits": waits,
+        "after_merge": after_merge,
+        "for_session": for_session,
+        "shown": shown,
+        "reported_before": reported_before,
+        "reported": reported,
+        "routines": session.get("routines", {}),
+    }
+
+
+def reads_due(state, titles, reported):
+    """Keys of shown items where the principal wrote at or after the window's start and
+    that no earlier run reported; updates `reported` with "read <key>" -> latest time."""
+    out = []
+    for k in state["shown"]:
+        times = [x for x in titles.get(k, {}).get("principal_times", []) if ge(x, state["window"])]
+        if times and reported.get("read " + k) != max(times):
+            out.append(k)
+            reported["read " + k] = max(times)
+    return out
+
+
+# ---------------------------------------------------------------- titles
+def parse_read(text):
+    """From werkstatt-read output: the title's marked lines, its opener, the times of the
+    principal's texts, whether any text is doubtful, and the helper's own line on text not
+    visible in the browser (counts and kinds only). Nothing else is kept."""
+    lines = text.splitlines()
+    title, author, ptimes, doubtful, hidden = [], None, [], False, None
+    in_title = False
+    for ln in lines:
+        if ln.startswith("Text not visible in the browser:"):
+            if "none found" not in ln:
+                hidden = ln.strip()
+            continue
+        if ln.startswith("=== "):
+            parts = [p.strip() for p in ln[4:].split("|")]
+            in_title = len(parts) > 1 and parts[1].startswith("title of")
+            if parts[0].startswith("DOUBTFUL"):
+                doubtful = True
+            if parts[0].startswith("THE PRINCIPAL'S") and not in_title and len(parts) >= 4:
+                for word in parts[3].replace(",", " ").split():
+                    if len(word) == 20 and word.endswith("Z") and word[4] == "-":
+                        ptimes.append(word)
+            continue
+        if in_title:
+            if ln.startswith("    opened by "):
+                author = ln[len("    opened by ") :].split()[0]
+            elif ln.startswith("[") or ln.startswith("DOUBTFUL"):
+                title.append(ln)
+            elif not ln.strip():
+                in_title = False
+    return {
+        "title": title,
+        "author": author,
+        "principal_times": sorted(ptimes),
+        "doubtful": doubtful,
+        "hidden": hidden,
+    }
+
+
+def read_titles(keys, items, cache, parallel, counter):
+    todo = [
+        k
+        for k in keys
+        if k not in cache
+        or cache[k].get("updatedAt") != items.get(k, {}).get("updatedAt")
+        or items.get(k, {}).get("updatedAt") is None
+        and k not in cache
+    ]
+    errors = []
+
+    def one(key):
+        repo, n = split_key(key)
+        p = run_cmd(["werkstatt-read", repo, str(n)])
+        if p.returncode != 0:
+            return key, None, p.stderr.strip().splitlines()[-1:] or ["failed"]
+        return key, parse_read(p.stdout), None
+
+    counter["reads"] += len(todo)
+    with concurrent.futures.ThreadPoolExecutor(max(1, parallel)) as ex:
+        for key, res, err in ex.map(one, todo):
+            if res is None:
+                errors.append("%s: %s" % (key, err[0][:120]))
+                continue
+            res["updatedAt"] = items.get(key, {}).get("updatedAt")
+            cache[key] = res
+    return errors
+
+
+# ---------------------------------------------------------------- output
+def render(state, titles, principal, counts):
+    out = []
+    since = state["since"]
+
+    def t(key):
+        e = titles.get(key)
+        if not e:
+            return ""
+        s = "  ".join(e["title"]) if e["title"] else "(no title read)"
+        return " | %s (opened by %s)%s%s" % (
+            s,
+            e.get("author"),
+            " DOUBTFUL text inside" if e.get("doubtful") else "",
+            " HIDDEN text inside" if e.get("hidden") else "",
+        )
+
+    out.append(
+        "loop-state: since %s (window from %s), collected %s"
+        % (since, state["window"], state["collected_at"])
+    )
+    out.append("")
+    out.append("CHANGED since last sync (%d)" % len(state["changed"]))
+    for c in state["changed"]:
+        out.append(
+            "  %s %s %s %s%s" % (c["key"], c["kind"], ",".join(c["what"]), c["updatedAt"], t(c["key"]))
+        )
+    out.append("")
+    out.append("WAITS FOR THE PRINCIPAL (%d)" % len(state["waits"]))
+    for w in state["waits"]:
+        a = w["act"]
+        if a == "item":
+            out.append(
+                "  item %s  %s  (where: %s, asked %s)%s"
+                % (
+                    w["n"],
+                    w["gist"],
+                    w["where"],
+                    w["asked_at"],
+                    "  CHECK: " + w["flag"] if w.get("flag") else "",
+                )
+            )
+        elif a == "step":
+            out.append("  step  %s  %s" % (w["gist"], w.get("url") or ""))
+        elif a in ("to merge", "red", "pending", "draft", "conflict", "no CI") or a.startswith("waits for "):
+            out.append(
+                "  %-14s %s branch %s CI %s mergeable %s%s %s%s"
+                % (
+                    a,
+                    w["key"],
+                    w["branch"],
+                    w["ci"],
+                    w["mergeable"],
+                    " hand-over " + w["handover"] if w.get("handover") else "",
+                    w.get("url") or "",
+                    t(w["key"]),
+                )
+            )
+        elif a == "to open":
+            out.append(
+                "  %-14s %s branch %s %s%s%s"
+                % (
+                    a,
+                    w["key"],
+                    w["branch"],
+                    w["url"],
+                    " (%s)" % w["note"] if w.get("note") else "",
+                    t(w["key"]),
+                )
+            )
+        elif a == "close upstream":
+            out.append(
+                "  %-14s %s (covered by merged %s) %s%s"
+                % (a, w["key"], w["pr"], w.get("url") or "", t(w["key"]))
+            )
+        else:
+            out.append(
+                "  %-14s %s %s %s%s" % (a, w["key"], w.get("note", ""), w.get("url") or "", t(w["key"]))
+            )
+    out.append("")
+    out.append("AFTER MERGE, for the session (%d)" % len(state["after_merge"]))
+    for a in state["after_merge"]:
+        out.append("  close %s (covered by merged %s)%s" % (a["key"], a["pr"], t(a["key"])))
+    out.append("")
+    fs = state["for_session"]
+    reads = state.get("reads", [])
+    hidden = [k for k in state["shown"] if titles.get(k, {}).get("hidden")]
+    out.append("FOR THE SESSION (%d)" % (len(fs) + len(reads) + len(hidden)))
+    for f in fs:
+        extra = " ".join(str(f[k]) for k in ("branch", "pr", "handover", "url", "note") if f.get(k))
+        out.append("  %-15s %s %s%s" % (f["act"], f["key"], extra, t(f["key"])))
+    for k in reads:
+        out.append(
+            "  %-15s %s (%s wrote since %s; read it with werkstatt-read)%s"
+            % ("read", k, principal, state["window"], t(k))
+        )
+    for k in hidden:  # werkstatt-read's own line: counts and kinds, no tracker text
+        out.append("  %-15s %s werkstatt-read: %s" % ("report hidden", k, titles[k]["hidden"]))
+    if state["routines"]:
+        out.append(
+            "  routines opted in: " + ", ".join("%s=%s" % kv for kv in sorted(state["routines"].items()))
+        )
+    if counts.get("errors"):
+        out.append("")
+        out.append("ERRORS")
+        for e in counts["errors"]:
+            out.append("  " + e)
+    out.append("")
+    out.append(
+        "calls: gh %d, werkstatt-read %d, wall %.1f s" % (counts["gh"], counts["reads"], counts["wall"])
+    )
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- main
+def load(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def write(path, obj):
+    path = os.path.realpath(path)  # session.json may be a link to the user's state directory
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=1, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def load_session(path, init):
+    """session.json, or an error message when it is missing or a dangling link: an empty
+    session would say that nothing waits. With init, a missing one is created empty."""
+    if os.path.exists(path):
+        with open(path) as f:
+            return json.load(f), None
+    what = ("a link to the missing %s" % os.path.realpath(path)) if os.path.islink(path) else "missing"
+    if not init:
+        return None, (
+            "loop-state: %s is %s; restore it, or start an empty session with --init-session" % (path, what)
+        )
+    session = copy.deepcopy(EMPTY_SESSION)
+    write(path, session)
+    return session, None
+
+
+def update_last_sync(path, started):
+    """Set last_sync only, on the session.json as it is now: what the session wrote while
+    this run collected stays."""
+    with open(path) as f:
+        session = json.load(f)
+    session["last_sync"] = started
+    write(path, session)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dir", default=HERE, help="directory with config.json, session.json, cache/")
+    ap.add_argument("--since", help="ISO time; default: last_sync of session.json")
+    ap.add_argument(
+        "--update-last-sync",
+        action="store_true",
+        help="set last_sync in session.json to the time this collection started",
+    )
+    ap.add_argument(
+        "--init-session",
+        action="store_true",
+        help="create an empty session.json when it is missing (else a missing one is an error)",
+    )
+    ap.add_argument("--record", metavar="DIR", help="save every gh output into DIR (fixtures)")
+    args = ap.parse_args(argv)
+
+    t0 = time.monotonic()
+    started = fmt_t(dt.datetime.now(dt.timezone.utc))
+    d = args.dir
+    cfg = load(os.path.join(d, "config.json"), None)
+    if cfg is None:
+        print("loop-state: %s is missing" % os.path.join(d, "config.json"), file=sys.stderr)
+        return 2
+    session_path = os.path.join(d, "session.json")
+    session, err = load_session(session_path, args.init_session)
+    if err:
+        print(err, file=sys.stderr)
+        return 2
+    prev = load(os.path.join(d, "state.json"), {})
+    since = (
+        args.since
+        or session.get("last_sync")
+        or fmt_t(dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1))
+    )
+    query_since = fmt_t(parse_t(since) - dt.timedelta(seconds=cfg.get("search_overlap_seconds", 120)))
+    os.makedirs(os.path.join(d, "cache"), exist_ok=True)
+    if args.record:
+        os.makedirs(args.record, exist_ok=True)
+    gh = Gh(args.record)
+
+    data = collect_phase1(gh, cfg, query_since)
+    pr_cache_path = os.path.join(d, "cache", "upstream_prs.json")
+    pr_cache = {r: c for r, c in load(pr_cache_path, {}).items() if "prs" not in c}  # drop the old format
+    need = upstreams_to_fetch(cfg, data, pr_cache)
+    limit = cfg.get("upstream_pr_limit", 50)
+
+    def fetch(job):
+        r, part = job
+        return gh.json("prlist_%s_%s" % (r.replace("/", "_"), part), pr_list_args(r, part, limit))
+
+    with concurrent.futures.ThreadPoolExecutor(4) as ex:
+        res = dict(zip(need, ex.map(fetch, need)))
+    for (r, part), prs in res.items():
+        pr_cache.setdefault(r, {})[part] = {"fetched_at": started, "prs": prs}
+    data["upstream_prs"] = merge_pr_lists(pr_cache)
+
+    # branches of the forks with a bot PR merged in the window: one call per such fork
+    window = fmt_t(parse_t(since) - dt.timedelta(seconds=cfg.get("search_overlap_seconds", 120)))
+    forks_need = sorted(
+        {
+            f
+            for f, v in cfg["forks"].items()
+            for pr in data["upstream_prs"].get(v["upstream"], [])
+            if pr["state"] == "MERGED"
+            and ge(pr.get("mergedAt"), window)
+            and (pr.get("headRepositoryOwner") or {}).get("login") == cfg["bot"]
+        }
+    )
+    data["branches"] = {}
+    for f in forks_need:
+        data["branches"][f] = gh.json(
+            "branches_" + f.replace("/", "_"),
+            ["api", "repos/%s/branches?per_page=100" % f, "--paginate", "--jq", ".[].name"],
+        )
+
+    state = decide(cfg, session, since, data, prev, now=started)
+    state["collected_at"] = started
+    titles_path = os.path.join(d, "cache", "titles.json")
+    titles = load(titles_path, {})
+    counter = {"reads": 0}
+    errors = read_titles(state["shown"], state["items"], titles, cfg.get("read_parallel", 4), counter)
+    state["reads"] = reads_due(state, titles, state["reported"])
+    write(titles_path, titles)
+    write(pr_cache_path, pr_cache)
+    counts = {"gh": gh.calls, "reads": counter["reads"], "wall": time.monotonic() - t0, "errors": errors}
+    state["counts"] = counts
+    # enough to recompute: decide(config, session, since, data, prev, now)
+    state["inputs"] = {
+        "config": cfg,
+        "session": session,
+        "data": data,
+        "now": started,
+        "prev": {
+            k: prev[k] for k in ("since", "items", "reported", "reported_before", "changed") if k in prev
+        },
+    }
+    state["titles"] = {k: titles[k] for k in state["shown"] if k in titles}
+    write(os.path.join(d, "state.json"), state)
+    print(render(state, titles, cfg["principal"], counts))
+    if args.update_last_sync:
+        update_last_sync(session_path, started)
+        print("last_sync set to %s" % started)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

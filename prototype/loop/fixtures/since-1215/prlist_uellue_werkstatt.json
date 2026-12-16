@@ -1,0 +1,1695 @@
+[
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T16:15:13Z",
+  "createdAt": "2026-12-15T16:05:43Z",
+  "headRefName": "tokens",
+  "headRefOid": "e26fd909181acdaac97e8d8d0f8a7376cb88e0da",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T16:15:13Z",
+  "number": 31,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:07:54Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685087264",
+    "name": "check",
+    "startedAt": "2026-12-15T16:05:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:08:12Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685088263",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T16:05:50Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:07:55Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685088342",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T16:05:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:14:39Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685088233",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T16:05:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:08:57Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685088109",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T16:05:50Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:07:54Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685088477",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T16:05:50Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T16:08:07Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49584628150/job/152685088409",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T16:05:52Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T16:16:00Z",
+  "url": "https://github.com/uellue/werkstatt/pull/31"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T15:55:35Z",
+  "createdAt": "2026-12-15T15:51:54Z",
+  "headRefName": "blame-ignore",
+  "headRefOid": "03cf2e960006078df7dc0caac32d2a900e54ea8b",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T15:55:35Z",
+  "number": 30,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:54:37Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674016141",
+    "name": "check",
+    "startedAt": "2026-12-15T15:52:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:53:55Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674017133",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T15:52:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:54:05Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674017374",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T15:52:04Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:55:14Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674017486",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T15:52:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:54:18Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674016872",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T15:52:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:54:58Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674017278",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T15:52:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:54:16Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49581541066/job/152674017075",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T15:52:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T15:56:42Z",
+  "url": "https://github.com/uellue/werkstatt/pull/30"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T15:38:45Z",
+  "createdAt": "2026-12-15T15:31:22Z",
+  "headRefName": "ruff-format",
+  "headRefOid": "f0587ee7afc5bd60cb20f44276689d960ee53dfa",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T15:38:45Z",
+  "number": 29,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:34:03Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657655362",
+    "name": "check",
+    "startedAt": "2026-12-15T15:31:32Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:33:26Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657655477",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T15:31:31Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:37:16Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657655437",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T15:31:31Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:36:40Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657654725",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T15:31:31Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:33:50Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657655877",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T15:31:31Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:33:32Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657655270",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T15:31:31Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:33:35Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576996285/job/152657655409",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T15:31:31Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T15:39:23Z",
+  "url": "https://github.com/uellue/werkstatt/pull/29"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T15:37:25Z",
+  "createdAt": "2026-12-15T15:30:39Z",
+  "headRefName": "round-142",
+  "headRefOid": "f3af5b7ee773e7d303234f1d1521309232836d99",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T15:37:25Z",
+  "number": 28,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:32:41Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657055206",
+    "name": "check",
+    "startedAt": "2026-12-15T15:30:47Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:32:45Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657056831",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T15:30:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:34:53Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657055946",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T15:30:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:33:30Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657056374",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T15:30:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:34:10Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657056029",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T15:30:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:33:42Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657056084",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T15:30:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T15:32:53Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49576828829/job/152657055845",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T15:30:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T15:39:16Z",
+  "url": "https://github.com/uellue/werkstatt/pull/28"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T14:28:01Z",
+  "createdAt": "2026-12-15T14:08:21Z",
+  "headRefName": "read-attachments",
+  "headRefOid": "ad8cc24ab9fb6e75d2132961cab840896e12c464",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T14:28:01Z",
+  "number": 27,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:18:59Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599416432",
+    "name": "check",
+    "startedAt": "2026-12-15T14:16:28Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:18:21Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599415817",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T14:16:28Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:18:34Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599415993",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T14:16:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:18:47Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599416125",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T14:16:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:19:17Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599415915",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T14:16:28Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:18:32Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599416173",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T14:16:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:19:22Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49560735338/job/152599416280",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T14:16:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T14:30:55Z",
+  "url": "https://github.com/uellue/werkstatt/pull/27"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T14:12:44Z",
+  "createdAt": "2026-12-15T14:06:23Z",
+  "headRefName": "pre-commit",
+  "headRefOid": "d0a1ff6d13b51abaa1f13e1afef7e03a8ea0bc1f",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T14:12:44Z",
+  "number": 26,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:10:21Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593591867",
+    "name": "check",
+    "startedAt": "2026-12-15T14:08:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:11:08Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593592334",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T14:08:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:10:58Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593592300",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T14:08:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:11:36Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593592220",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T14:08:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:11:42Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593592258",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T14:08:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:10:36Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593592449",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T14:08:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T14:10:31Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49559103152/job/152593592400",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T14:08:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T14:28:54Z",
+  "url": "https://github.com/uellue/werkstatt/pull/26"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T12:10:01Z",
+  "createdAt": "2026-12-15T11:57:53Z",
+  "headRefName": "setup-defaults",
+  "headRefOid": "987792529e2e73f9fc0af2bac6fbe2a27a7b5f1a",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T12:10:01Z",
+  "number": 25,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:32Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507532105",
+    "name": "check",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T12:00:10Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507531797",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T12:02:27Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507531514",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:46Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507531861",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:55Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507531821",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:43Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507532025",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T12:01:39Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534612275/job/152507532115",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T11:58:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T12:12:24Z",
+  "url": "https://github.com/uellue/werkstatt/pull/25"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T12:09:47Z",
+  "createdAt": "2026-12-15T11:56:42Z",
+  "headRefName": "small-fixes",
+  "headRefOid": "27806e9c2bee9291895fc2221396d30a6c8e7abb",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T12:09:47Z",
+  "number": 24,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:58:57Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506851327",
+    "name": "check",
+    "startedAt": "2026-12-15T11:56:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:58:30Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506852283",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T11:56:52Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:05Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506851906",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T11:56:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:11Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506851972",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T11:56:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:59:14Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506851832",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T11:56:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:58:33Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506851885",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T11:56:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T12:00:30Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49534420634/job/152506851997",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T11:56:51Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T12:12:31Z",
+  "url": "https://github.com/uellue/werkstatt/pull/24"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T11:40:26Z",
+  "createdAt": "2026-12-15T11:32:59Z",
+  "headRefName": "round-140",
+  "headRefOid": "026c9cf9c0fa41d6514cade01ca58791c7366088",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T11:40:26Z",
+  "number": 23,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:35:05Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811239",
+    "name": "check",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:35:16Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811542",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:35:47Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811493",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:39:47Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811725",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:35:37Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811974",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:35:28Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811723",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T11:36:43Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49530376938/job/152492811768",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T11:33:07Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T11:41:09Z",
+  "url": "https://github.com/uellue/werkstatt/pull/23"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T10:35:22Z",
+  "createdAt": "2026-12-15T10:28:01Z",
+  "headRefName": "disponent-gh",
+  "headRefOid": "2b2432a5639e71a10b0043f44a442afd90b0ab38",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T10:35:22Z",
+  "number": 22,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:30:11Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452482665",
+    "name": "check",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:29:43Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452483062",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:29:39Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452483272",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:29:47Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452483248",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:30:52Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452483103",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:30:28Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452483260",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:31:39Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49518802905/job/152452483363",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T10:28:09Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T10:36:23Z",
+  "url": "https://github.com/uellue/werkstatt/pull/22"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-15T11:21:21Z",
+  "createdAt": "2026-12-15T10:21:21Z",
+  "headRefName": "containers",
+  "headRefOid": "8d1857ef2bfaf0b02b48455e5d9ffbf41ee1c09f",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-15T11:21:21Z",
+  "number": 21,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:23:13Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448295775",
+    "name": "check",
+    "startedAt": "2026-12-15T10:21:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:23:37Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448296310",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-15T10:21:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:23:33Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448296624",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-15T10:21:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:23:52Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448296266",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-15T10:21:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:24:09Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448296325",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-15T10:21:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:23:08Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448296370",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-15T10:21:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-15T10:25:04Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49517605442/job/152448296302",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-15T10:21:30Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T11:23:29Z",
+  "url": "https://github.com/uellue/werkstatt/pull/21"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-14T16:16:19Z",
+  "createdAt": "2026-12-14T16:06:12Z",
+  "headRefName": "round-139",
+  "headRefOid": "4ef36edd7016b6641c21c74cf6485e2c0b6087a4",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-14T16:16:19Z",
+  "number": 20,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:07:59Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432329",
+    "name": "check",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:07:58Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432683",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:07:56Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432408",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:08:24Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432459",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:08:18Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432424",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:08:03Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432643",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T16:10:29Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49330337225/job/151797432455",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-14T16:06:21Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T08:10:28Z",
+  "url": "https://github.com/uellue/werkstatt/pull/20"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-14T15:38:08Z",
+  "createdAt": "2026-12-14T15:28:37Z",
+  "headRefName": "distros",
+  "headRefOid": "5dabf00731dfd2e2a5a44f7b5b86dd55e58261cb",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-14T15:38:08Z",
+  "number": 19,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:31:48Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234090",
+    "name": "check",
+    "startedAt": "2026-12-14T15:30:16Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:31:54Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234769",
+    "name": "families (debian:13)",
+    "startedAt": "2026-12-14T15:30:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:37:03Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234642",
+    "name": "families (ubuntu:22.04)",
+    "startedAt": "2026-12-14T15:30:16Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:35:22Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234815",
+    "name": "families (ubuntu:26.04)",
+    "startedAt": "2026-12-14T15:30:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:32:08Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234691",
+    "name": "families (rockylinux/rockylinux:9)",
+    "startedAt": "2026-12-14T15:30:16Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:32:13Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234882",
+    "name": "families (rockylinux/rockylinux:10)",
+    "startedAt": "2026-12-14T15:30:20Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:35:17Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49322461924/job/151769234679",
+    "name": "families (python:3.15-slim-trixie)",
+    "startedAt": "2026-12-14T15:30:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-15T08:10:44Z",
+  "url": "https://github.com/uellue/werkstatt/pull/19"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-14T15:27:42Z",
+  "createdAt": "2026-12-14T15:24:13Z",
+  "headRefName": "archive-board-fields",
+  "headRefOid": "5bd5c5963a36409b5ae976920f8f9c1cc5d648c0",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-14T15:27:42Z",
+  "number": 18,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-14T15:26:14Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/49321171803/job/151764575445",
+    "name": "check",
+    "startedAt": "2026-12-14T15:24:22Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-14T15:50:03Z",
+  "url": "https://github.com/uellue/werkstatt/pull/18"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-10T17:19:31Z",
+  "createdAt": "2026-12-10T16:58:51Z",
+  "headRefName": "board-fields",
+  "headRefOid": "15d6ee43a3f218e2779e34517ca922c385692e12",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-10T17:19:31Z",
+  "number": 17,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-10T17:00:45Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48599522413/job/149341543749",
+    "name": "check",
+    "startedAt": "2026-12-10T16:59:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-10T17:25:19Z",
+  "url": "https://github.com/uellue/werkstatt/pull/17"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-10T16:13:06Z",
+  "createdAt": "2026-12-10T16:06:03Z",
+  "headRefName": "archive-board-disponent",
+  "headRefOid": "7ab8244ee9e430b8f3a6b299a755e150d6700624",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-10T16:13:06Z",
+  "number": 16,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-10T16:07:48Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48588455600/job/149301376613",
+    "name": "check",
+    "startedAt": "2026-12-10T16:06:11Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-10T17:25:19Z",
+  "url": "https://github.com/uellue/werkstatt/pull/16"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-10T15:58:24Z",
+  "createdAt": "2026-12-10T15:55:23Z",
+  "headRefName": "disponent",
+  "headRefOid": "bc1d20ddc1536c1c668d4cef0d051f8289f84a1a",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-10T15:58:24Z",
+  "number": 15,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-10T15:57:28Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48586201901/job/149293224264",
+    "name": "check",
+    "startedAt": "2026-12-10T15:55:33Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-10T17:25:19Z",
+  "url": "https://github.com/uellue/werkstatt/pull/15"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T13:50:40Z",
+  "createdAt": "2026-12-09T13:05:55Z",
+  "headRefName": "rollout-fixes",
+  "headRefOid": "9914489e55d0a73ed3f9b97b611d7dbad7be7ed7",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T13:50:40Z",
+  "number": 14,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T13:07:37Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48308571448/job/148319337731",
+    "name": "check",
+    "startedAt": "2026-12-09T13:06:03Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T13:51:28Z",
+  "url": "https://github.com/uellue/werkstatt/pull/14"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "stable",
+  "closedAt": "2026-12-09T10:39:12Z",
+  "createdAt": "2026-12-09T10:37:52Z",
+  "headRefName": "main",
+  "headRefOid": "56a82d849bd65d444dd3e197db01a78182fed8eb",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "MERGEABLE",
+  "mergedAt": null,
+  "number": 13,
+  "reviewDecision": "",
+  "state": "CLOSED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T10:39:22Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48283118607/job/148230632556",
+    "name": "check",
+    "startedAt": "2026-12-09T10:37:59Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T10:39:12Z",
+  "url": "https://github.com/uellue/werkstatt/pull/13"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T10:36:44Z",
+  "createdAt": "2026-12-09T10:33:47Z",
+  "headRefName": "release-v0.0.1",
+  "headRefOid": "dcfc58fd99733703c92a22690d705283aaf82296",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T10:36:44Z",
+  "number": 12,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T10:35:20Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48282417453/job/148228190939",
+    "name": "check",
+    "startedAt": "2026-12-09T10:33:55Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T10:45:21Z",
+  "url": "https://github.com/uellue/werkstatt/pull/12"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T07:30:15Z",
+  "createdAt": "2026-12-09T07:23:57Z",
+  "headRefName": "devvm-build-machine",
+  "headRefOid": "f75da8358110b98a61d9a6434faa0d6f465a99bc",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T07:30:14Z",
+  "number": 11,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T07:25:54Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48251678155/job/148123326534",
+    "name": "check",
+    "startedAt": "2026-12-09T07:24:06Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T07:31:42Z",
+  "url": "https://github.com/uellue/werkstatt/pull/11"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T07:24:09Z",
+  "createdAt": "2026-12-09T07:21:06Z",
+  "headRefName": "checks-record",
+  "headRefOid": "9bed25b8f885c1c5efca8fe69a55c7bddb76b789",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T07:24:09Z",
+  "number": 10,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T07:22:49Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48251281880/job/148122010499",
+    "name": "check",
+    "startedAt": "2026-12-09T07:21:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T07:31:42Z",
+  "url": "https://github.com/uellue/werkstatt/pull/10"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T07:19:52Z",
+  "createdAt": "2026-12-09T07:19:41Z",
+  "headRefName": "rel-fastcheck-main-draft",
+  "headRefOid": "a43745c7ff48265d56577935d58ede827eee778f",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T07:19:52Z",
+  "number": 9,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-09T07:31:42Z",
+  "url": "https://github.com/uellue/werkstatt/pull/9"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T07:00:17Z",
+  "createdAt": "2026-12-09T07:00:04Z",
+  "headRefName": "checks-record",
+  "headRefOid": "9bed25b8f885c1c5efca8fe69a55c7bddb76b789",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T07:00:17Z",
+  "number": 8,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T07:22:49Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/werkstatt/actions/runs/48251281880/job/148122010499",
+    "name": "check",
+    "startedAt": "2026-12-09T07:21:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T07:31:42Z",
+  "url": "https://github.com/uellue/werkstatt/pull/8"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T15:55:08Z",
+  "createdAt": "2026-12-08T15:54:55Z",
+  "headRefName": "rel-roots-draft",
+  "headRefOid": "00bdf45f837d182657c04e21797c06fe2ee521ac",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T15:55:08Z",
+  "number": 7,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-08T15:56:45Z",
+  "url": "https://github.com/uellue/werkstatt/pull/7"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T15:52:50Z",
+  "createdAt": "2026-12-08T15:50:11Z",
+  "headRefName": "rel-security-draft",
+  "headRefOid": "8001e9874cf4ceefd1f3c8f5f6d33bc9f34ddc1a",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T15:52:50Z",
+  "number": 6,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-08T15:56:45Z",
+  "url": "https://github.com/uellue/werkstatt/pull/6"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T15:16:57Z",
+  "createdAt": "2026-12-08T15:16:28Z",
+  "headRefName": "rel-claudemd-draft",
+  "headRefOid": "83404e98614d922caa32d46f1fc57c4f934ff25c",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T15:16:57Z",
+  "number": 5,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-08T15:32:37Z",
+  "url": "https://github.com/uellue/werkstatt/pull/5"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T15:15:47Z",
+  "createdAt": "2026-12-08T15:14:17Z",
+  "headRefName": "rel-83b-draft",
+  "headRefOid": "0bb6e4774ae031100fd80d99b0352d1b646fbc33",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T15:15:47Z",
+  "number": 4,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-08T15:32:37Z",
+  "url": "https://github.com/uellue/werkstatt/pull/4"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T15:01:48Z",
+  "createdAt": "2026-12-08T15:01:05Z",
+  "headRefName": "rel-82-draft",
+  "headRefOid": "b0ec120a87667ba9abe4c43888adac75c19c1ccc",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T15:01:48Z",
+  "number": 3,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-08T15:32:37Z",
+  "url": "https://github.com/uellue/werkstatt/pull/3"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T10:03:07Z",
+  "createdAt": "2026-12-08T10:00:10Z",
+  "headRefName": "build",
+  "headRefOid": "207f85869c4beb3eaa91044a4c1afdcc3cceb723",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T10:03:07Z",
+  "number": 2,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [],
+  "updatedAt": "2026-12-08T10:03:08Z",
+  "url": "https://github.com/uellue/werkstatt/pull/2"
+ }
+]

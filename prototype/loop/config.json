@@ -1,0 +1,23 @@
+{
+  "principal": "uellue",
+  "bot": "uellue-bot",
+  "forks": {
+    "uellue-bot/werkstatt": {
+      "upstream": "uellue/werkstatt",
+      "base": "main"
+    },
+    "uellue-bot/devvm": {
+      "upstream": "modama-rdm/devvm",
+      "base": "main"
+    },
+    "uellue-bot/skills": {
+      "upstream": "uellue/skills",
+      "base": "main"
+    }
+  },
+  "read_parallel": 4,
+  "search_overlap_seconds": 120,
+  "upstream_pr_limit": 50,
+  "session_id": "bcc1711c-7d22-4638-8884-a5866c7b05ed",
+  "page": "/tmp/claude-20335/-opt-werkstatt-claude-home/bcc1711c-7d22-4638-8884-a5866c7b05ed/scratchpad/dw-new.html"
+}

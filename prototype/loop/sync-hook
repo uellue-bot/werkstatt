@@ -1,0 +1,230 @@
+#!/usr/bin/python3 -I
+"""sync-hook stop|prompt: Claude Code hooks that keep the page of decisions in sync with the chat.
+
+prompt (UserPromptSubmit): notes the open item numbers the principal's message answers ("231 yes")
+  in answered.json, and tells the session which ones, so it removes them from session.json and
+  the page.
+stop (Stop): before the session ends its turn, checks that every numbered item of its last reply
+  ("- **NNN**") is in session.json, that no item the principal answered is still open there, and
+  that the page lists every open item in a "Your word" section (page-check). On a miss it blocks
+  the stop once (Claude Code's stop_hook_active flag) with the list, so the session syncs first.
+
+Source: the principal, 2026-12-16 (items 235: "235 yes, both hooks, go ahead"), after the page fell
+out of sync with the chat again. Silent and exit 0 whenever it cannot tell (no session.json, an
+unreadable transcript): a hook must never keep the session from working.
+"""
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# The loop's state folder (session.json, config.json, answered.json, hook.log): the second
+# argument, else this script's folder
+STATE = HERE
+ITEM_IN_REPLY = re.compile(r"(?m)^\s*[-*]\s+\*\*(\d{3})\*\*")
+ANSWER = re.compile(r"(?:^|[\s,;(])(\d{3})(?=\s*[:.,)]?\s+\S)")
+TAIL_BYTES = 4 * 1024 * 1024
+
+
+def load(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def page_check():
+    # next to this script: page-check in the prototype's folder, werkstatt-loop-page-check where the
+    # enrolment (or the prototype's managed placement) puts both under /opt/werkstatt/bin
+    path = next(
+        p
+        for p in (os.path.join(HERE, "page-check"), os.path.join(HERE, "werkstatt-loop-page-check"))
+        if os.path.exists(p)
+    )
+    loader = importlib.machinery.SourceFileLoader("page_check", path)
+    spec = importlib.util.spec_from_loader("page_check", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def open_items(session):
+    return {str(i.get("n")) for i in session.get("items", [])}
+
+
+def last_reply(transcript_path):
+    """The text of the assistant's messages after the last real prompt of the person."""
+    try:
+        size = os.path.getsize(transcript_path)
+        with open(transcript_path, "rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    texts = []
+    for line in reversed(lines):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        msg = o.get("message") or {}
+        content = msg.get("content")
+        if o.get("type") == "user":
+            if isinstance(content, str) and not content.lstrip().startswith("<"):
+                break
+            if isinstance(content, list) and any(
+                b.get("type") == "text" and not b.get("text", "").lstrip().startswith("<")
+                for b in content
+                if isinstance(b, dict)
+            ):
+                break
+            continue
+        if o.get("type") == "assistant" and isinstance(content, list):
+            texts.extend(
+                b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"
+            )
+    return "\n".join(reversed(texts))
+
+
+def on_prompt(data):
+    session = load(os.path.join(STATE, "session.json"), None)
+    if session is None:
+        return 0
+    numbers = set(ANSWER.findall(data.get("prompt") or "")) & open_items(session)
+    if not numbers:
+        return 0
+    path = os.path.join(STATE, "answered.json")
+    answered = load(path, {})
+    for n in numbers:
+        answered[n] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with open(path + ".tmp", "w") as f:
+        json.dump(answered, f, indent=1, sort_keys=True)
+    os.replace(path + ".tmp", path)
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": "sync-hook: this message answers the open items %s. When acted on, remove them from "
+                    "session.json and the page (and add any new item you ask)." % ", ".join(sorted(numbers)),
+                }
+            }
+        )
+    )
+    return 0
+
+
+def on_stop(data):
+    if data.get("stop_hook_active"):
+        return 0  # once per turn: never a loop
+    session = load(os.path.join(STATE, "session.json"), None)
+    if session is None:
+        return 0
+    items = open_items(session)
+    answered = load(os.path.join(STATE, "answered.json"), {})
+    misses = []
+    # The reply's last text may reach the transcript a moment after the Stop event (seen at
+    # 11:37: hook and text in the same second, the item 239 missed); use the event's own copy
+    # where Claude Code gives one, else read the transcript and once more after a pause
+    reply = data.get("last_assistant_message") or ""
+    if not isinstance(reply, str):
+        reply = json.dumps(reply)
+    if not reply:
+        reply = last_reply(data.get("transcript_path") or "")
+        time.sleep(1.5)
+        reply = last_reply(data.get("transcript_path") or "") or reply
+    asked = set(ITEM_IN_REPLY.findall(reply))
+    # An item the reply restates is still open ("141 can you explain more?" mentions 141 without
+    # answering it): it is no longer counted as answered
+    restated = asked & set(answered)
+    if restated:
+        for n in restated:
+            answered.pop(n, None)
+        path = os.path.join(STATE, "answered.json")
+        with open(path + ".tmp", "w") as f:
+            json.dump(answered, f, indent=1, sort_keys=True)
+        os.replace(path + ".tmp", path)
+    for n in sorted(asked - items):
+        misses.append("item %s is in your reply but not in session.json" % n)
+    for n in sorted(items & set(answered)):
+        misses.append("item %s was answered (%s) but is still open in session.json" % (n, answered[n]))
+    cfg = load(os.path.join(STATE, "config.json"), {})
+    page = cfg.get("page") or os.path.join(os.path.dirname(os.path.realpath(STATE)), "dw-new.html")
+    if os.path.exists(page):
+        try:
+            pc = page_check()
+            p = pc.Sections()
+            with open(page) as f:
+                p.feed(f.read())
+            for it in session.get("items", []):
+                toks = pc.item_tokens(it)
+                where = [
+                    h.strip() for h, cells in p.sections for c in cells if any(pc.names(c, t) for t in toks)
+                ]
+                if not any(h.lower().startswith("your word") for h in where):
+                    misses.append('item %s is in no "Your word" section of the page' % it["n"])
+        except Exception as e:  # the check must never break the session
+            misses.append("page-check failed: %s" % e)
+    if not misses:
+        return 0
+    print(
+        json.dumps(
+            {
+                "decision": "block",
+                "reason": "sync-hook: the page of decisions is out of sync with the chat:\n- "
+                + "\n- ".join(misses)
+                + "\nUpdate session.json and republish the page, then finish.",
+            }
+        )
+    )
+    return 0
+
+
+def main(argv):
+    global STATE
+    if len(argv) > 1 and os.path.isdir(argv[1]):
+        STATE = argv[1]
+    try:
+        with open(os.path.join(STATE, "hook.log"), "a") as f:
+            f.write("%s %s started\n" % (time.strftime("%H:%M:%S", time.gmtime()), argv[:1]))
+    except OSError:
+        pass
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        return 0
+    try:  # a trace while the hooks are new: which event, which session (no text of the message)
+        with open(os.path.join(STATE, "hook.log"), "a") as f:
+            f.write(
+                "%s %s %s keys=%s\n"
+                % (
+                    time.strftime("%H:%M:%S", time.gmtime()),
+                    argv[:1],
+                    data.get("session_id"),
+                    ",".join(sorted(data)),
+                )
+            )
+    except OSError:
+        pass
+    # The hooks sit in the machine user's settings, so every session of the machine runs them:
+    # only the session that keeps the page (config.json "session_id") is checked
+    if data.get("session_id") != load(os.path.join(STATE, "config.json"), {}).get("session_id"):
+        return 0
+    if argv[:1] == ["prompt"]:
+        return on_prompt(data)
+    if argv[:1] == ["stop"]:
+        return on_stop(data)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception:
+        sys.exit(0)

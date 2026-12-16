@@ -1,0 +1,604 @@
+[
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-09T09:57:56Z",
+  "createdAt": "2026-12-09T09:56:49Z",
+  "headRefName": "checks-fast",
+  "headRefOid": "bccdd73e47bdce6d31b8164b9df6f2eef719f520",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-09T09:57:56Z",
+  "number": 24,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T09:57:36Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/48276015251/job/148205858672",
+    "name": "check",
+    "startedAt": "2026-12-09T09:56:58Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-09T09:57:05Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/48276015251/job/148205858107",
+    "name": "attention",
+    "startedAt": "2026-12-09T09:56:58Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-09T09:59:07Z",
+  "url": "https://github.com/uellue/skills/pull/24"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T16:14:43Z",
+  "createdAt": "2026-12-08T16:12:05Z",
+  "headRefName": "skills-roots-draft",
+  "headRefOid": "28bf4c2606b7183b09cd2fcf47f7e833675dbac6",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T16:14:43Z",
+  "number": 23,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-08T16:12:57Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/48102965563/job/147606941673",
+    "name": "check",
+    "startedAt": "2026-12-08T16:12:13Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-08T16:12:28Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/48102965563/job/147606942249",
+    "name": "attention",
+    "startedAt": "2026-12-08T16:12:14Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-08T16:15:06Z",
+  "url": "https://github.com/uellue/skills/pull/23"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-08T10:14:12Z",
+  "createdAt": "2026-12-08T10:13:09Z",
+  "headRefName": "build",
+  "headRefOid": "bb00da73e2a44a0eb959ab630dab45012343ea1a",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-08T10:14:12Z",
+  "number": 22,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-08T10:13:56Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/48037421982/job/147377658931",
+    "name": "check",
+    "startedAt": "2026-12-08T10:13:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-08T10:13:23Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/48037421982/job/147377659291",
+    "name": "attention",
+    "startedAt": "2026-12-08T10:13:17Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-08T10:14:12Z",
+  "url": "https://github.com/uellue/skills/pull/22"
+ },
+ {
+  "author": {
+   "login": "uellue-bot"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-12-01T15:17:28Z",
+  "createdAt": "2026-12-01T15:16:09Z",
+  "headRefName": "ci-attention",
+  "headRefOid": "7cd09f6db2447cb20f01b5fa317d780ef02b634c",
+  "headRepositoryOwner": {
+   "login": "uellue-bot"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-12-01T15:17:28Z",
+  "number": 20,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-01T15:17:47Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/46677057258/job/142748528957",
+    "name": "check",
+    "startedAt": "2026-12-01T15:17:25Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-12-01T15:17:33Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/46677057258/job/142748528298",
+    "name": "attention",
+    "startedAt": "2026-12-01T15:17:25Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-12-01T15:29:17Z",
+  "url": "https://github.com/uellue/skills/pull/20"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-19T13:31:38Z",
+  "createdAt": "2026-11-19T11:48:09Z",
+  "headRefName": "kaizen-0.6.1",
+  "headRefOid": "c58a789c80f46eaf5fe79ec8381a5a56784979c1",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-19T13:31:38Z",
+  "number": 14,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-19T13:30:46Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/44534116874/job/135594917879",
+    "name": "check",
+    "startedAt": "2026-11-19T13:30:29Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-19T13:30:43Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/44534104774/job/135594878604",
+    "name": "check",
+    "startedAt": "2026-11-19T13:30:25Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-19T13:35:46Z",
+  "url": "https://github.com/uellue/skills/pull/14"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-12T15:52:51Z",
+  "createdAt": "2026-11-12T15:43:29Z",
+  "headRefName": "git-hooks-278-279-v2",
+  "headRefOid": "bc1e70e40b1b7f6c90b8cfc8c93b95ea9590ed37",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-12T15:52:50Z",
+  "number": 12,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-12T15:43:52Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/43250892575/job/131296059158",
+    "name": "check",
+    "startedAt": "2026-11-12T15:43:36Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-12T15:43:44Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/43250863116/job/131295952491",
+    "name": "check",
+    "startedAt": "2026-11-12T15:43:27Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:59:50Z",
+  "url": "https://github.com/uellue/skills/pull/12"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-12T15:10:41Z",
+  "createdAt": "2026-11-12T15:09:45Z",
+  "headRefName": "field-tests-269",
+  "headRefOid": "07d05975d3d2c570eef1460af481df6547cb035f",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-12T15:10:41Z",
+  "number": 11,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-12T15:10:11Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/43244810218/job/131274514477",
+    "name": "check",
+    "startedAt": "2026-11-12T15:09:56Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-12T15:00:22Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/43243031643/job/131268304509",
+    "name": "check",
+    "startedAt": "2026-11-12T15:00:06Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:18:29Z",
+  "url": "https://github.com/uellue/skills/pull/11"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-09T07:36:20Z",
+  "createdAt": "2026-11-09T07:35:57Z",
+  "headRefName": "debrief-2026-11-07-topic-204",
+  "headRefOid": "a8dbff2ea90d97cae4eee88229bbe9864f51a70b",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-09T07:36:20Z",
+  "number": 9,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-09T07:36:13Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42580359583/job/129037340669",
+    "name": "check",
+    "startedAt": "2026-11-09T07:36:04Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-09T07:35:09Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42580242626/job/129036979907",
+    "name": "check",
+    "startedAt": "2026-11-09T07:35:00Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:19:30Z",
+  "url": "https://github.com/uellue/skills/pull/9"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-07T18:13:35Z",
+  "createdAt": "2026-11-07T18:11:13Z",
+  "headRefName": "rehash-after-pr-7",
+  "headRefOid": "d3a4ca09fa89f7f16ce496efd5dfbdca23a9554d",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-07T18:13:35Z",
+  "number": 8,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-07T18:11:26Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42400008664/job/128485535647",
+    "name": "check",
+    "startedAt": "2026-11-07T18:11:19Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-07T18:09:10Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42399810337/job/128484943899",
+    "name": "check",
+    "startedAt": "2026-11-07T18:09:02Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:19:30Z",
+  "url": "https://github.com/uellue/skills/pull/8"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-07T16:54:57Z",
+  "createdAt": "2026-11-07T16:45:20Z",
+  "headRefName": "skill-tooling-204",
+  "headRefOid": "235e5f0c63a763ea5a2c095e3c94efcd0c022c00",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-07T16:54:57Z",
+  "number": 7,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-07T16:54:10Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42393595153/job/128466122572",
+    "name": "check",
+    "startedAt": "2026-11-07T16:54:02Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-07T16:54:06Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42393591020/job/128466109101",
+    "name": "check",
+    "startedAt": "2026-11-07T16:53:58Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:19:31Z",
+  "url": "https://github.com/uellue/skills/pull/7"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-07T14:40:14Z",
+  "createdAt": "2026-11-07T12:32:40Z",
+  "headRefName": "debrief-2026-11-06",
+  "headRefOid": "c2b5de9fe10db6db8caa65f9e3d931c8f70f50a5",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-07T14:40:14Z",
+  "number": 6,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-07T12:32:55Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42372964851/job/128404679700",
+    "name": "check",
+    "startedAt": "2026-11-07T12:32:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-07T12:31:18Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42372842511/job/128404324843",
+    "name": "check",
+    "startedAt": "2026-11-07T12:31:12Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:19:30Z",
+  "url": "https://github.com/uellue/skills/pull/6"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-06T16:21:32Z",
+  "createdAt": "2026-11-06T16:20:58Z",
+  "headRefName": "debrief-2026-11-06",
+  "headRefOid": "cdd94b99027fa4d7a5e7ef5a31791ecea8fe91fd",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-06T16:21:32Z",
+  "number": 5,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-06T16:21:11Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42251550583/job/128007658489",
+    "name": "check",
+    "startedAt": "2026-11-06T16:21:05Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-06T16:20:52Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42251496391/job/128007467391",
+    "name": "check",
+    "startedAt": "2026-11-06T16:20:45Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-06T16:21:32Z",
+  "url": "https://github.com/uellue/skills/pull/5"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-06T16:13:17Z",
+  "createdAt": "2026-11-06T16:12:41Z",
+  "headRefName": "debrief-2026-11-06",
+  "headRefOid": "06d7c4a38b9d09846416f31af3f4981efcb260bf",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-06T16:13:17Z",
+  "number": 4,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-06T16:12:56Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42250235409/job/128003063021",
+    "name": "check",
+    "startedAt": "2026-11-06T16:12:48Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-06T16:12:01Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42250091270/job/128002563877",
+    "name": "check",
+    "startedAt": "2026-11-06T16:11:55Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-06T16:13:18Z",
+  "url": "https://github.com/uellue/skills/pull/4"
+ },
+ {
+  "author": {
+   "login": "uellue"
+  },
+  "baseRefName": "main",
+  "closedAt": "2026-11-06T13:29:51Z",
+  "createdAt": "2026-11-06T13:24:08Z",
+  "headRefName": "kaizen-0.4",
+  "headRefOid": "095ac6989c40ac22000389b49952e54d6dbe9a83",
+  "headRepositoryOwner": {
+   "login": "uellue"
+  },
+  "isDraft": false,
+  "mergeable": "UNKNOWN",
+  "mergedAt": "2026-11-06T13:29:51Z",
+  "number": 2,
+  "reviewDecision": "",
+  "state": "MERGED",
+  "statusCheckRollup": [
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-06T13:24:22Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42225214522/job/127916854291",
+    "name": "check",
+    "startedAt": "2026-11-06T13:24:16Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   },
+   {
+    "__typename": "CheckRun",
+    "completedAt": "2026-11-06T13:20:43Z",
+    "conclusion": "SUCCESS",
+    "detailsUrl": "https://github.com/uellue/skills/actions/runs/42224722834/job/127915207807",
+    "name": "check",
+    "startedAt": "2026-11-06T13:20:38Z",
+    "status": "COMPLETED",
+    "workflowName": "check"
+   }
+  ],
+  "updatedAt": "2026-11-12T15:19:30Z",
+  "url": "https://github.com/uellue/skills/pull/2"
+ }
+]

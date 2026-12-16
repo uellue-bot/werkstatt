@@ -1,0 +1,114 @@
+#!/usr/bin/python3 -I
+"""page-check PAGE [--dir DIR]: before the page is published, check that every open numbered
+item of session.json is a row of a "Your word" section of PAGE, and in no other section.
+
+A row's item is found by its first cell (<div class="ref">): the item's number ("224") or, for an
+item in an issue, its short key (w#111, d#14, s#13, uellue#1) or its link. Exit 0 when all hold,
+1 with one line per miss. Source: the principal on 2026-12-16 ("224 finding for the loop: This
+needs to go on the page, no?"); findings.md.
+"""
+
+import argparse
+import html.parser
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Sections(html.parser.HTMLParser):
+    """Collects, per <section>, its h2 text and the text and links of each row's first cell."""
+
+    def __init__(self):
+        super().__init__()
+        self.sections = []  # [(heading, [cell text with hrefs])]
+        self.in_h2 = self.in_ref = False
+        self.depth_ref = 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "section":
+            self.sections.append(["", []])
+        elif tag == "h2" and self.sections:
+            self.in_h2 = True
+        elif tag == "div" and "ref" in (a.get("class") or "").split() and self.sections:
+            self.in_ref, self.depth_ref = True, 1
+            self.sections[-1][1].append("")
+        elif tag == "div" and self.in_ref:
+            self.depth_ref += 1
+        if self.in_ref and tag == "a" and a.get("href"):
+            self.sections[-1][1][-1] += " " + a["href"] + " "
+
+    def handle_endtag(self, tag):
+        if tag == "h2":
+            self.in_h2 = False
+        elif tag == "div" and self.in_ref:
+            self.depth_ref -= 1
+            if self.depth_ref == 0:
+                self.in_ref = False
+
+    def handle_data(self, data):
+        if self.in_h2:
+            self.sections[-1][0] += data
+        elif self.in_ref:
+            self.sections[-1][1][-1] += " " + data + " "  # "224" and its <small> stay apart
+
+
+def item_tokens(item):
+    """The strings by which a row names the item."""
+    toks = {str(item["n"])}
+    where = item.get("where") or ""
+    m = re.search(r"https://github\.com/([^/\s]+)/([^/\s]+)/(?:issues|pull)/(\d+)", where)
+    if m:
+        toks.add(m.group(0))
+    return toks
+
+
+def names(cell, tok):
+    if tok.startswith("https://"):
+        return tok in cell.split()
+    return re.search(r"(^|[\s(])" + re.escape(tok) + r"($|[\s)<])", cell) is not None
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="page-check", description=__doc__.splitlines()[0])
+    ap.add_argument("page")
+    ap.add_argument("--dir", default=HERE)
+    a = ap.parse_args(argv)
+    with open(os.path.join(a.dir, "session.json")) as f:
+        items = json.load(f).get("items", [])
+    p = Sections()
+    with open(a.page) as f:
+        p.feed(f.read())
+    misses = []
+    for it in items:
+        toks = item_tokens(it)
+        where = [h.strip() for h, cells in p.sections for c in cells if any(names(c, t) for t in toks)]
+        word = [h for h in where if h.lower().startswith("your word")]
+        other = [h for h in where if not h.lower().startswith("your word")]
+        if not word:
+            misses.append(
+                'item %s is in no "Your word" section%s'
+                % (it["n"], " (only in: %s)" % ", ".join(other) if other else "")
+            )
+        elif other:
+            misses.append("item %s is also in: %s" % (it["n"], ", ".join(other)))
+    # The other direction (2026-12-16, 184 stayed on the page after it was answered): every row
+    # of a "Your word" section names an open item
+    all_toks = [item_tokens(it) for it in items]
+    for h, cells in p.sections:
+        if not h.strip().lower().startswith("your word"):
+            continue
+        for c in cells:
+            if not any(names(c, t) for toks in all_toks for t in toks):
+                misses.append('a row of "%s" names no open item: %s' % (h.strip(), " ".join(c.split())[:80]))
+    for m in misses:
+        print("page-check: " + m)
+    print("page-check: %d items, %d misses" % (len(items), len(misses)))
+    return 1 if misses else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

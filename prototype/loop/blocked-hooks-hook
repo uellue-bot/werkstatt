@@ -1,0 +1,87 @@
+#!/usr/bin/python3 -I
+"""blocked-hooks-hook: a PostToolUse hook (Edit|Write|Bash) that tells the session and the person
+when hooks were written into a settings file whose hooks this machine's managed settings block.
+
+Claude Code's managed setting strictPluginOnlyCustomization (true, or a list holding "hooks")
+blocks hooks from user and project settings, while /hooks still lists them; on 2026-12-16 that
+cost half an hour (the principal: "we also need a hook that informs you and the user when they
+try to install a hook that won't run because of the setting", item 239).
+
+It reports, never blocks; it is silent when it cannot tell. For Bash it is a heuristic: a
+command that names such a settings file is checked by reading the files afterwards.
+"""
+
+import glob
+import json
+import os
+import re
+import sys
+
+MANAGED = ["/etc/claude-code/managed-settings.json"] + sorted(glob.glob("/etc/claude-code/managed-settings.d/*.json"))
+SETTINGS_NAME = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$")
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def hooks_blocked():
+    """Whether the managed settings block hooks of user and project settings, and by which key."""
+    for p in MANAGED:
+        d = load(p) or {}
+        v = d.get("strictPluginOnlyCustomization")
+        if v is True or (isinstance(v, list) and "hooks" in v):
+            return "strictPluginOnlyCustomization in %s" % p
+        if d.get("allowManagedHooksOnly") is True:
+            return "allowManagedHooksOnly in %s" % p
+    return None
+
+
+def candidates(data, cwd):
+    tool = data.get("tool_name")
+    ti = data.get("tool_input") or {}
+    if tool in ("Edit", "Write", "MultiEdit"):
+        p = ti.get("file_path") or ""
+        return [p] if SETTINGS_NAME.search(p) else []
+    if tool == "Bash":
+        cmd = ti.get("command") or ""
+        if "settings" not in cmd or ".claude" not in cmd:
+            return []
+        out = [os.path.expanduser("~/.claude/settings.json"), os.path.expanduser("~/.claude/settings.local.json")]
+        for m in re.finditer(r"[^\s'\"]*\.claude/settings(?:\.local)?\.json", cmd):
+            p = os.path.expanduser(m.group(0))
+            out.append(p if os.path.isabs(p) else os.path.join(cwd, p))
+        return out
+    return []
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        return 0
+    paths = [p for p in dict.fromkeys(candidates(data, data.get("cwd") or os.getcwd())) if os.path.exists(p)]
+    with_hooks = [p for p in paths if (load(p) or {}).get("hooks")]
+    if not with_hooks:
+        return 0
+    why = hooks_blocked()
+    if not why:
+        return 0
+    text = ("The hooks in %s will not run on this machine: %s blocks hooks from user and project settings "
+            "(Claude Code still lists them in /hooks). Allowed routes: managed settings "
+            "(/etc/claude-code/managed-settings.d/, placed by Werkstatt's enrolment) or a plugin's hooks."
+            % (", ".join(with_hooks), why))
+    print(json.dumps({"systemMessage": text,
+                      "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        sys.exit(0)

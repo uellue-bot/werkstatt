@@ -1,0 +1,694 @@
+#!/usr/bin/env -S python3 -I
+"""loop-watch: print tracker changes for Claude Code's Monitor tool, urgent ones at once.
+
+stdout carries only these lines:
+  CHANGED owner/repo#n kind author updatedAt     (from a poll: gh search, metadata only)
+  EVENT owner/repo#n TYPE conclusion             (from gh event listen on an upstream PR
+                                                  whose head is a bot branch)
+  CI owner/repo#n success|failure|pending|none    (polled, while GitHub refuses
+                                                  check-suite events: 30 s while pending)
+Urgent lines are printed at once; the others are held and printed in one burst with the
+next urgent line, or when the oldest has waited batch_seconds (config.json, 600).
+Status goes to stderr. Runs until killed or --max-seconds (default 1700). Where a run
+stopped (since, seen, held lines) is kept in <dir>/watch-state.json for the next run.
+The poll interval is read from <dir>/interval before each wait (default: see interval_from).
+"""
+
+import argparse
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import queue
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHECK = "com.github.pull_request.check_suite.status.changed.v1"
+STATE = "com.github.pull_request.state.changed.v1"
+CI_PENDING_POLL = 30  # seconds between CI polls while a watched PR's CI is pending
+GH_TIMEOUT = 60  # seconds for one gh call of the poll
+SEARCH_OVERLAP = 60  # seconds the search window reaches back, against the index lag
+REFUSED_FOR = 24 * 3600  # an event type GitHub refused is not asked for again for this long
+TOUCHED_FOR = 3600  # entries of <dir>/touched older than this are ignored
+TOUCHED_SLACK = 120  # a change at most this long after the session's own act is its echo
+MAX_RESTARTS = 5  # restarts of one PR's listener per run
+LISTEN_RE = re.compile(
+    r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+=https://github\.com/[A-Za-z0-9_.-]+/"
+    r"[A-Za-z0-9_.-]+/pull/[0-9]+$"
+)
+
+_loader = importlib.machinery.SourceFileLoader("loop_state", os.path.join(HERE, "loop-state"))
+_spec = importlib.util.spec_from_loader("loop_state", _loader)
+loop_state = importlib.util.module_from_spec(_spec)
+_loader.exec_module(loop_state)
+parse_t, fmt_t, ge = loop_state.parse_t, loop_state.fmt_t, loop_state.ge
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def log(msg):
+    print("loop-watch %s: %s" % (fmt_t(now()), msg), file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- what decides (pure)
+def next_since(old, started, ok):
+    """The next poll's window starts where this one started, only if every search of it
+    succeeded; otherwise it starts where this one did, so nothing in between is lost."""
+    return started if ok else old
+
+
+def prune_seen(seen, since):
+    """Drop what the search cannot return again (updated an hour before the window)."""
+    limit = fmt_t(since - dt.timedelta(hours=1))
+    return {k: v for k, v in seen.items() if ge(v, limit)}
+
+
+def restart_delay(returncode, restarts, pr_watched, refused_now):
+    """Seconds until a listener that exited is started again, or None to give up (the PR
+    then stays covered by the poll). refused_now: it exited because GitHub refused an event
+    type, which is dropped for the restart: at once, not counted."""
+    if not pr_watched:
+        return None
+    if refused_now:
+        return 0
+    if restarts >= MAX_RESTARTS:
+        return None
+    return min(60, 2**restarts)
+
+
+def interval_from(text, watched, handovers):
+    """<dir>/interval if it holds a number (at least 30); otherwise (missing, "auto") 120 s
+    while a PR from a bot branch is open upstream or a hand-over waits, else 600 s."""
+    try:
+        return max(30, int((text or "").strip()))
+    except ValueError:
+        return 120 if watched or handovers else 600
+
+
+def ci_pending(ci, head_seen_at, t):
+    """CI still to come: pending, or no check yet on a head first seen less than the grace
+    time ago (loop_state.CI_GRACE_SECONDS); after that "none" is final."""
+    return ci == "pending" or (ci == "none" and not loop_state.none_is_final(head_seen_at, t))
+
+
+def refused_recently(refused, event, t):
+    when = refused.get(event)
+    return bool(when) and (parse_t(t) - parse_t(when)).total_seconds() < REFUSED_FOR
+
+
+def read_touched(text, t):
+    """<dir>/touched: lines "owner/repo#n ISO-time" the session appends after its own acts.
+    {key: latest time} of the entries younger than TOUCHED_FOR; other lines are ignored."""
+    out = {}
+    for ln in (text or "").splitlines():
+        parts = ln.split()
+        if len(parts) != 2 or not loop_state.valid_key(parts[0]):
+            continue
+        try:
+            age = (parse_t(t) - parse_t(parts[1])).total_seconds()
+        except ValueError:
+            continue
+        if age <= TOUCHED_FOR and (parts[0] not in out or ge(parts[1], out[parts[0]])):
+            out[parts[0]] = parts[1]
+    return out
+
+
+def session_keys(session):
+    """Keys session.json names: hand-overs and what they cover, items' issues, waiting, on hold."""
+    keys = set((session.get("waiting") or {})) | set((session.get("on_hold") or {}))
+    for ho in session.get("handovers") or []:
+        keys.add(ho.get("issue"))
+        keys.update(ho.get("covers") or [])
+    for it in session.get("items") or []:
+        keys.add(loop_state.where_key(it.get("where")))
+    keys.discard(None)
+    return keys
+
+
+def changed_is_urgent(rec, cfg, upstreams, skeys, touched, window_start):
+    """A CHANGED line wakes the session at once for a new PR on an upstream, an item the
+    principal opened, or one session.json names; never when it is the echo of the
+    session's own act (touched, updatedAt at most TOUCHED_SLACK after it)."""
+    key, repo = rec["key"], rec["repo"]
+    t = touched.get(key)
+    if t and (parse_t(rec["updatedAt"]) - parse_t(t)).total_seconds() <= TOUCHED_SLACK:
+        return False
+    if rec["kind"] == "pr" and repo in upstreams and ge(rec.get("createdAt"), window_start):
+        return True
+    return rec.get("author") == cfg.get("principal") or key in skeys
+
+
+def line_is_urgent(line):
+    """EVENT lines and CI turning success or failure; CHANGED is decided by changed_is_urgent."""
+    w = line.split()
+    return w[0] == "EVENT" or (w[0] == "CI" and w[-1] in ("success", "failure"))
+
+
+class Batcher:
+    """Holds lines that are not urgent; held: [[line, ISO time held]]."""
+
+    def __init__(self, held=None):
+        self.held = [list(h) for h in held or []]
+
+    def add(self, line, urgent, t):
+        """Lines to print now (the held ones first, as one burst), or [] when held."""
+        if not urgent:
+            self.held.append([line, t])
+            return []
+        return self.drain() + [line]
+
+    def due(self, t, batch_seconds):
+        if self.held and (parse_t(t) - parse_t(self.held[0][1])).total_seconds() >= batch_seconds:
+            return self.drain()
+        return []
+
+    def drain(self):
+        out = [h[0] for h in self.held]
+        self.held = []
+        return out
+
+
+def reap_orphans(owners, alive, is_listener, kill_pid):
+    """owners: {listener pid: watcher pid} from listeners.json. Kills the listeners whose
+    watcher is gone (killed with SIGKILL) and that still run gh event listen; returns the
+    entries of watchers still alive, which are left alone."""
+    keep = {}
+    for pid, owner in owners.items():
+        if alive(int(owner)):
+            keep[pid] = owner
+        elif is_listener(int(pid)):
+            kill_pid(int(pid))
+    return keep
+
+
+# ---------------------------------------------------------------- files
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return default
+
+
+def write_json(path, obj):
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def read_text(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def pid_is_listener(pid):
+    cmd = (read_text("/proc/%d/cmdline" % pid) or "").split("\0")
+    return len(cmd) >= 3 and os.path.basename(cmd[0]) == "gh" and cmd[1:3] == ["event", "listen"]
+
+
+def kill_pid(pid):
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+
+def kill(p):
+    if p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            p.wait(timeout=5)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+# ---------------------------------------------------------------- the watch
+class Watch:
+    def __init__(self, d, cfg, since, extra_listen, wstate):
+        self.d, self.cfg = d, cfg
+        self.repos = sorted(list(cfg["forks"]) + [v["upstream"] for v in cfg["forks"].values()])
+        self.upstreams = sorted(v["upstream"] for v in cfg["forks"].values())
+        self.since = since
+        self.seen = dict(wstate.get("seen", {}))  # key -> updatedAt printed or held
+        self.ci = dict(wstate.get("ci", {}))  # key -> CI rollup last printed
+        self.head_seen = dict(wstate.get("head_seen", {}))  # key -> [head oid, first seen]
+        self.refused = dict(wstate.get("refused", {}))  # event type -> when GitHub refused it
+        self.batcher = Batcher(wstate.get("held"))
+        self.batch_seconds = cfg.get("batch_seconds", 600)
+        self.printed = {}  # line -> monotonic time
+        self.listeners = {}  # key -> (Popen, url, started, events)
+        self.watched = {}  # open upstream PR from a bot branch: key -> url
+        self.restarts = {}  # key -> restarts this run
+        self.restart_at = {}  # key -> monotonic time of the next start
+        self.q = queue.Queue()
+        self.poll_now = threading.Event()
+        self.ci_now = threading.Event()
+        self.extra_listen = extra_listen
+        self.gh_calls = 0
+        self.events = [STATE] if refused_recently(self.refused, CHECK, fmt_t(now())) else [CHECK, STATE]
+        self.unsupported = set()
+        self.next_ci_poll = 0.0
+        self.subs_lock = threading.Lock()
+        self.subs_file_lock = threading.Lock()
+        self.subs_timer = None
+        self.pid_path = os.path.join(d, "listeners.json")
+
+    # ---------------------------------------------------------- output and state
+    def save(self):
+        write_json(
+            os.path.join(self.d, "watch-state.json"),
+            {
+                "since": fmt_t(self.since),
+                "seen": prune_seen(self.seen, self.since),
+                "ci": self.ci,
+                "head_seen": self.head_seen,
+                "refused": self.refused,
+                "held": self.batcher.held,
+            },
+        )
+
+    def put(self, line, urgent):
+        self.write_lines(self.batcher.add(line, urgent, fmt_t(now())))
+        self.save()
+
+    def write_lines(self, lines):
+        t = time.monotonic()
+        out = []
+        for line in lines:
+            if t - self.printed.get(line, -1e9) < 60:
+                continue
+            self.printed[line] = t
+            out.append(line)
+        if out:
+            sys.stdout.write("\n".join(out) + "\n")  # one write: the Monitor sees one burst
+            sys.stdout.flush()
+
+    def flush_held(self):
+        self.write_lines(self.batcher.drain())
+        self.save()
+
+    def gh(self, args):
+        self.gh_calls += 1
+        try:
+            p = subprocess.run(["gh"] + args, capture_output=True, text=True, timeout=GH_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            log("gh %s timed out" % " ".join(args[:2]))
+            return None
+        if p.returncode != 0:
+            log("gh %s failed: %s" % (" ".join(args[:2]), p.stderr.strip()[:200]))
+            return None
+        return json.loads(p.stdout or "[]")
+
+    def session(self):
+        return load_json(os.path.join(self.d, "session.json"), {})
+
+    # ---------------------------------------------------------- poll
+    def search(self, kind, extra):
+        args = ["search", kind]
+        for r in self.repos:
+            args += ["-R", r]
+        return self.gh(
+            args + extra + ["--limit", "200", "--json", "repository,number,author,createdAt,updatedAt,state"]
+        )
+
+    def poll(self):
+        started = now()
+        q_since = fmt_t(self.since - dt.timedelta(seconds=SEARCH_OVERLAP))
+        results = {}
+        # The searches with --commenter find what the principal commented on in the window:
+        # the watcher cannot see who changed an item, and an item the bot opened would
+        # otherwise wait for the batch (findings.md, 11:04)
+        queries = {
+            "issues": ("issues", []),
+            "prs": ("prs", []),
+            "c-issues": ("issues", ["--commenter", self.cfg.get("principal") or "uellue"]),
+            "c-prs": ("prs", ["--commenter", self.cfg.get("principal") or "uellue"]),
+        }
+        ts = [
+            threading.Thread(
+                target=lambda k=k, kind=kind, extra=extra: results.__setitem__(
+                    k, self.search(kind, extra + ["--updated", ">=" + q_since])
+                )
+            )
+            for k, (kind, extra) in queries.items()
+        ]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        ok = all(results.get(k) is not None for k in queries)
+        commented = {
+            "%s#%d" % (r["repository"]["nameWithOwner"], r["number"])
+            for k in ("c-issues", "c-prs")
+            for r in results.get(k) or []
+        }
+        results = {k: results.get(k) for k in ("issues", "prs")}
+        session = self.session()
+        skeys = session_keys(session)
+        touched = read_touched(read_text(os.path.join(self.d, "touched")), fmt_t(started))
+        new_open_up = []
+        recs = []
+        for kind, rs in sorted(results.items()):
+            for r in rs or []:
+                repo = r["repository"]["nameWithOwner"]
+                recs.append(
+                    {
+                        "key": "%s#%d" % (repo, r["number"]),
+                        "repo": repo,
+                        "kind": "issue" if kind == "issues" else "pr",
+                        "author": (r.get("author") or {}).get("login"),
+                        "updatedAt": r["updatedAt"],
+                        "createdAt": r.get("createdAt"),
+                        "state": r.get("state"),
+                    }
+                )
+        for r in sorted(recs, key=lambda r: r["updatedAt"]):
+            key = r["key"]
+            if self.seen.get(key) == r["updatedAt"]:
+                continue
+            self.seen[key] = r["updatedAt"]
+            urgent = key in commented or changed_is_urgent(
+                r, self.cfg, self.upstreams, skeys, touched, q_since
+            )
+            self.put("CHANGED %s %s %s %s" % (key, r["kind"], r["author"], r["updatedAt"]), urgent)
+            if r["kind"] == "pr" and r["repo"] in self.upstreams:
+                if r["state"] == "open" and key not in self.watched:
+                    new_open_up.append(r["repo"])
+                elif r["state"] == "open":
+                    self.next_ci_poll = 0.0  # a push or a change: read CI again
+                elif key in self.watched:
+                    self.unwatch(key, "PR is %s" % r["state"])
+        for repo in sorted(set(new_open_up)):
+            self.start_bot_listeners(repo)
+        self.since = next_since(self.since, started, ok)
+        if not ok:
+            log("a search failed: the next poll starts again at %s" % fmt_t(self.since))
+        self.save()
+
+    def start_bot_listeners(self, repo):
+        prs = (
+            self.gh(["pr", "list", "-R", repo, "--state", "open", "--json", "number,url,headRepositoryOwner"])
+            or []
+        )
+        for pr in prs:
+            key = "%s#%d" % (repo, pr["number"])
+            if (pr.get("headRepositoryOwner") or {}).get("login") == self.cfg[
+                "bot"
+            ] and key not in self.watched:
+                self.watched[key] = pr["url"]
+                self.start_listener(key, pr["url"])
+        self.next_ci_poll = 0.0
+
+    def unwatch(self, key, why):
+        self.watched.pop(key, None)
+        self.restart_at.pop(key, None)
+        if key in self.listeners:
+            self.stop_listener(key, why)
+
+    # ---------------------------------------------------------- listeners
+    def start_listener(self, key, url):
+        events = list(self.events)
+        p = subprocess.Popen(
+            [
+                "gh",
+                "event",
+                "listen",
+                "--resource",
+                url,
+                "--event",
+                ",".join(events),
+                "--follow",
+                "--jq",
+                '[.type, (.data.conclusion // "")] | @tsv',
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        self.gh_calls += 1
+        self.listeners[key] = (p, url, now(), events)
+        self.write_pids()
+        log("listening on %s (pid %d)" % (key, p.pid))
+        threading.Thread(target=self.read_out, args=(key, p), daemon=True).start()
+        threading.Thread(target=self.read_err, args=(key, p), daemon=True).start()
+        self.schedule_record()
+
+    def write_pids(self):
+        owners = load_json(self.pid_path, {})
+        mine = {str(p.pid) for p, _, _, _ in self.listeners.values()}
+        owners = {pid: o for pid, o in owners.items() if o != os.getpid() or pid in mine}
+        owners.update({pid: os.getpid() for pid in mine})
+        write_json(self.pid_path, owners)
+
+    def read_out(self, key, p):
+        for ln in p.stdout:
+            typ, _, concl = ln.rstrip("\n").partition("\t")
+            short = typ.replace("com.github.pull_request.", "").rsplit(".v", 1)[0]
+            self.q.put("EVENT %s %s %s" % (key, short, concl or "-"))
+            if "state.changed" in typ:
+                self.poll_now.set()
+
+    def read_err(self, key, p):
+        for ln in p.stderr:
+            log("[%s] %s" % (key, ln.rstrip()))
+            if "Unsupported event types" in ln and CHECK in ln:
+                self.unsupported.add(CHECK)
+            if "read the current state now" in ln:  # attached: what happened before is not reported
+                self.poll_now.set()
+                self.ci_now.set()
+
+    def poll_ci(self):
+        """Fallback while GitHub refuses check-suite events: CI of the watched PRs by poll."""
+        self.next_ci_poll = time.monotonic() + 1e9
+        if CHECK in self.events or not self.watched:
+            return
+        pending = False
+        t = fmt_t(now())
+        for repo in sorted({k.rsplit("#", 1)[0] for k in self.watched}):
+            prs = self.gh(
+                [
+                    "pr",
+                    "list",
+                    "-R",
+                    repo,
+                    "--state",
+                    "open",
+                    "--json",
+                    "number,statusCheckRollup,headRefOid,updatedAt",
+                ]
+            )
+            if prs is None:
+                pending = True  # try again
+                continue
+            for pr in prs:
+                key = "%s#%d" % (repo, pr["number"])
+                if key not in self.watched:
+                    continue
+                hs = self.head_seen.get(key)
+                if not hs or hs[0] != pr.get("headRefOid"):
+                    hs = self.head_seen[key] = [pr.get("headRefOid"), pr.get("updatedAt") or t]
+                ci = loop_state.ci_rollup(pr.get("statusCheckRollup"))
+                pending = pending or ci_pending(ci, hs[1], t)
+                if self.ci.get(key) != ci:
+                    self.ci[key] = ci
+                    line = "CI %s %s" % (key, ci)
+                    self.put(line, line_is_urgent(line))
+        if pending:
+            self.next_ci_poll = time.monotonic() + CI_PENDING_POLL
+        self.save()
+
+    def stop_listener(self, key, why):
+        p = self.listeners.pop(key)[0]
+        log("stop listening on %s: %s" % (key, why))
+        kill(p)
+        self.write_pids()
+
+    def check_listeners(self):
+        for key, (p, url, _, events) in list(self.listeners.items()):
+            if p.poll() is None:
+                continue
+            log("listener for %s exited with %s" % (key, p.returncode))
+            self.listeners.pop(key)
+            refused_now = CHECK in self.unsupported and CHECK in events
+            if refused_now:
+                self.refused[CHECK] = fmt_t(now())
+                if CHECK in self.events:
+                    self.events.remove(CHECK)
+                    log("GitHub refuses check-suite events: CI is polled instead")
+                self.next_ci_poll = 0.0
+                self.save()
+            delay = restart_delay(p.returncode, self.restarts.get(key, 0), key in self.watched, refused_now)
+            if delay is None:
+                if key in self.watched:
+                    log("no more listening on %s this run; the poll covers it" % key)
+                self.write_pids()
+                continue
+            if not refused_now:
+                self.restarts[key] = self.restarts.get(key, 0) + 1
+            self.restart_at[key] = time.monotonic() + delay
+        for key, t in list(self.restart_at.items()):
+            if time.monotonic() >= t:
+                del self.restart_at[key]
+                if key in self.watched and key not in self.listeners:
+                    self.start_listener(key, self.watched[key])
+
+    def schedule_record(self):
+        """One subscription listing a few seconds after a batch of listeners started."""
+        with self.subs_lock:
+            if self.subs_timer is not None:
+                return
+            self.subs_timer = threading.Timer(8, self.record_subscriptions)
+            self.subs_timer.daemon = True
+            self.subs_timer.start()
+
+    def record_subscriptions(self):
+        """Keep the ids of the subscriptions for our PRs; never delete any."""
+        with self.subs_lock:
+            self.subs_timer = None
+        subs = self.gh(
+            [
+                "event",
+                "subscription",
+                "list",
+                "--limit",
+                "100",
+                "--json",
+                "id,resourceUrl,eventTypes,createdAt,expiresAt",
+            ]
+        )
+        if subs is None:
+            return
+        with self.subs_file_lock:  # a later timer may run while this one writes
+            path = os.path.join(self.d, "subscriptions.json")
+            kept = load_json(path, {})
+            urls = {url: (key, started) for key, (_, url, started, _) in list(self.listeners.items())}
+            for s in subs:
+                if s.get("resourceUrl") in urls:
+                    key, started = urls[s["resourceUrl"]]
+                    s["pr"] = key
+                    s["created_by_this_watch"] = s.get("createdAt", "") >= fmt_t(
+                        started - dt.timedelta(seconds=10)
+                    )
+                    kept[str(s["id"])] = s
+            write_json(path, kept)
+            log("subscription ids kept in %s: %s" % (path, ", ".join(sorted(kept)) or "none"))
+
+    # ---------------------------------------------------------- main loop
+    def interval(self):
+        return interval_from(
+            read_text(os.path.join(self.d, "interval")), self.watched, self.session().get("handovers", [])
+        )
+
+    def run(self, deadline):
+        owners = reap_orphans(load_json(self.pid_path, {}), pid_alive, pid_is_listener, kill_pid)
+        write_json(self.pid_path, owners)
+        found = self.search("prs", ["--state", "open"]) or []
+        for repo in sorted({r["repository"]["nameWithOwner"] for r in found} & set(self.upstreams)):
+            self.start_bot_listeners(repo)
+        for key, url in self.extra_listen:
+            self.watched[key] = url
+            self.start_listener(key, url)
+        next_poll = 0.0
+        while time.monotonic() < deadline:
+            if time.monotonic() >= next_poll or self.poll_now.is_set():
+                self.poll_now.clear()
+                self.poll()
+                iv = self.interval()
+                next_poll = time.monotonic() + iv
+                log("polled (gh calls so far %d); next in %d s" % (self.gh_calls, iv))
+            if self.ci_now.is_set():
+                self.ci_now.clear()
+                self.next_ci_poll = 0.0
+            if time.monotonic() >= self.next_ci_poll:
+                self.poll_ci()
+            try:
+                line = self.q.get(timeout=1)
+                self.put(line, line_is_urgent(line))
+            except queue.Empty:
+                pass
+            self.check_listeners()
+            lines = self.batcher.due(fmt_t(now()), self.batch_seconds)
+            if lines:
+                self.write_lines(lines)
+                self.save()
+        while not self.q.empty():
+            line = self.q.get()
+            self.put(line, line_is_urgent(line))
+        log("deadline reached")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dir", default=HERE)
+    ap.add_argument("--max-seconds", type=int, default=1700)
+    ap.add_argument(
+        "--since",
+        help="ISO time of the first poll's window; default: where the last run "
+        "stopped (watch-state.json), else now",
+    )
+    ap.add_argument(
+        "--listen",
+        action="append",
+        default=[],
+        metavar="OWNER/REPO#N=URL",
+        help="also listen on this PR (for trying the listener)",
+    )
+    args = ap.parse_args(argv)
+    extra = []
+    for x in args.listen:
+        if not LISTEN_RE.match(x):
+            ap.error("--listen %r: expected OWNER/REPO#N=https://github.com/OWNER/REPO/pull/N" % x)
+        extra.append(tuple(x.split("=", 1)))
+    try:
+        since = parse_t(args.since) if args.since else None
+    except ValueError:
+        ap.error("--since: expected an ISO time like 2026-12-16T09:00:00Z")
+    with open(os.path.join(args.dir, "config.json")) as f:
+        cfg = json.load(f)
+    wstate = load_json(os.path.join(args.dir, "watch-state.json"), {})
+    if since is None:
+        since = parse_t(wstate["since"]) if wstate.get("since") else now()
+    w = Watch(args.dir, cfg, since, extra, wstate)
+
+    def stop(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        w.run(time.monotonic() + args.max_seconds)
+    finally:
+        for key in list(w.listeners):
+            w.stop_listener(key, "exit")
+        w.flush_held()  # nothing held is lost at a deadline or a stop
+        log("gh calls: %d" % w.gh_calls)
+
+
+if __name__ == "__main__":
+    main()

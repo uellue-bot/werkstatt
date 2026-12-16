@@ -1,0 +1,134 @@
+#!/usr/bin/python3 -I
+"""loop-session: change the session's state (session.json) without editing it by hand.
+
+  loop-session item add N GIST [--where W]     an open numbered item (W: "chat" or an issue's link)
+  loop-session item answer N [N ...]           items the principal answered: removed
+  loop-session waiting KEY WHO | --clear KEY   whom a green pull request waits for
+  loop-session hold KEY REASON | --clear KEY   a hand-over or issue held back (shown "on hold")
+  loop-session handover add ISSUE BRANCH [--covers KEY ...] | drop ISSUE
+  loop-session optin NAME TEXT                 a routine the principal enabled, in their words
+  loop-session touched KEY [KEY ...]           items the session just changed itself (loop-watch)
+  loop-session show                            the open items, one per line
+
+Keys are owner/repo#n. Every change is written atomically through the link to the state folder,
+in one stable format, and printed in one line. Source: findings of 2026-12-16 (item 244: most
+failed commands came from editing the state by hand).
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KEY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+")
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def load(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def save(path, s):
+    real = os.path.realpath(path)
+    tmp = real + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(s, f, indent=1, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, real)
+
+
+def key(k):
+    if not KEY.fullmatch(k):
+        sys.exit("loop-session: %r is not owner/repo#n" % k)
+    return k
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="loop-session", description=__doc__.splitlines()[0])
+    ap.add_argument("--dir", default=HERE)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    it = sub.add_parser("item").add_subparsers(dest="op", required=True)
+    a = it.add_parser("add")
+    a.add_argument("n")
+    a.add_argument("gist")
+    a.add_argument("--where", default="chat")
+    it.add_parser("answer").add_argument("n", nargs="+")
+    for name in ("waiting", "hold"):
+        p = sub.add_parser(name)
+        p.add_argument("--clear", action="store_true")
+        p.add_argument("key")
+        p.add_argument("text", nargs="?")
+    ho = sub.add_parser("handover").add_subparsers(dest="op", required=True)
+    h = ho.add_parser("add")
+    h.add_argument("issue")
+    h.add_argument("branch")
+    h.add_argument("--covers", nargs="*", default=[])
+    ho.add_parser("drop").add_argument("issue")
+    o = sub.add_parser("optin")
+    o.add_argument("name")
+    o.add_argument("text")
+    sub.add_parser("touched").add_argument("keys", nargs="+")
+    sub.add_parser("show")
+    a = ap.parse_args(argv)
+
+    path = os.path.join(a.dir, "session.json")
+    if a.cmd == "touched":
+        with open(os.path.join(a.dir, "touched"), "a") as f:
+            for k in a.keys:
+                f.write("%s %s\n" % (key(k), now()))
+        print("loop-session: touched %s" % " ".join(a.keys))
+        return 0
+    s = load(path)
+    items = s.setdefault("items", [])
+    if a.cmd == "show":
+        for i in items:
+            print("%-10s %s  (%s)" % (i["n"], i["gist"], i.get("where", "chat")))
+        return 0
+    if a.cmd == "item" and a.op == "add":
+        if any(str(i["n"]) == a.n for i in items):
+            sys.exit("loop-session: item %s is already open" % a.n)
+        items.insert(0, {"n": a.n, "gist": a.gist, "where": a.where, "asked_at": now()})
+        msg = "item %s added" % a.n
+    elif a.cmd == "item":
+        missing = [n for n in a.n if not any(str(i["n"]) == n for i in items)]
+        s["items"] = [i for i in items if str(i["n"]) not in a.n]
+        msg = "items answered: %s%s" % (
+            " ".join(a.n),
+            "; not open: %s" % " ".join(missing) if missing else "",
+        )
+    elif a.cmd in ("waiting", "hold"):
+        field = "waiting" if a.cmd == "waiting" else "on_hold"
+        d = s.setdefault(field, {})
+        if a.clear:
+            d.pop(key(a.key), None)
+            msg = "%s cleared for %s" % (field, a.key)
+        else:
+            if not a.text:
+                sys.exit("loop-session: %s needs KEY and TEXT" % a.cmd)
+            d[key(a.key)] = "%s (%s)" % (a.text, now())
+            msg = "%s set for %s" % (field, a.key)
+    elif a.cmd == "handover" and a.op == "add":
+        s.setdefault("handovers", []).append(
+            {"issue": key(a.issue), "branch": a.branch, "covers": [key(c) for c in a.covers]}
+        )
+        msg = "hand-over %s added" % a.issue
+    elif a.cmd == "handover":
+        s["handovers"] = [h for h in s.get("handovers", []) if h["issue"] != a.issue]
+        msg = "hand-over %s dropped" % a.issue
+    else:
+        s.setdefault("routines", {})[a.name] = "%s (%s)" % (a.text, now())
+        msg = "opt-in %s recorded" % a.name
+    save(path, s)
+    print("loop-session: " + msg)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,15 @@
+{
+  "last_sync": "2026-12-16T08:00:00Z",
+  "items": [
+    {"n": 7, "gist": "Rebase extra-keys onto main now or after #35?", "asked_at": "2026-12-16T08:12:00Z", "where": "chat"},
+    {"n": 8, "gist": "Name of the new flag", "asked_at": "2026-12-16T08:20:00Z", "where": "uellue-bot/devvm#41"}
+  ],
+  "principal_steps": [
+    {"gist": "Sync the fork (workflow file)", "url": "https://github.com/uellue-bot/werkstatt"}
+  ],
+  "handovers": [
+    {"issue": "uellue-bot/devvm#46", "branch": "extra-keys", "covers": ["uellue-bot/devvm#41", "modama-rdm/devvm#24"]},
+    {"issue": "uellue-bot/devvm#52", "branch": null, "covers": []}
+  ],
+  "routines": {"watch-ci": "always", "close-after-merge": "this-time"}
+}

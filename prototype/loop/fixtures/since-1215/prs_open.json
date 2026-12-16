@@ -1,0 +1,19 @@
+[
+ {
+  "assignees": [],
+  "author": {
+   "login": "uellue-bot"
+  },
+  "closedAt": "0001-01-01T00:00:00Z",
+  "createdAt": "2026-12-07T09:12:15Z",
+  "isDraft": true,
+  "number": 42,
+  "repository": {
+   "name": "werkstatt",
+   "nameWithOwner": "uellue-bot/werkstatt"
+  },
+  "state": "open",
+  "updatedAt": "2026-12-10T17:23:51Z",
+  "url": "https://github.com/uellue-bot/werkstatt/pull/42"
+ }
+]

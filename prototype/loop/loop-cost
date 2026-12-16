@@ -1,0 +1,485 @@
+#!/usr/bin/env -S python3 -I
+"""loop-cost: estimate what a Claude Code session spent on its working loop.
+
+Reads a session transcript (JSONL) and its sub-agent transcripts, and sorts
+every API call (one assistant message id, with its usage) into
+
+  process  the loop itself: turns started by loop-watch, runs of loop-state
+           and loop-watch, edits and publishes of the page (dw-*.html),
+           edits of session.json, interval and watch.err, and the replies in
+           such turns;
+  work     everything else: building, fixing, reviewing, requirements,
+           issues, sub-agents; "loop development" (reading or editing the
+           source of loop-state/loop-watch) is counted as work and shown on
+           its own line;
+  mixed    a call whose tool uses are both.
+
+Calls without a classifiable tool use (text or thinking only, ToolSearch,
+TaskStop) take the class of the other calls in their turn; a turn of such
+calls only takes the class of its trigger (a loop-watch notification is
+process, anything else work).
+
+Prices are list prices in USD per million tokens (Claude API pricing page,
+https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-16).
+
+Exit status: 0; 3 when --threshold is given and the process cost exceeds it.
+The last line is always "process_usd=<amount>".
+"""
+
+import argparse
+import collections
+import glob
+import json
+import os
+import re
+import sys
+
+DEFAULT_TRANSCRIPT = os.path.expanduser(
+    "~/.claude/projects/-opt-werkstatt-claude-home/bcc1711c-7d22-4638-8884-a5866c7b05ed.jsonl"
+)
+
+# input, 5m cache write, 1h cache write, cache read, output; USD per MTok
+PRICES = {
+    "claude-fable-5-2": (8, 10, 16, 0.20, 40),
+    "claude-mythos-5-2": (8, 10, 16, 0.20, 40),
+    "claude-fable-5-1": (10, 12.5, 20, 0.25, 50),
+    "claude-fable-5": (10, 12.5, 20, 1.00, 50),
+    "claude-opus-5-5": (4, 5, 8, 0.20, 20),
+    "claude-opus-5": (5, 6.25, 10, 0.50, 25),
+    "claude-opus-4-8": (5, 6.25, 10, 0.50, 25),
+    "claude-opus-4-7": (5, 6.25, 10, 0.50, 25),
+    "claude-opus-4-6": (5, 6.25, 10, 0.50, 25),
+    "claude-sonnet-5-5": (2, 2.5, 4, 0.10, 10),
+    "claude-sonnet-5": (2, 2.5, 4, 0.20, 10),
+    "claude-sonnet-4-6": (3, 3.75, 6, 0.30, 15),
+    "claude-haiku-4-5": (1, 1.25, 2, 0.10, 5),
+}
+FAST_FACTOR = {
+    "claude-opus-5-5": 2.0,
+    "claude-fable-5-2": 2.0,
+    "claude-mythos-5-2": 2.0,
+    "claude-opus-5": 2.0,
+}
+KINDS = ("input", "write_5m", "write_1h", "read", "output")
+
+PAGE_FILES = {"dw-new.html", "dw-body.html", "dw-head.html"}
+STATE_FILES = {"session.json", "interval", "watch.err"}
+DEV_FILES = {"loop-state", "loop-watch", "test_loop_state.py"}
+LOOP_NOTE = re.compile(r"loop-watch|Decisions Waiting")
+P_FILE_RE = re.compile(
+    r"dw-(?:new|body|head)\.html|session\.json|watch\.err|"
+    r"(?:^|[\s/>])interval(?:\s|$)"
+)
+DEV_RE = re.compile(r"loop-state|loop-watch|test_loop_state")
+EXEC_RE = re.compile(r'^(?:\w+=\S*\s+)*"?(?:\S*/)?loop-(?:state|watch)"?(?:\s|$)')
+NEUTRAL_CMDS = {"cd", "date", "sleep", "echo", "printf", "true", "pwd", "export", ":", "set"}
+
+
+def price(model, usage):
+    """Dollars of one call by kind, or None for an unknown model."""
+    p = PRICES.get(model)
+    if p is None:
+        return None
+    cc = usage.get("cache_creation") or {}
+    w5 = cc.get("ephemeral_5m_input_tokens")
+    w1 = cc.get("ephemeral_1h_input_tokens")
+    if w5 is None and w1 is None:
+        w5, w1 = usage.get("cache_creation_input_tokens", 0), 0
+    toks = (
+        usage.get("input_tokens", 0),
+        w5 or 0,
+        w1 or 0,
+        usage.get("cache_read_input_tokens", 0),
+        usage.get("output_tokens", 0),
+    )
+    f = 1.0
+    if usage.get("speed") == "fast":
+        f *= FAST_FACTOR.get(model, 1.0)
+    if usage.get("inference_geo") == "us":
+        f *= 1.1
+    return toks, tuple(t * r * f / 1e6 for t, r in zip(toks, p))
+
+
+def split_shell(cmd):
+    """Top-level segments of a shell command; heredoc bodies stay with
+    the segment that opens them. A rough scanner, not a shell parser."""
+    segs, cur, i, q, pending = [], [], 0, None, []
+    n = len(cmd)
+    while i < n:
+        c = cmd[i]
+        if q:
+            cur.append(c)
+            if c == q:
+                q = None
+            elif c == "\\" and q == '"' and i + 1 < n:
+                cur.append(cmd[i + 1])
+                i += 1
+            i += 1
+            continue
+        if c in "'\"":
+            q = c
+            cur.append(c)
+            i += 1
+            continue
+        m = re.match(r"<<-?\s*['\"]?(\w+)['\"]?", cmd[i:])
+        if m:
+            pending.append(m.group(1))
+            cur.append(m.group(0))
+            i += m.end()
+            continue
+        if c == "\n" and pending:
+            # swallow heredoc bodies into the current segment
+            j = i + 1
+            for delim in pending:
+                end = re.compile(r"^\s*" + re.escape(delim) + r"\s*$", re.M)
+                mm = end.search(cmd, j)
+                stop = mm.end() if mm else n
+                cur.append(cmd[i:stop])
+                j = stop
+            pending, i = [], j
+            continue
+        two = cmd[i : i + 2]
+        if two in ("&&", "||"):
+            segs.append("".join(cur))
+            cur = []
+            i += 2
+            continue
+        if c in ";\n":
+            segs.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    segs.append("".join(cur))
+    return [s.strip() for s in segs if s.strip()]
+
+
+def classify_bash(cmd):
+    tags = set()
+    for seg in split_shell(cmd):
+        first = seg.split()[0] if seg.split() else ""
+        if (
+            EXEC_RE.match(seg)
+            or P_FILE_RE.search(seg)
+            and not (DEV_RE.search(seg) and first in ("grep", "sed", "cat", "wc"))
+        ):
+            tags.add("P")
+        elif DEV_RE.search(seg):
+            tags.add("D")
+        elif first in NEUTRAL_CMDS:
+            continue
+        else:
+            tags.add("W")
+    return tags
+
+
+def classify_tool(name, inp):
+    """Set of tags of one tool use: P process, W work, D loop development;
+    empty when it says nothing (ToolSearch, TaskStop)."""
+    base = os.path.basename(str(inp.get("file_path", "")))
+    if name == "Bash":
+        return classify_bash(inp.get("command", ""))
+    if name == "Monitor":
+        return {"P"} if "loop-watch" in inp.get("command", "") + inp.get("description", "") else {"W"}
+    if name == "Artifact":
+        return {"P"} if base in PAGE_FILES else {"W"}
+    if name in ("Write", "Edit", "NotebookEdit"):
+        if base in PAGE_FILES or base in STATE_FILES:
+            return {"P"}
+        if base in DEV_FILES:
+            return {"D"}
+        return {"W"}
+    if name in ("ToolSearch", "TaskStop", "TaskOutput"):
+        return set()
+    return {"W"}
+
+
+def tool_label(name, inp):
+    s = inp.get("description") or inp.get("command") or inp.get("file_path") or inp.get("query") or ""
+    return f"{name}: {str(s).splitlines()[0][:70] if s else ''}"
+
+
+def user_text(msg):
+    c = msg.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list) and not any(b.get("type") == "tool_result" for b in c if isinstance(b, dict)):
+        return " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    return None
+
+
+def read_main(path, since, until):
+    """Calls of the main transcript, each with tags, turn number, trigger."""
+    calls, order = {}, []
+    turn, trigger = 0, "human"
+    loop_tool_ids, loop_tasks = set(), set()
+    with open(path) as fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t, m = d.get("type"), d.get("message") or {}
+            if t == "user" and isinstance(m, dict):
+                c = m.get("content")
+                if isinstance(c, list):  # tool results: learn monitor task ids
+                    for b in c:
+                        if (
+                            isinstance(b, dict)
+                            and b.get("type") == "tool_result"
+                            and b.get("tool_use_id") in loop_tool_ids
+                        ):
+                            txt = json.dumps(b.get("content"))
+                            mm = re.search(r"task (\w+)", txt)
+                            if mm:
+                                loop_tasks.add(mm.group(1))
+                if d.get("isMeta"):
+                    continue
+                txt = user_text(m)
+                if txt is None:
+                    continue
+                turn += 1
+                ids = re.findall(r"<task-id>(\w+)</task-id>", txt)
+                if (
+                    LOOP_NOTE.search(txt[:2000])
+                    and "<task-notification>" in txt
+                    or any(i in loop_tasks for i in ids)
+                ):
+                    trigger = "loop"
+                elif "<task-notification>" in txt or "<agent-message" in txt:
+                    trigger = "agent"
+                else:
+                    trigger = "human"
+                continue
+            if t != "assistant" or not m.get("usage"):
+                continue
+            mid = m.get("id") or d.get("uuid")
+            ts = d.get("timestamp", "")
+            if mid not in calls:
+                calls[mid] = {
+                    "id": mid,
+                    "ts": ts,
+                    "model": m.get("model"),
+                    "turn": turn,
+                    "trigger": trigger,
+                    "tags": set(),
+                    "tools": [],
+                    "text": "",
+                }
+                order.append(mid)
+            call = calls[mid]
+            call["usage"] = m["usage"]
+            call["ts"] = ts  # time of the call's last line
+            for b in m.get("content") or []:
+                if b.get("type") == "tool_use":
+                    inp = b.get("input") or {}
+                    tags = classify_tool(b.get("name"), inp)
+                    call["tags"] |= tags
+                    call["tools"].append((b.get("name"), inp, tags))
+                    if b.get("name") == "Monitor" and "P" in tags:
+                        loop_tool_ids.add(b.get("id"))
+                elif b.get("type") == "text" and not call["text"]:
+                    call["text"] = b.get("text", "")
+    out = [calls[i] for i in order if calls[i]["ts"] >= since and (not until or calls[i]["ts"] < until)]
+    # resolve classes, inheriting within the turn
+    by_turn = collections.defaultdict(list)
+    for c in out:
+        by_turn[c["turn"]].append(c)
+    for cs in by_turn.values():
+        own = set()
+        for c in cs:
+            c["cls"] = own_class(c["tags"])
+            if c["cls"]:
+                own.add(c["cls"])
+        if own == {"process"}:
+            inh = "process"
+        elif own and own <= {"work"}:
+            inh = "work"
+        elif own:
+            inh = "mixed"
+        else:
+            inh = "process" if cs[0]["trigger"] == "loop" else "work"
+        for c in cs:
+            c["inherited"] = not c["cls"]
+            c["cls"] = c["cls"] or inh
+    return out
+
+
+def own_class(tags):
+    p, w = "P" in tags, bool(tags & {"W", "D"})
+    if p and w:
+        return "mixed"
+    if p:
+        return "process"
+    if w:
+        return "work"
+    return None
+
+
+def read_subagents(path, since, until):
+    """One record per sub-agent with calls in the window; class work."""
+    folder = os.path.join(os.path.splitext(path)[0], "subagents")
+    out = []
+    for f in sorted(glob.glob(os.path.join(folder, "*.jsonl"))):
+        seen = {}
+        with open(f) as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                m = d.get("message") or {}
+                if d.get("type") != "assistant" or not m.get("usage"):
+                    continue
+                ts = d.get("timestamp", "")
+                if ts < since or (until and ts >= until):
+                    continue
+                seen[m.get("id") or d.get("uuid")] = (m.get("model"), m["usage"], ts)
+        if not seen:
+            continue
+        desc = ""
+        try:
+            with open(f[: -len(".jsonl")] + ".meta.json") as fh:
+                desc = json.load(fh).get("description", "")
+        except (OSError, ValueError):
+            pass
+        out.append({"file": os.path.basename(f), "desc": desc, "calls": list(seen.values())})
+    return out
+
+
+def add(acc, model, usage):
+    r = price(model, usage)
+    if r is None:
+        acc["unpriced"] += 1
+        return 0.0
+    toks, usd = r
+    for k, t, u in zip(KINDS, toks, usd):
+        acc["tok_" + k] += t
+        acc["usd_" + k] += u
+    acc["calls"] += 1
+    return sum(usd)
+
+
+def fmt_row(name, a):
+    tot = sum(a["usd_" + k] for k in KINDS)
+    return (
+        f"{name:<22}{a['calls']:>6} {a['tok_input']:>8} {a['tok_write_5m']:>9}"
+        f" {a['tok_write_1h']:>9} {a['tok_read']:>11} {a['tok_output']:>8}"
+        f"  ${tot:>8.2f}"
+    )
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--transcript", default=DEFAULT_TRANSCRIPT)
+    ap.add_argument("--since", default="", help="ISO time, UTC (e.g. 2026-12-16T09:30:00Z)")
+    ap.add_argument("--until", default="")
+    ap.add_argument("--threshold", type=float, help="warn and exit 3 above this process cost (USD)")
+    ap.add_argument("--no-subagents", action="store_true")
+    ap.add_argument("--calls", action="store_true", help="list every call with its class")
+    a = ap.parse_args()
+
+    calls = read_main(a.transcript, a.since, a.until)
+    subs = [] if a.no_subagents else read_subagents(a.transcript, a.since, a.until)
+
+    acc = collections.defaultdict(lambda: collections.Counter())
+    drivers = collections.Counter()
+    top = []
+    for c in calls:
+        usd = add(acc[c["cls"]], c["model"], c["usage"])
+        c["usd"] = usd
+        if "D" in c["tags"] and c["cls"] == "work":
+            add(acc["  of which loop dev"], c["model"], c["usage"])
+        if c["cls"] == "process":
+            ptools = [
+                n
+                if n != "Bash"
+                else "Bash:"
+                + (
+                    "loop-state/watch run"
+                    if any(EXEC_RE.match(s) for s in split_shell(i.get("command", "")))
+                    else "state/page files"
+                )
+                for n, i, t in c["tools"]
+                if "P" in t
+            ]
+            key = (
+                ptools[0]
+                if ptools
+                else (
+                    "reply in loop-triggered turn"
+                    if c["trigger"] == "loop"
+                    else "reply/report after loop steps"
+                )
+            )
+            if key == "Artifact":
+                key = "Artifact: publish page"
+            elif key in ("Write", "Edit"):
+                key = "Write/Edit: page or state file"
+            elif key == "Monitor":
+                key = "Monitor: (re)start loop-watch"
+            drivers[key] += usd
+            top.append(c)
+    for s in subs:
+        for model, usage, ts in s["calls"]:
+            add(acc["work"], model, usage)
+            add(acc["  of which sub-agents"], model, usage)
+
+    print(f"transcript {a.transcript}")
+    print(
+        f"window     {a.since or 'start'} .. {a.until or 'end'};"
+        f" {len(calls)} main calls, {len(subs)} sub-agents"
+    )
+    hdr = (
+        f"{'class':<22}{'calls':>6} {'input':>8} {'write5m':>9} {'write1h':>9}"
+        f" {'cache read':>11} {'output':>8}  {'USD':>9}"
+    )
+    print(hdr)
+    for k in ("process", "mixed", "work", "  of which loop dev", "  of which sub-agents"):
+        if k in acc:
+            print(fmt_row(k, acc[k]))
+    allacc = collections.Counter()
+    for k in ("process", "mixed", "work"):
+        allacc.update(acc[k])
+    print(fmt_row("total", allacc))
+    unpriced = sum(acc[k]["unpriced"] for k in acc)
+    if unpriced:
+        print(f"WARNING: {unpriced} calls of models without a price were left out")
+
+    inh = sum(1 for c in calls if c["inherited"])
+    loopwork = [c for c in calls if c["trigger"] == "loop" and c["cls"] == "work"]
+    print(
+        f"ambiguity: {acc['mixed']['calls']} mixed calls; {inh} calls classed by"
+        f" their turn or trigger (no tool use of their own);"
+        f" {len(loopwork)} work calls in loop-triggered turns"
+        f" (${sum(c['usd'] for c in loopwork):.2f});"
+        f" {acc['  of which loop dev']['calls']} loop-development calls counted as work"
+    )
+    print("process cost by driver:")
+    for k, v in drivers.most_common():
+        print(f"  ${v:7.2f}  {k}")
+    print("costliest process calls:")
+    for c in sorted(top, key=lambda c: -c["usd"])[:5]:
+        lab = tool_label(*c["tools"][0][:2]) if c["tools"] else "text: " + c["text"][:60].replace("\n", " ")
+        print(f"  ${c['usd']:.3f}  {c['ts'][11:19]}  {lab}")
+    if a.calls:
+        for c in calls:
+            lab = "; ".join(tool_label(n, i) for n, i, t in c["tools"]) or "text: " + c["text"][:60].replace(
+                "\n", " "
+            )
+            print(
+                f"{c['ts'][11:19]} {c['cls']:<7}{'*' if c['inherited'] else ' '}"
+                f" {c['trigger']:<5} ${c['usd']:.3f} {''.join(sorted(c['tags'])) or '-':<3} {lab}"
+            )
+    proc = sum(acc["process"]["usd_" + k] for k in KINDS)
+    if a.threshold is not None and proc > a.threshold:
+        print(f"WARNING: process cost ${proc:.2f} is above the threshold ${a.threshold:.2f}")
+        print(f"process_usd={proc:.2f}")
+        return 3
+    print(f"process_usd={proc:.2f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
