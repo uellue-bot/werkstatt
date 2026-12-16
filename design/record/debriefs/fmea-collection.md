@@ -4152,11 +4152,17 @@ Two topics. First, before building the fix for the setuid gap of round 142 (uell
 
 > 418 FYI, for now I'd like to fast track the sync/workflow topic since it will make work on the other topics easier.
 
+> 419 209 sounds about right!
+> 210 sounds good! In particular, a command that does a lot of the "heavy lifting", and you then cooking the page. I did like how adaptable and responsive the page was, and how well it fit in the context of what we were doing. That means our session context and your intelligence was quite valuable there compared to sth cooked with a simple script. Anyway, not a requirement to do it like this. The requirement are a fast, efficient (tokens, API requests, wall clock time), reliable, reproducible update process, and a page that adapts well to the session context and to the wishes and commands of the user.
+> 211 yes exactly, sounds about right!
+> 212 yes, in Werkstatt for now sounds right, and we see where and what we want to port over. A lot of the process doesn't make sense resp. is not recommendable without Werkstatt's isolation and safeguards.
+> 213 make that $100!
+
 ### Where it went
 
 - devvm: the properties (a) the host folder stays the truth, (b) git in the machine is fast, (e) the same behaviour for the user on every backend, firm; (c) no sudo, desirable; (d) a fast host side; and the size of what devvm and Werkstatt maintain (410, 411): the brief of the research note, commit b72f4be on `share-research`, pushed after 416. The device nodes disclosed on uellue-bot/devvm#40 (416); a draft for modama-rdm/devvm handed over as uellue-bot/devvm#52 (417). The choice of the fix (item 184) waits for a review of the note.
-- Werkstatt: `requirements.md` section 8, the working loop (412 to 416, 418). gh 2.107.0 from GitHub's repository in `werkstatt-dev` (416, item 208); a throwaway draft pull request, uellue-bot/werkstatt#126, opened and closed for the try.
+- Werkstatt: `requirements.md` section 8, the working loop (412 to 416, 418, 419); a prototype in the session's scratchpad first, with a ceiling of $100 (419). gh 2.107.0 from GitHub's repository in `werkstatt-dev` (416, item 208); a throwaway draft pull request, uellue-bot/werkstatt#126, opened and closed for the try.
 - kaizen: uellue-bot/skills#41, the debrief's question whether skills, workflows and capabilities fired in the right context (414, 415).
 - `design/README.md`: the collection holds rounds 1 to 143.
 
-The next free item number is 419.
+The next free item number is 420.
