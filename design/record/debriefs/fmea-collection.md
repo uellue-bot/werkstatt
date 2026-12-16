@@ -4158,11 +4158,13 @@ Two topics. First, before building the fix for the setuid gap of round 142 (uell
 > 212 yes, in Werkstatt for now sounds right, and we see where and what we want to port over. A lot of the process doesn't make sense resp. is not recommendable without Werkstatt's isolation and safeguards.
 > 213 make that $100!
 
+> 420 217 yes, 218 your lean. Also, it is cheap to regenerate anyway, right? 219 yes, 220 try it. Yes, a little note issue to keep an eye on it until the feature is stable and released. Generally, to review changes in e.g. gh etc that may be relevant for our use of it and our guards -- it is a key interface for us
+
 ### Where it went
 
 - devvm: the properties (a) the host folder stays the truth, (b) git in the machine is fast, (e) the same behaviour for the user on every backend, firm; (c) no sudo, desirable; (d) a fast host side; and the size of what devvm and Werkstatt maintain (410, 411): the brief of the research note, commit b72f4be on `share-research`, pushed after 416. The device nodes disclosed on uellue-bot/devvm#40 (416); a draft for modama-rdm/devvm handed over as uellue-bot/devvm#52 (417). The choice of the fix (item 184) waits for a review of the note.
-- Werkstatt: `requirements.md` section 8, the working loop (412 to 416, 418, 419); a prototype in the session's scratchpad first, with a ceiling of $100 (419). gh 2.107.0 from GitHub's repository in `werkstatt-dev` (416, item 208); a throwaway draft pull request, uellue-bot/werkstatt#126, opened and closed for the try.
+- Werkstatt: `requirements.md` section 8, the working loop (412 to 416, 418, 419); a prototype in the session's scratchpad first, with a ceiling of $100 (419); the requirements handed over before the build, the session's state in the machine user's home, the Werkstatt change after a day of use and a review (420). gh 2.107.0 from GitHub's repository in `werkstatt-dev` (416, item 208); a throwaway draft pull request, uellue-bot/werkstatt#126, opened and closed for the try.
 - kaizen: uellue-bot/skills#41, the debrief's question whether skills, workflows and capabilities fired in the right context (414, 415).
 - `design/README.md`: the collection holds rounds 1 to 143.
 
-The next free item number is 420.
+The next free item number is 421.

@@ -675,6 +675,10 @@ Started 2026-12-16 in the agent machine `werkstatt-dev`, with the principal in t
 - [answered] First a prototype in the session's scratchpad, used on the open work, then a Werkstatt change with tests and a review (item 211); ceiling $100 (item 213).
 - [answered] In Werkstatt for now: "A lot of the process doesn't make sense resp. is not recommendable without Werkstatt's isolation and safeguards." What to port to the kaizen plugin is seen later (item 212).
 - [answered] The figures and causes taken from the transcript above hold: "sounds about right!" (item 209).
+- [answered] The session's own state (open numbered items, opt-ins, hand-overs and what each covers, whom a pull request waits for) is kept in a file of the machine user's home, which survives a restart of the session but not a reset of the machine; the page is its visible record (item 218, the agent's lean). "Also, it is cheap to regenerate anyway, right?" [assumed] Mostly: what the trackers hold is collected again in seconds; what was said only in the chat (an open question, an opt-in, "wait for sk1p") is not on any tracker and would be read back from the page or asked again.
+- [answered] The Werkstatt change follows a day of use of the prototype and a review by an agent that did not write it (item 219).
+- [answered] The cost of the loop's own work is estimated from the session's transcript, as far as it can be split from the work it serves (item 220: "try it").
+- [answered] `gh` is a key interface: its changes that touch Werkstatt's use of it and the reading guard are reviewed; the guard does not cover `gh event` yet, whose events hold no text today, a note to keep an eye on until the feature is stable and released (item 420's last sentences).
 - [deferred] What belongs in the kaizen plugin and what in Werkstatt: "We'll have to see which of this belongs into kaizen and what into Werkstatt btw." (item 198)
 
 ### Demand uncertainties
