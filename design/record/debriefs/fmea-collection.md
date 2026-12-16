@@ -4104,3 +4104,59 @@ The principal answered the session's open items of the afternoon: the push check
 - `design/README.md`: the collection holds rounds 1 to 142.
 
 The next free item number is 410.
+
+## Round 143, 2026-12-16: shared folders without root on the host; the working loop and its page
+
+Written by the session in the agent machine `werkstatt-dev`. Not reviewed by a person as a text.
+
+### What happened
+
+Two topics. First, before building the fix for the setuid gap of round 142 (uellue-bot/devvm#40), the principal widened the question to every way of sharing a folder (mount options, root squash, FUSE, sshfs, Samba, the reverse direction) and set the properties to grade them by; a sub-agent wrote the research note `design/research/shared-folders.md` on devvm's branch `share-research`, with probes. It found a second gap: root in a VM can create device nodes in a writable shared folder through the root virtiofsd, and read the host's disk through one. The principal decided to disclose it openly and to build the fix without interim measures. Second, the principal started the requirements of the working loop of 2026-12-15 (section 8 of `requirements.md`), with the session's own transcript as the record; GitHub's Event Streams preview, enabled for the bot's account, was tried.
+
+### The principal's words
+
+> 410 186 your lean is right, 187 yes go ahead. I'd love a well-researched options matrix, and a well-founded recommendation. 186 (e) is explicitly only how it feels and behaves towards the end user, not to use the same technology to achieve that.
+
+> 411 Also, complexity and size of what we have to maintain in devvm and werkstatt is a factor.
+
+> 412 188 yes, 189 your lean, 190 me first
+>
+> Typing repetitive commands, and frequently getting lost between chat, artifact and the various (!) trackers while maintaining the flow. The flow required to task switch between several issues in flight. The efficiency came from me replying, reviewing, specifying etc while background work was being done, so I always had sth I could pick up next. It was good to focus the session on one general area to make task switching lighter for me. I also had the feeling that you were also quite focused and the context (werkstatt, dvvm, skills) didn't get frayed sicne everythign we worked on shared a lot of that context. So for me the friction was that e.g. the artifact still contained TODOs for me that were, in fact, already merged.
+
+> 413 ...and didn't contain things that I, in fact, should be doing next when looking for the next item to act on.
+>
+> 192 I liked to steer from the chat, and do more thinking in the issue tracker. It worked quite well actually, minus the repetition and desynchronizaion.
+> 193 yes, both bad.
+> 194 yes, and ideally also when events in the trackers are detected. I.e. an opened PR reflected in the artifact, and immediately a watch on the GitHub actions starts.
+> 195 I'd say we offer to enable that for a session once we encounter this somehow in the workflow. So options are no and stop offering; not this one but keep offering; only this time and keep offering; always until commanded to stop. Also offer to close related items etc. once a PR has landed -- same scheme.
+> 196 that happens organically with werkstatt and devvm -- usually focused around a specific set of repos. I think we don't need to do anything specific here, maybe warn if the tasks are not efficient to work on together (open question how to detect that).
+
+> 414 197 exactly! :-)
+> 198 Didn't we get enabled for event stream/watch preview on GitHub? Polling as a fallback. Your timers sound right to not burn too much; we can also do this when /kaizen:sync is requested. We'll have to see which of this belongs into kaizen and what into Werkstatt btw.
+> 199 yes exactly, session scope.
+> 200 yes!
+> 201 let's start with that, and see in practice where I have to request it where it could have been implicit. Maybe add this as a specific item to check in debriefs when working on or with werkstatt. Could fit with kaizen:debrief as a general question: Did skills, workflows, capabilities fire in the correct context, or did we have false positives, false negatives or repetitive user commands?
+
+> 415 yeah nah that event stream it wasn't here -- other VM, other session. [GitHub's mail, pasted: the Event Streams public preview enabled for the accounts `uellue` and `uellue-bot`; gh 2.105.0 or later.]
+> 203 let's start with that and adapt as needed!
+> 204 let's say, warn after $30 has been burned on "proess", not actual work, if that can be measured.
+> 205 yes, but please check if we don't have anything like that already, or if there's an open issue for that!
+
+> 416 206 yes let's disclose. That is only exploitable from an overtaken VM, and with the exception of very few users addressing a vulnerability before it even hits the public. Publishing is the right call here.
+> 207 we build the fix here, no need for any emergency measures
+>
+> 208 yes please! We've moved to upstream new gh for new machines anyway, remember? :-)
+> 202 yes let's go with that.
+
+> 417 Btw, can you also post these file system related findings on the modama tracker? We should keep this path to cause mayhem in mind.
+
+> 418 FYI, for now I'd like to fast track the sync/workflow topic since it will make work on the other topics easier.
+
+### Where it went
+
+- devvm: the properties (a) the host folder stays the truth, (b) git in the machine is fast, (e) the same behaviour for the user on every backend, firm; (c) no sudo, desirable; (d) a fast host side; and the size of what devvm and Werkstatt maintain (410, 411): the brief of the research note, commit b72f4be on `share-research`, pushed after 416. The device nodes disclosed on uellue-bot/devvm#40 (416); a draft for modama-rdm/devvm handed over as uellue-bot/devvm#52 (417). The choice of the fix (item 184) waits for a review of the note.
+- Werkstatt: `requirements.md` section 8, the working loop (412 to 416, 418). gh 2.107.0 from GitHub's repository in `werkstatt-dev` (416, item 208); a throwaway draft pull request, uellue-bot/werkstatt#126, opened and closed for the try.
+- kaizen: uellue-bot/skills#41, the debrief's question whether skills, workflows and capabilities fired in the right context (414, 415).
+- `design/README.md`: the collection holds rounds 1 to 143.
+
+The next free item number is 419.
