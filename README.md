@@ -16,7 +16,7 @@ devvm -n NAME ssh                                            # log in to the mac
 werkstatt-claude                                             # there: start a Claude Code session
 ```
 
-Werkstatt is a first try-out; its first release is `v0.0.1`. Not built yet: nothing observes the machines from the workstation, signing keys are on no key list, there is no watcher and no command to merge, runs without a person at the terminal are not supported, and an upstream must be public. A session that works against the principal can do more inside the bot's account than may be expected. [Limits](#limits) lists all of it.
+Werkstatt is a first try-out; its releases are tagged (`v0.0.1`, …). Not built yet: nothing observes the machines from the workstation, signing keys are on no key list, there is no watcher and no command to merge, runs without a person at the terminal are not supported, and an upstream must be public. A session that works against the principal can do more inside the bot's account than may be expected. [Limits](#limits) lists all of it.
 
 ## What can be checked
 
@@ -90,7 +90,7 @@ git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable &&
 ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
 ```
 
-Then `devvm setup`, which asks for the SSH key; an existing `~/.config/devvm/site.env` is kept, its values offered as the defaults. devvm's own `install.sh` is not run: the link into `~/.local/bin` is all it adds here. If you have an older devvm installed elsewhere, check that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`. Its settings in `~/.config/devvm/` and its VMs stay. Then Werkstatt:
+Then `devvm setup`, which asks for the SSH key; an existing `~/.config/devvm/site.env` is kept, its values offered as the defaults. If you have an older devvm installed elsewhere, check that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`. Its settings in `~/.config/devvm/` and its VMs stay. Then Werkstatt:
 
 ```sh
 git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt &&
@@ -130,7 +130,7 @@ werkstatt create -n NAME --from https://github.com/OWNER/REPO [--add-repo https:
 Once per machine. It does in one command the steps otherwise done by hand on GitHub and in the machine: it makes the bot's fork of each repository and an agent machine, enrols it and puts the machine's token in. `--from` is the primary repository, whose `.devvm/` defines the machine; each `--add-repo` is a further one, cloned only. All of them are public repositories on GitHub (the upstreams). Several machines may work on one upstream.
 
 - Asks: the name, the primary repository and the Werkstatt version (where no option gives them); the file with the Claude token (Enter goes on without; then no session starts until you hand one over); per repository whether its `CLAUDE.md` is placed as rules of every session (default `yes` for your own repositories, `no` for others'); the machine's GitHub token, which you make as the bot at a link and paste. `create` checks that the token is a fine-grained token of the bot and that GitHub reports push on each of the machine's forks, and does not print it.
-- Makes, per repository: the bot's fork `BOT/REPO`, with issues on; you as its collaborator (you accept the invitation); comments limited to collaborators for six months; the label `idea`; a checkout `~/REPO` in the machine with `origin` the fork and `upstream` the original.
+- Makes, per repository: the bot's fork `BOT/REPO`, with issues on; you as its collaborator (you accept the invitation); comments limited to collaborators for six months; a checkout `~/REPO` in the machine with `origin` the fork and `upstream` the original.
 - Makes, once: the machine with devvm (`devvm create --agent`), the enrolment in it (see below), the machine's one GitHub token in it (fine-grained, for all repositories of the bot, 30 days; `werkstatt tokens` replaces it), the Claude token in it, and a first run of `werkstatt-done`.
 - It ends with the machine's name, each upstream with its checkout and fork, and `devvm -n NAME ssh`, then `werkstatt-claude`.
 - `--image ubuntu:24.04` (or `rocky:9`, …) makes the machine with another guest than Debian 13; devvm's README, "The guest's image", lists the names (needs a devvm with guest images: not in a devvm release yet).
@@ -154,7 +154,6 @@ werkstatt tokens [-n NAME]
 When a token may have ended, and to look over the machines you have. It checks every token with GitHub, one line each: the administrative token, the Disponent's GitHub tokens and, per agent machine, its GitHub token, which the machine's own `gh` checks (the token stays in the machine, so that line is the machine's word, and a machine that does not run is not checked). `-n NAME` checks that machine only.
 
 - Each line says that the token works, with its end date and the days left; that it ends within 7 days; that it has EXPIRED (act: replace it); or, flagged WARNING, that GitHub refuses it before its end date: revoked, perhaps because it leaked.
-- GitHub answers alike for an expired and a revoked token, so Werkstatt records the end date of each token it takes or checks in `~/.config/werkstatt/token-ends` (no secret).
 - The Claude tokens are not checked, since a check would use them; the line names how to replace each.
 - In a terminal it then asks, for each of your tokens that does not work or ends soon, `[replace …] [Y/n]`, and for each agent machine `[machine NAME]`: `r` makes and sends a new token as `create` does (`[token]`, `[token-in]`), `d` deletes the machine with `devvm -n NAME destroy` after `[destroy NAME] [y/N]` (everything not pushed is lost; its forks stay on GitHub), Enter leaves it. Without a terminal it lists only.
 - Exit status 1 while a GitHub token is left expired, refused or missing.
@@ -168,8 +167,6 @@ The bot's git identity, a signing key of the machine's own, the remotes and the 
 Log in with `devvm -n NAME ssh`.
 
 **`werkstatt-claude`** starts a Claude Code session, interactive, with the arguments you give it (`--continue`, `--resume ID`). Use it and not plain `claude`, which starts without the Claude token and the rest it sets up. The session starts in an empty folder and gets each checkout with `--add-dir`, so that a checkout's own `CLAUDE.md`, skills, hooks and settings do not steer it. Its instructions are the text the enrolment placed in `/etc/claude-code/CLAUDE.md`: Werkstatt's lines, the kaizen plugin's standing instructions and, where you said `yes`, each repository's `CLAUDE.md` as it was on upstream's default branch at the enrolment. The first reply lists the instruction files that were loaded; a line marked `UNEXPECTED` is a file the enrolment did not place: look before you go on. Without the Claude token it starts nothing and names the command to hand one over. Details: [docs/machine.md](docs/machine.md).
-
-**`werkstatt-loaded SESSION-ID`** lists the instruction files a session loaded; the first reply shows it for you.
 
 **`werkstatt-done`** says, one line each, passed, FAILED or not checked: the enrolment record, the bot's identity, a signed test commit, the Claude token, each placed command, and per repository a dry-run push to upstream (must be refused) and to the fork (must be allowed). Exit status 0 when nothing failed. Run it at any time.
 
@@ -210,7 +207,7 @@ For Remote Control you log in inside its session and log out when done; `werksta
 
 Werkstatt and devvm run from two clones, `~/.local/share/werkstatt` and `~/.local/share/devvm` (under `$XDG_DATA_HOME` when set). They move only when you run `werkstatt-update`: no timer, no hook, and a merged pull request changes nothing on the workstation. With both installed this way, `werkstatt-update` updates devvm too, and devvm's own `devvm update` is not used: it pulls the latest version with `git pull --ff-only`, not the release, and does not check the clone.
 
-**A release** is the tip of the branch `stable` of a repository (`uellue/werkstatt`, `modama-rdm/devvm`); only the principal moves `stable`, and tags each release with its version (`v0.0.1`). The Install section above installs it.
+**A release** is the tip of the branch `stable` of a repository (`uellue/werkstatt`, `modama-rdm/devvm`); only the principal moves `stable`, and tags each release with its version (such as `v0.0.1`). The Install section above installs it.
 
 `werkstatt-update` asks nothing. For devvm, then Werkstatt, it fetches only `stable` of `origin`, checks out its tip detached, with git's hooks and filters off, and prints one line per clone: the commit it moved from and to, or that it is already at the release. A clone at a candidate is replaced by a fresh clone of the release, and the old one is kept beside it (`NAME.candidate-<short id>-<date>`, with its changes; nothing is deleted or lost, remove it yourself when you no longer need it). It stops for a clone, says why and ends with status 1 when tracked files in it are changed, an untracked `.gitattributes` lies in it, `origin` has no branch `stable`, the fetch fails, `git fsck` finds a forged or missing object, or `stable` moved backwards or sideways. `werkstatt-update --replace-clone werkstatt` (or `devvm`) is the way out of a state it cannot explain. `werkstatt-update --help` has the full description.
 
@@ -232,8 +229,7 @@ werkstatt-update --candidate werkstatt FULL-COMMIT-ID
 
 The name is `werkstatt` or `devvm`; the commit is the full id (40 hexadecimal digits) on a branch of `origin` or `candidate`. The command lists the planned checks (the repository's check, a review by an agent that did not write it, the hallway test and the tests of the whole), cannot see whether they ran, and asks for a typed `yes`.
 
-**The way back** is a plain `werkstatt-update`: it takes a clone at a candidate to the release, and its line gives the candidate's full id for `werkstatt-update --candidate NAME ID`. By hand: `git -C ~/.local/share/werkstatt fetch origin stable`, then `git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable`. By hand, write the full name `refs/remotes/origin/stable` and add the fork with `--no-tags`: a tag `origin/stable` in the fork would be taken before the remote branch.
-
+**The way back** is a plain `werkstatt-update`: it takes a clone at a candidate to the release, and its line gives the candidate's full id for `werkstatt-update --candidate NAME ID`. By hand: `git -C ~/.local/share/werkstatt fetch origin stable`, then `git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable`.
 ### Agent machines
 
 Agent machines stay at the release they were enrolled with; `werkstatt-update` does not move them. Each moves itself with `werkstatt-upgrade`, in the machine.
@@ -242,8 +238,6 @@ Agent machines stay at the release they were enrolled with; `werkstatt-update` d
 - It first shows in full what would change (the instruction text as it will be placed, the managed settings, the SessionStart hook, the installs and plugin pins, every other changed file by name, and what will be removed), and changes nothing until you say yes. Read that output itself, not a summary of it.
 - Then it runs the enrolment again at the new commit and removes what the old commit placed and the new one does not; checkouts, worktrees and the auto memory stay.
 - A session runs `werkstatt-upgrade --check` and offers the update when a newer release exists; on your "yes" in the chat it runs `werkstatt-upgrade --to FULL-ID`, which takes minutes. Restart the sessions afterwards.
-- Afterwards devvm on the workstation still names the old commit: for a later `devvm -n NAME setup-dev`, add `--enrol-commit` with the new one.
-- A machine made before `werkstatt-upgrade` existed has no record of where Werkstatt came from; move it once from the workstation, as `werkstatt-upgrade` says.
 
 Details: [docs/machine.md](docs/machine.md).
 
@@ -288,12 +282,11 @@ In this repository: `design/` holds the design and plan, `design/runbooks/agent-
 
 **What the check does**, in order:
 
-- `pre-commit run --all-files`, the checks of `.pre-commit-config.yaml`: merge conflict markers, trailing whitespace and the end of files (these two fix the file and fail: look at `git diff`), ruff's lint (`ruff.toml` says which rules are left out and why), that every tracked Python file compiles, also as Python 3.9 (`tools/check_compile.py`), `shellcheck` on the tracked `*.sh` files, and gitleaks for secrets with a known shape, such as tokens and keys, in the staged changes and in every commit of the checked-out branch (`.gitleaks.toml` lists the known harmless matches). Its first run downloads the hook repositories into `~/.cache/pre-commit`.
-- It refuses private data in the tracked files (`tools/check_private_data.py`: private IPv4 addresses and the lines of your own denylist `.git/info/denylist`, one regular expression per line, which is never committed; it names the place and the kind, never the value).
+- `pre-commit run --all-files`, the checks of `.pre-commit-config.yaml`: merge conflict markers, trailing whitespace and the end of files, ruff's lint (`ruff.toml` says which rules are left out and why), that every tracked Python file compiles, also as Python 3.9 (`tools/check_compile.py`), `shellcheck` on the tracked `*.sh` files, and gitleaks for secrets with a known shape, such as tokens and keys, in the staged changes and in every commit of the checked-out branch (`.gitleaks.toml` lists the known harmless matches).- It refuses private data in the tracked files (`tools/check_private_data.py`: private IPv4 addresses and the lines of your own denylist `.git/info/denylist`, one regular expression per line, which is never committed; it names the place and the kind, never the value).
 - It tests the consistency of the design documents: the marks in `design/design.md` against `design/record/debriefs/fmea-collection.md`, and that no other tracked Markdown file carries the heading of a design part.
 - It runs the tests in `tests/`, spread over one process per processor (`tools/run_tests.py`). `--fast` leaves out the three slowest test modules: `test_werkstatt` and `test_update`, the tests of `bin/werkstatt` and `bin/werkstatt-update`, which run on the workstation, and `test_run_tests`, the tests of the runner itself.
 
-On a failure it prints the file, the line and a "What to do" line and exits non-zero; a passing run ends with `check.sh: all parts passed` (with `--fast`: `check.sh: the fast parts passed`) and status 0. A test that hangs ends the run after 10 minutes, and a test process that dies ends it at once; both name the tests that had not finished. Only tracked files are checked (the output says how many were left out; `git add` includes them).
+On a failure it prints the file, the line and a "What to do" line and exits non-zero; a passing run ends with `check.sh: all parts passed` (with `--fast`: `check.sh: the fast parts passed`) and status 0. Only tracked files are checked (the output says how many were left out; `git add` includes them).
 
 **Before text leaves the machine.** Before a push, the private-data check also hands commit messages and the pushed commits of any branch to gitleaks. Before a text is posted (an issue, a comment), `python3 -I tools/check_private_data.py --files FILE` checks it, with gitleaks for secrets.
 
@@ -303,5 +296,4 @@ On a failure it prints the file, the line and a "What to do" line and exits non-
 
 Werkstatt is under the MIT License: see [LICENSE](LICENSE). Copyright (c) 2026 Dieter Weber (Forschungszentrum Jülich).
 
-<!-- check: no source gives the contact; confirm that issues on uellue/werkstatt are where questions go -->
 Questions, and places where the commands' help, these pages and the code differ: an issue on [uellue/werkstatt](https://github.com/uellue/werkstatt/issues).
