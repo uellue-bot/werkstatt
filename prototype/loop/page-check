@@ -1,14 +1,26 @@
 #!/usr/bin/python3 -I
-"""page-check PAGE [--dir DIR]: before the page is published, check that every open numbered
-item of session.json is a row of a "Your word" section of PAGE, and in no other section.
+"""page-check PAGE [--dir DIR] [--max-age MINUTES]: before the page is published, check it against
+session.json and state.json.
 
-A row's item is found by its first cell (<div class="ref">): the item's number ("224") or, for an
-item in an issue, its short key (w#111, d#14, s#13, uellue#1) or its link. Exit 0 when all hold,
-1 with one line per miss. Source: the principal on 2026-12-16 ("224 finding for the loop: This
-needs to go on the page, no?"); findings.md.
+Items: every open numbered item of session.json is a row of a "Your word" section of PAGE, and in
+no other section; every row of a "Your word" section names an open item.
+Trackers: state.json (written by loop-state) is at most --max-age minutes old (15) and newer than
+the last event loop-watch recorded (watch-state.json); the page's header "rebuilt from the trackers
+at HH:MM UTC on YYYY-MM-DD" is within --max-age of state.json's collection time; every entry of
+WAITS FOR THE PRINCIPAL that names a pull request or a hand-over (TRACKER_ACTS) has a visible row
+in the section "Pull requests and hand-overs" whose tag carries the entry's state word (TAG_WORDS),
+and every visible row there names an entry state.json still lists. Rows with `hidden` are ignored.
+
+A row is found by its first cell (<div class="ref">): an item's number ("224"), an item's short key
+(w#111, d#14, s#13, uellue#1), or a link to the issue or pull request (a tracker entry is found by
+its link or its full key owner/repo#n). Exit 0 when all hold, 1 with one line per miss. Sources:
+the principal on 2026-12-16 ("224 finding for the loop: This needs to go on the page, no?") and on
+2026-12-17 ("the artifact seems to have gotten out of sync, in particular status of m#38");
+findings.md.
 """
 
 import argparse
+import datetime as dt
 import html.parser
 import json
 import os
@@ -16,44 +28,98 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+MAX_AGE_MINUTES = 15
+PR_SECTION = "pull requests"  # the heading the tracker rows live under (lower case, a prefix)
+# The entries of loop-state's WAITS FOR THE PRINCIPAL that are rows of the pull-request section,
+# with the words one of which the row's tag (<span class="lean ...">) must contain (lower case).
+# "waits for ..." is matched by its first two words. Entries not named here (item, step,
+# assigned, draft, on hold) are not required; a row for them may stay.
+TAG_WORDS = {
+    "to merge": ("merge",),
+    "red": ("red", "fix"),
+    "conflict": ("conflict", "rebase"),
+    "no ci": ("no ci", "approve"),
+    "to open": ("open",),
+    "pending": ("pending", "ci running", "running"),
+    "waits for": ("wait",),
+    "close upstream": ("close",),
+    "post": ("post",),
+}
+TRACKER_ACTS = tuple(TAG_WORDS)
+HEADER = re.compile(r"rebuilt from the trackers at (\d{1,2}):(\d{2}) UTC on (\d{4})-(\d{2})-(\d{2})")
 
 
 class Sections(html.parser.HTMLParser):
-    """Collects, per <section>, its h2 text and the text and links of each row's first cell."""
+    """Collects, per <section>, its h2 text and the text and links of each row's first cell; and
+    per row (<div class="row">) its section, first cell, tag text and whether it is hidden."""
 
     def __init__(self):
         super().__init__()
         self.sections = []  # [(heading, [cell text with hrefs])]
+        self.rows = []  # [{"section": index, "ref": cell text with hrefs, "tag": text, "hidden": bool}]
         self.in_h2 = self.in_ref = False
         self.depth_ref = 0
+        self.divs = []  # per open <div>: "row", "ref" or None
+        self.depth_tag = 0  # open <span>s inside a row's tag
+        self.header = ""  # the text of <header>
+        self.in_header = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag == "section":
+        cls = (a.get("class") or "").split()
+        if tag == "header":
+            self.in_header = True
+        elif tag == "section":
             self.sections.append(["", []])
         elif tag == "h2" and self.sections:
             self.in_h2 = True
-        elif tag == "div" and "ref" in (a.get("class") or "").split() and self.sections:
+        elif tag == "div" and "ref" in cls and self.sections:
             self.in_ref, self.depth_ref = True, 1
             self.sections[-1][1].append("")
+            self.divs.append("ref")
         elif tag == "div" and self.in_ref:
             self.depth_ref += 1
+            self.divs.append(None)
+        elif tag == "div" and "row" in cls and self.sections:
+            self.divs.append("row")
+            self.rows.append(
+                {"section": len(self.sections) - 1, "ref": "", "tag": "", "hidden": "hidden" in a}
+            )
+        elif tag == "div":
+            self.divs.append(None)
+        if tag == "span" and "row" in self.divs and (self.depth_tag or "lean" in cls):
+            self.depth_tag += 1
         if self.in_ref and tag == "a" and a.get("href"):
             self.sections[-1][1][-1] += " " + a["href"] + " "
+            if "row" in self.divs:
+                self.rows[-1]["ref"] += " " + a["href"] + " "
 
     def handle_endtag(self, tag):
-        if tag == "h2":
+        if tag == "header":
+            self.in_header = False
+        elif tag == "h2":
             self.in_h2 = False
-        elif tag == "div" and self.in_ref:
-            self.depth_ref -= 1
-            if self.depth_ref == 0:
-                self.in_ref = False
+        elif tag == "div":
+            if self.divs:
+                self.divs.pop()
+            if self.in_ref:
+                self.depth_ref -= 1
+                if self.depth_ref == 0:
+                    self.in_ref = False
+        elif tag == "span" and self.depth_tag:
+            self.depth_tag -= 1
 
     def handle_data(self, data):
+        if self.in_header:
+            self.header += data
         if self.in_h2:
             self.sections[-1][0] += data
         elif self.in_ref:
             self.sections[-1][1][-1] += " " + data + " "  # "224" and its <small> stay apart
+            if "row" in self.divs:
+                self.rows[-1]["ref"] += " " + data + " "
+        elif self.depth_tag:
+            self.rows[-1]["tag"] += data
 
 
 def item_tokens(item):
@@ -72,16 +138,157 @@ def names(cell, tok):
     return re.search(r"(^|[\s(])" + re.escape(tok) + r"($|[\s)<])", cell) is not None
 
 
+def parse_t(s):
+    return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+
+
+def fmt_t(t):
+    return t.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def load(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def entry_tokens(w):
+    """The strings by which a row of the pull-request section names a WAITS entry: its link and
+    its full key (a PR's link may be written with /issues/ too: GitHub redirects it)."""
+    toks = set()
+    for key in (w.get("key"), w.get("handover")):
+        m = re.fullmatch(r"([^/\s]+)/([^/\s#]+)#(\d+)", key or "")
+        if m:
+            toks.add(key)
+            toks.update(
+                "https://github.com/%s/%s/%s/%s" % (m.group(1), m.group(2), kind, m.group(3))
+                for kind in ("pull", "issues")
+            )
+    if (w.get("url") or "").startswith("https://github.com/"):
+        toks.add(w["url"])
+    return toks
+
+
+def entry_names(w):
+    """The tokens of the entry's own key, without its hand-over: what its row must name."""
+    return entry_tokens({"key": w.get("key"), "url": w.get("url")})
+
+
+def act_word(act):
+    a = (act or "").lower()
+    return "waits for" if a.startswith("waits for ") else a
+
+
+def check_trackers(p, state, wstate, now, max_age):
+    """Misses of the tracker rows against state.json and watch-state.json."""
+    misses = []
+    if not state or not state.get("collected_at"):
+        return ["no state.json with a collection time: run loop-state first"]
+    collected = parse_t(state["collected_at"])
+    limit = dt.timedelta(minutes=max_age)
+    if now - collected > limit:
+        misses.append(
+            "state.json was collected at %s, %d minutes ago (limit %d): run loop-state first"
+            % (fmt_t(collected), (now - collected).total_seconds() // 60, max_age)
+        )
+    events = [v for v in (wstate.get("seen") or {}).values() if isinstance(v, str)]
+    events += [v[1] for v in (wstate.get("head_seen") or {}).values() if isinstance(v, list) and len(v) > 1]
+    newest = max(
+        (parse_t(e) for e in events if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", e)), default=None
+    )
+    if newest and newest > collected:
+        misses.append(
+            "loop-watch recorded an event at %s, after state.json's collection at %s: run loop-state first"
+            % (fmt_t(newest), fmt_t(collected))
+        )
+    m = HEADER.search(" ".join(p.header.split()))
+    if not m:
+        misses.append('the page\'s header has no "rebuilt from the trackers at HH:MM UTC on YYYY-MM-DD"')
+    else:
+        hh, mm, y, mo, d = (int(g) for g in m.groups())
+        built = dt.datetime(y, mo, d, hh, mm, tzinfo=dt.timezone.utc)
+        if abs(built - collected) > limit:
+            misses.append(
+                "the page's header says rebuilt at %s, state.json was collected at %s: "
+                "rebuild the rows from it and set the header to its time" % (fmt_t(built), fmt_t(collected))
+            )
+    pr = [i for i, (h, _) in enumerate(p.sections) if h.strip().lower().startswith(PR_SECTION)]
+    rows = [r for r in p.rows if r["section"] in pr and not r["hidden"]]
+    waits = state.get("waits", [])
+    for w in waits:
+        a = act_word(w.get("act"))
+        if a not in TAG_WORDS:
+            continue
+        toks = entry_names(w)
+        hit = [r for r in rows if any(names(r["ref"], t) for t in toks)]
+        if not hit:
+            misses.append(
+                '%s %s has no visible row in "Pull requests and hand-overs"' % (w["act"], w.get("key"))
+            )
+            continue
+        for r in hit:
+            tag = " ".join(r["tag"].split())
+            if not any(word in tag.lower() for word in TAG_WORDS[a]):
+                misses.append(
+                    '%s %s: the row\'s tag "%s" carries none of: %s'
+                    % (w["act"], w.get("key"), tag, ", ".join(TAG_WORDS[a]))
+                )
+    listed = set().union(*(entry_tokens(w) for w in waits if w.get("key"))) if waits else set()
+    for r in rows:
+        if not any(names(r["ref"], t) for t in listed):
+            misses.append(
+                'a visible row of "Pull requests and hand-overs" names nothing state.json lists '
+                "(merged or closed?): %s" % " ".join(r["ref"].split())[:80]
+            )
+    return misses
+
+
+def check(page, d, now=None, max_age=MAX_AGE_MINUTES):
+    """All misses of PAGE against session.json, state.json and watch-state.json in D."""
+    with open(os.path.join(d, "session.json")) as f:
+        items = json.load(f).get("items", [])
+    p = Sections()
+    with open(page) as f:
+        p.feed(f.read())
+    misses = check_items(p, items)
+    misses += check_trackers(
+        p,
+        load(os.path.join(d, "state.json"), None),
+        load(os.path.join(d, "watch-state.json"), {}),
+        now or dt.datetime.now(dt.timezone.utc),
+        max_age,
+    )
+    return items, misses
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="page-check", description=__doc__.splitlines()[0])
     ap.add_argument("page")
     ap.add_argument("--dir", default=HERE)
+    ap.add_argument(
+        "--max-age",
+        type=int,
+        default=MAX_AGE_MINUTES,
+        metavar="MINUTES",
+        help="how old state.json may be, and how far the header's time from it (%d)" % MAX_AGE_MINUTES,
+    )
+    ap.add_argument("--now", help=argparse.SUPPRESS)  # for the tests: an ISO time
     a = ap.parse_args(argv)
-    with open(os.path.join(a.dir, "session.json")) as f:
-        items = json.load(f).get("items", [])
-    p = Sections()
-    with open(a.page) as f:
-        p.feed(f.read())
+    items, misses = check(a.page, a.dir, parse_t(a.now) if a.now else None, a.max_age)
+    for m in misses:
+        print("page-check: " + m)
+    print("page-check: %d items, %d misses" % (len(items), len(misses)))
+    if any("loop-state" in m or "state.json" in m for m in misses):
+        print(
+            "page-check: run loop-state, rebuild the rows it lists and the header's time, page-check, then publish"
+        )
+    return 1 if misses else 0
+
+
+def check_items(p, items):
+    """Misses of the "Your word" sections against session.json's open items, both directions."""
     misses = []
     for it in items:
         toks = item_tokens(it)
@@ -104,10 +311,7 @@ def main(argv):
         for c in cells:
             if not any(names(c, t) for toks in all_toks for t in toks):
                 misses.append('a row of "%s" names no open item: %s' % (h.strip(), " ".join(c.split())[:80]))
-    for m in misses:
-        print("page-check: " + m)
-    print("page-check: %d items, %d misses" % (len(items), len(misses)))
-    return 1 if misses else 0
+    return misses
 
 
 if __name__ == "__main__":

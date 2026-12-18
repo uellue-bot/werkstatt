@@ -6,8 +6,9 @@ prompt (UserPromptSubmit): notes the open item numbers the principal's message a
   the page.
 stop (Stop): before the session ends its turn, checks that every numbered item of its last reply
   ("- **NNN**") is in session.json, that no item the principal answered is still open there, and
-  that the page lists every open item in a "Your word" section (page-check). On a miss it blocks
-  the stop once (Claude Code's stop_hook_active flag) with the list, so the session syncs first.
+  runs page-check on the page (items, and the tracker rows against a fresh state.json). On a miss
+  it blocks the stop once (Claude Code's stop_hook_active flag) with the list and what to do, so
+  the session syncs first.
 
 Source: the principal, 2026-12-16 (items 235: "235 yes, both hooks, go ahead"), after the page fell
 out of sync with the chat again. Silent and exit 0 whenever it cannot tell (no session.json, an
@@ -158,17 +159,7 @@ def on_stop(data):
     page = cfg.get("page") or os.path.join(os.path.dirname(os.path.realpath(STATE)), "dw-new.html")
     if os.path.exists(page):
         try:
-            pc = page_check()
-            p = pc.Sections()
-            with open(page) as f:
-                p.feed(f.read())
-            for it in session.get("items", []):
-                toks = pc.item_tokens(it)
-                where = [
-                    h.strip() for h, cells in p.sections for c in cells if any(pc.names(c, t) for t in toks)
-                ]
-                if not any(h.lower().startswith("your word") for h in where):
-                    misses.append('item %s is in no "Your word" section of the page' % it["n"])
+            misses += ["page: " + m for m in page_check().check(page, STATE)[1]]
         except Exception as e:  # the check must never break the session
             misses.append("page-check failed: %s" % e)
     if not misses:
@@ -177,9 +168,11 @@ def on_stop(data):
         json.dumps(
             {
                 "decision": "block",
-                "reason": "sync-hook: the page of decisions is out of sync with the chat:\n- "
+                "reason": "sync-hook: the page of decisions is out of sync with the chat "
+                "or the trackers:\n- "
                 + "\n- ".join(misses)
-                + "\nUpdate session.json and republish the page, then finish.",
+                + "\nUpdate session.json; run loop-state, rebuild "
+                "the rows it lists and the header's time, run page-check, publish the page, then finish.",
             }
         )
     )

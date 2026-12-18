@@ -117,6 +117,24 @@ Subscriptions are never deleted; their ids go to `subscriptions.json`.
 `--listen owner/repo#n=https://github.com/owner/repo/pull/n` adds a PR, for trying the
 listener.
 
+## Publishing the page
+Every publish of the page, also after a change to one row, in this order:
+1. `python3 -I loop-state` (writes state.json).
+2. Rebuild from its WAITS FOR THE PRINCIPAL the rows of "Pull requests and hand-overs" (one
+   visible row per `to merge`, `red`, `conflict`, `no CI`, `to open`, `pending`,
+   `waits for ...`, `close upstream`, `post`; none for what it no longer lists) and set the
+   header's "rebuilt from the trackers at HH:MM UTC on YYYY-MM-DD" to its collection time;
+   the "Your word" rows from session.json's open items.
+3. `python3 -I page-check PAGE`: exit 0, else fix what it names.
+4. Publish.
+
+page-check fails when state.json is older than `--max-age` minutes (15) or than the last
+event loop-watch recorded (watch-state.json), when the header's time is more than that from
+state.json's, when an entry above has no visible row or a row whose tag lacks its state word
+(`TAG_WORDS` in page-check: `to merge` needs "merge", `red` "red" or "fix", and so on), when a
+visible row there names nothing state.json lists, and on the items as before (both
+directions). Rows with `hidden` are ignored. `sync-hook stop` runs the same checks.
+
 ## Known gaps
 - Identical EVENT lines within 60 s collapse into one (a close and a reopen in a minute).
 - `statusCheckRollup` brings check names and the head branch names of other people's PRs
@@ -127,4 +145,5 @@ listener.
 ## Tests
     python3 -I test_loop_state.py   # gh and werkstatt-read replaced: fixtures/since-1215
                                     # (recorded, metadata only) and fakes; no network
+    python3 -I test_page_check.py   # page-check and sync-hook stop on synthetic pages and states
 Record new fixtures with `loop-state --record DIR` (author display names are dropped).
