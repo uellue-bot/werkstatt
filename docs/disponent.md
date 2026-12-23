@@ -10,7 +10,13 @@ The Disponent is one Claude Code session, in a container of its own on your work
 
 - Podman, rootless, on the workstation (`sudo apt install podman` on Debian and Ubuntu, `sudo dnf install podman` on Rocky). The image is built from your Werkstatt checkout; it downloads Debian packages and Claude Code.
 - `werkstatt init` done: the Disponent takes your GitHub account and the bot's from its settings.
-- The board, made once as the bot (README, "The board").
+- The board, made once as the bot ("The board", below).
+
+## The board
+
+Moved from the README on 2026-12-23; only the pointer to the marks changed.
+
+**The board** is a GitHub Project of the bot, one card per issue or pull request, in the columns Backlog, Next, for the principal, agent working, waiting on someone else and done. Make it once in the bot's browser profile and invite your own account to it. The Disponent keeps it (below); agent machines hold no token for it. `werkstatt-read --board OWNER NUMBER` lists the cards with their titles marked as `werkstatt-read` marks any text ([reading-helper.md](reading-helper.md)), their labels, assignees and field values, and then the open items of OWNER's repositories that have no card. `werkstatt-board status OWNER NUMBER COLUMN OWNER/REPO#N...` puts cards in a column, `werkstatt-board field OWNER NUMBER FIELD OPTION OWNER/REPO#N...` sets another single-select field you made in the browser (such as Workstream), each with `--dry-run` to see first what would change. The reading guard denies every `gh project` call. `werkstatt-board --help` has the rest.
 
 ## Its three tokens
 

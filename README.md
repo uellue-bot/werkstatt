@@ -1,42 +1,78 @@
 # Werkstatt
 
-Tools to direct several coding agents from one workstation. Each agent works in a machine of its own, a virtual machine or a Podman or Docker container (made by [devvm](https://github.com/modama-rdm/devvm)), and acts on GitHub through a bot account: it pushes to the bot's forks of your repositories, and you merge. Werkstatt sets such a machine up (`werkstatt`), updates itself (`werkstatt-update`) and puts commands into the machine that start a Claude Code session with fixed instructions, read issues with every text marked by whose it is, and sort incoming commits.
+Werkstatt gives a coding agent (Claude Code) a machine and a GitHub account of its own, so that it works on a person's GitHub repositories without their login, keys or files in reach, and its work reaches their repository only when they merge it.
 
-Not done yet: nothing observes the machines from the workstation, signing keys are on no key list, there is no watcher and no command to merge, runs without a person at the terminal are not supported, and an upstream must be public. A machine whose session is turned can do more than you may expect: see "Limits" below.
+It is for someone who runs Claude Code on their Linux workstation, is uneasy about what the agent reaches there, and does not want to become an expert in virtual machines first.
 
-Werkstatt is a first try-out. Its first release is `v0.0.1`: you install the tip of `stable` of Werkstatt and of devvm.
+There, a session works as the person: it can read most of their files and push under their name to every repository they can write, held back by permission prompts and instructions. Werkstatt takes three things off them.
 
-**Words.** The *principal* is you, the person who directs the agents. The *bot* is the GitHub account the agents act as. An *upstream* is a project's repository as it is on GitHub; its *fork* is the bot's copy of it, where agents push. A *checkout* is a clone of a repository inside an agent machine; the *primary repository* is the one whose `.devvm/` defines the machine. The *enrolment* is what sets an agent machine up (identity, key, tools, instructions). A *candidate* is a commit that is not a release. A session is *turned* when it works against you, for example after reading a hostile text in an issue. More terms: [GLOSSARY.md](GLOSSARY.md).
+- **What is in reach.** The agent works in a machine of its own: a virtual machine by default, or a container. It gets no folder of the workstation, no private SSH key and no GitHub login of the person, only a token for their Claude subscription, so a session that a hostile text has turned cannot act as them on GitHub.
+- **Whose name the work carries.** The agent pushes as a second GitHub account, the bot, to the bot's forks. GitHub refuses its pushes to a repository the bot does not own.
+- **The setting up.** Two commands ask each step with its default: `werkstatt init`, once, stores a token of the bot; `werkstatt create` turns a repository's link into a working machine and tests with a trial push that GitHub refuses the machine's push to the person's repository.
 
-## Security
+Werkstatt is a first try-out: it has made machines on Debian 13 and Rocky Linux 9 workstations only. It needs a Linux workstation (x86-64), a GitHub account for the bot and a Claude subscription, and it works on public repositories on github.com only. Not protected: [Limits](#limits). First steps: [What you need](#what-you-need).
 
-Two kinds of protection. A *barrier* is enforced where no agent can change it: on GitHub or on your workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it (both in [GLOSSARY.md](GLOSSARY.md)). The agent is root in its machine, so everything that runs in the machine is a safeguard.
+## Why a machine and an account of its own
 
-- **Text from outside reaching the agent:** comments on the bot's forks are limited to collaborators (you and the bot): barrier. In the machine, `werkstatt-read` marks each tracker text as yours or as data, the reading guard refuses other ways to read it, a checkout's `CLAUDE.md`, skills, hooks and settings do not load, and `werkstatt-incoming` reports foreign commits: safeguards.
-- **The machine acting on the workstation:** an agent machine gets no shared folder, no forwarded SSH agent, no git identity of yours and no shared Claude token; the primary repository's `.devvm/` runs only after your `y`; what devvm prints from a machine is cut to printable characters: barriers.
-- **The agent acting on GitHub:** the machine's token is a fine-grained token of the bot, so GitHub refuses its writes to your upstream; the bot's administrative token goes to no machine: barriers.
-- **The workstation's own code:** `werkstatt-update` takes only the tip of `stable`, which no machine's token can write: barrier.
+Werkstatt rests on a few reasons. Instructions and an agent tool's own prompts are a weak protection: what could do more damage than a person is willing to absorb belongs out of the agent's reach, behind limits that tested code enforces from outside the session. An agent should not act under a person's name: what it wrote and what they wrote are to stay apart, so that nobody has to pretend to have written or understood the other's text. Work on code belongs on an issue tracker with review, which GitHub already is, and not in a chat window. And all of this has to be easy, since people keep running agents on their own computer for as long as isolating one takes a systems engineer.
 
-**Main gaps:** a turned machine can switch off every safeguard in it, and its token reaches every fork of the bot (uellue-bot/werkstatt#75); the key list, the watcher and the merge command are not built (#53), so nothing observes the machines from the workstation.
+The table puts the questions of someone who wants an agent on their repository beside what answers them. The column without Werkstatt was counted on paper from the other tools' own documentation and Werkstatt's record of a set-up by hand, in December 2026, not from a trial.
 
-Each mechanism with its file, what it does not cover and its tests, and the full list of gaps: [docs/security.md](docs/security.md). More under "Limits" below.
+| The question | Without Werkstatt | With Werkstatt |
+|---|---|---|
+| What of mine can it reach? | On the workstation: most files the person can read, and their GitHub login. Claude Code's own sandbox for commands, where it is switched on, still leaves most files readable. Keeping the login out means finding where each tool stores it and denying each place. A development container opened from an editor shares the checkout and, by default, hands in the person's git credentials and the use of their SSH keys. | Nothing of the workstation and no login of the person: devvm, the tool that makes the machine, makes it that way, a container behind a thinner wall than a VM. It does hold a Claude token, and it reaches every repository of the bot ([Limits](#limits)). |
+| As whom does it push? | As the person. | As the bot: each commit carries the bot's name and is signed with a key that the machine made for itself. |
+| Can it push to my repository? | Yes, and to every other repository the person can write. With a second account made by hand, it depends on choices on GitHub's token form that nothing checks. | Where the bot does not own it, GitHub refuses the machine's token there. `werkstatt-done` tests it: a trial push to the person's repository must be refused, and one to the fork must pass. |
+| How does it get onto GitHub? | By hand: a second account, a fork, an invitation to oneself, a limit on who may comment (in that order, or the person's own comments are shut out), a token with its permissions chosen one by one, a login in the machine. | `werkstatt create` asks each of these steps, prints a link to GitHub's page for making a token, with the permissions filled in, checks the token it is given and warns about dangerous permissions. By hand remain the bot account, making its two tokens in the browser (one choice on the page is not filled in) and the Claude token. |
+| How do I take its work? | Copy it over, or open a pull request from the second account's fork. | The session is instructed to hand a branch over in an issue on the fork, assigned to the person, with the link to open the pull request and its title and description ready to copy. The person opens it and merges. |
+
+These limits are enforced outside the machine, by devvm and by GitHub ([Security](#security)), so a permission granted in a session reaches no further than the machine, every repository of the bot and the person's Claude account; whether a machine reaches others over the network is not checked ([Limits](#limits)). Claude Code's permission prompts stay as they are; Werkstatt adds a few calls that are refused without asking, such as other ways to read issues and pull requests.
+
+The work itself happens on GitHub, in the issues of the forks, where comments are limited to the person and the bot for six months at a time ([Limits](#limits)), so that strangers cannot write into the agent's tracker.
+
+## What it looks like
+
+After the [install](#install) and `werkstatt init`, one command makes a machine for a repository:
+
+```sh
+werkstatt create -n myproject --from https://github.com/OWNER/REPO
+```
+
+It asks for a file with the Claude token and whether the repository's `CLAUDE.md` becomes the sessions' rules, then asks each step with `[Y/n]`: fork the repository as the bot, switch issues on, invite you, limit comments, take the machine's token, make the machine ([Enrolling an agent machine](#enrolling-an-agent-machine)). Its last lines look like this (a sketch from the code, with names in place of values; the lines of the test, of the comment limit and of what is not checked are left out):
+
+```text
+Machine:   myproject
+Upstream:  https://github.com/OWNER/REPO, checkout ~/REPO, fork https://github.com/BOT/REPO
+Werkstatt: https://github.com/uellue/werkstatt at FULL-COMMIT-ID
+Token:     ends DATE
+Start a session: devvm -n myproject ssh, then werkstatt-claude
+```
+
+Then, in two steps:
+
+```sh
+devvm -n myproject ssh     # log in: a shell in the machine, which `exit` leaves
+werkstatt-claude           # there: start the Claude Code session
+```
+
+The session works in `~/REPO` in the machine and pushes branches to `BOT/REPO`. A branch that is ready reaches you as an issue there, assigned to you; you open the pull request on `OWNER/REPO` from its link and merge.
 
 ## What you need
 
-- A Linux workstation (macOS was not tried) with `git` 2.34 or later, `gh` 2.97 or later, `curl` and Python 3.9 or later. Debian 13, Ubuntu 22.04, 24.04 and 26.04 and Rocky 9 and 10 are supported; `gh` comes from [GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), since the distributions' `gh` is too old or missing.
-- devvm and what it needs: KVM, libvirt and `virtiofsd`; on Debian and Ubuntu `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`, on Rocky `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd`; your membership in the group `libvirt` (`sudo usermod -aG libvirt $USER`, then log in again); an SSH key, because `devvm setup` asks for a public key that may log in to the machines (`ssh-keygen -t ed25519` when `~/.ssh/` holds no `id_*.pub`). The exact text is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites). For agent machines in containers only (`werkstatt create --backend podman` or `docker`, below), Podman or Docker takes the place of KVM and libvirt, with a devvm that has container backends (not in a devvm release yet).
-- Your own `gh`, logged in as you (`gh auth login`). Without it `init` asks for your login and checks it less strongly, and `create` prints a link for you to accept each invitation in the browser.
-- A GitHub account for the bot, which you make and control (`werkstatt init` tells how, if you have none yet).
-- A Claude subscription, and Claude Code on any machine logged in to that account, to make the agent machine's token (`claude setup-token`).
-- `~/.local/bin` on your `PATH`.
+- A Linux workstation with an x86-64 processor. On Debian 13 and Rocky 9, making machines was tried. On Ubuntu 22.04, 24.04 and 26.04 and Rocky 10, Werkstatt's own tests pass, and not every step that makes a machine was tried. macOS was not tried.
+- `git` 2.34 or later, `curl`, Python 3.9 or later, and `gh` (GitHub's command-line tool) 2.97 or later from [GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), since the distributions' `gh` is too old or missing.
+- [devvm](https://github.com/modama-rdm/devvm), the separate tool that makes the machines, and the distribution's packages with which Linux runs virtual machines (KVM, libvirt, `virtiofsd`). devvm uses them; you install them once, by name: on Debian and Ubuntu `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`, on Rocky `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd`, then `sudo systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket` (the install switches these on for the next boot only). Ubuntu 22.04 has no package `virtiofsd`: leave it out there. Then add yourself to the group `libvirt`, which devvm checks: `sudo usermod -aG libvirt $USER`, then log out and in again, after which `groups` lists `libvirt`. Their source is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites). For machines in containers only, Podman or Docker takes the place of KVM and libvirt ([A VM or a container](#a-vm-or-a-container)).
+- An SSH key, with which devvm logs in to the machines: `ssh-keygen -t ed25519` when `~/.ssh/` holds no `id_*.pub`.
+- `~/.local/bin` on your `PATH` (`echo $PATH` shows it).
+- Your own `gh` logged in as you (`gh auth login`). Without it, `init` checks your login less strongly, and you accept each invitation in the browser.
+- A GitHub account for the bot, which you make and control. `werkstatt init` prints the steps if you have none: a new browser profile (a second set of logins in your browser, so that your own stays as it is), a sign-up with an address of its own, two-factor authentication.
+- A Claude subscription, and Claude Code on any computer logged in to that account, to make the machine's Claude token: `claude setup-token` prints it, and you save it to a file that `create` asks for ([docs/setup.md](docs/setup.md), "The Claude token").
 
-The order: the devvm prerequisites above, the group, the SSH key, then devvm's install and `devvm setup` (see Install), then Werkstatt's install, then `werkstatt init`. `werkstatt init` checks all of these before its first question, lists what is missing with the command to install it on your distribution (apt or dnf), and writes nothing until they are there. `werkstatt create --image ubuntu:24.04` (or `rocky:9`, …) makes the agent machine with another guest than Debian 13; devvm's README, "The guest's image", lists the names.
+None of this needs checking by hand: `werkstatt init`, once installed, checks the tools, devvm with what devvm needs, and the SSH key before its first question, lists what is missing with the command that installs it on your distribution, and writes nothing until they are there.
 
 ## Install
 
-You install the release, the tip of `stable` (see "Updating the workstation"). Do not clone into `~/werkstatt/` (the name is used for the private records).
-
-First devvm (after the prerequisites above). Each block stops at its first failing line, so paste it whole:
+You install the release: the commit at which the branch `stable` of each repository stands. Each clone stays at that commit until you run `werkstatt-update` ([Updating](#updating)). Do not clone into `~/werkstatt/`: Werkstatt keeps its private records under that name. First devvm, after the packages above. Each block stops at its first failing line, so paste it whole:
 
 ```sh
 mkdir -p ~/.local/bin &&
@@ -45,7 +81,7 @@ git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable &&
 ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
 ```
 
-If the clone fails because `~/.local/share/devvm` exists, an older devvm is a clone there. Move that clone to the release instead; the first two lines show and stop at changes of yours in it, which you then keep or remove yourself:
+If the clone fails because `~/.local/share/devvm` exists, an older devvm is a clone there. Move that clone to the release instead; the first two lines show changes of yours in it and stop at them, and you then keep or remove them yourself:
 
 ```sh
 git -C ~/.local/share/devvm status --short &&
@@ -55,7 +91,7 @@ git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable &&
 ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
 ```
 
-Then `devvm setup`, which asks for the SSH key; an existing `~/.config/devvm/site.env` is kept, its values offered as the defaults. devvm's own `install.sh` is not run: the link into `~/.local/bin` is all it adds here. If you have an older devvm installed elsewhere, check that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`. Its settings in `~/.config/devvm/` and its VMs stay. Then Werkstatt:
+When the block has passed, `command -v devvm` prints the path of the link in `~/.local/bin`. If an older devvm is installed elsewhere, check that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`; its settings in `~/.config/devvm/` and its machines stay. Then run `devvm setup`, devvm's own set-up of the workstation, once: it asks which public SSH key may log in to the machines and offers the one in `~/.ssh/` (what else it changes: devvm's README). `werkstatt init` checks that it has run. Then Werkstatt:
 
 ```sh
 git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt &&
@@ -64,115 +100,127 @@ ln -sfn ~/.local/share/werkstatt/bin/werkstatt ~/.local/bin/werkstatt &&
 ln -sfn ~/.local/share/werkstatt/bin/werkstatt-update ~/.local/bin/werkstatt-update
 ```
 
-Then `werkstatt init`. `werkstatt --version` names the commit and says that it is a release. To try a commit that is not released, see "Trying a candidate" below.
+`werkstatt --version` names the commit it runs from and says whether it is a release. Next: `werkstatt init`.
 
 ## Enrolling an agent machine
 
-Three commands on the workstation. All of them show every parameter with its default (Enter keeps it; an option of the command, such as `-n`, replaces the question), and every step that makes or changes something says what it does and as which account, and asks `[Y/n]`: Enter or `y` goes on, `n` stops. Four questions ask `[y/N]` instead, where only `y` goes on: `[delete-claude-token]`, `[principal]` (the account that counts as yours), `[token-permissions]` (going on with a token after a warning) and, at `[limit]`, setting a new limit when one is set already. The end of the input stops at every question. Each question has a short name in brackets, such as `[bot-token]`. Nothing is deleted, on GitHub or here, except the Claude token's file when you say `y` at `[delete-claude-token]`, and a machine when you say `y` at `[destroy NAME]` of `werkstatt tokens` (below) (`werkstatt-update`, below, replaces clones but keeps the old one beside). After a stop or an interrupt, run the same command again and it goes on; a step already done is said and not asked.
+An *agent machine* is the machine an agent works in; *enrolling* it installs the bot's identity, Werkstatt's commands and the sessions' instructions in it. Two commands on the workstation do it, and both ask the same way: every parameter shows its default (Enter keeps it; an option such as `-n` replaces the question), and every step that makes or changes something says what it does and as which account and asks `[Y/n]`: Enter or `y` goes on, `n` stops. Where a step deletes something, decides whom to trust, goes on despite a warning or replaces a limit already set, the question is `[y/N]` and only `y` goes on. Ctrl-D at a question stops the command. Each question has a short name in brackets, such as `[bot-token]`. After a stop or an interrupt, run the same command again: it goes on, and a step already done is said and not asked.
 
-**`werkstatt init`**, once. Takes the bot's administrative token and writes the settings.
+**`werkstatt init`**, once.
 
-- Asks: whether the bot has an account (if not, it prints the steps to make one and stops); the bot's token; a confirmation of the bot's login and of yours; the bot's name and e-mail; the Werkstatt version to enrol (`https://github.com/OWNER/REPO@REF`). The default names `stable`, the release; Enter keeps it.
-- The token is a classic token with the scope `repo` and nothing else, made at a link that `init` prints, in the browser profile where you are logged in as the bot. A fine-grained token or one with more scopes is refused.
-- Makes: `~/.config/werkstatt/bot-token` (mode 600), `site.env` and `enrol-params` beside it. The bot's token lies in that Werkstatt file and nowhere else on the workstation; your own `gh` login, its files and `~/.gitconfig` are not touched.
-- Undo: `rm ~/.config/werkstatt/bot-token`, and as the bot delete the token on GitHub (Settings, Developer settings, Personal access tokens).
+- Asks whether the bot has an account (if not, it prints the steps to make one and stops), then for the bot's *administrative token*: a string that lets Werkstatt act as the bot on GitHub when it prepares forks. `init` prints a link to GitHub's page for making a token, with the one permission filled in; you copy it into the browser profile where you are logged in as the bot, make the token and paste it. A token of another account or with more permissions is refused; one made on your own account by mistake you delete there, in GitHub's settings.
+- Asks you to confirm the bot's login and yours, the bot's name and address, and the Werkstatt version that `create` then offers as its default for each machine (the release).
+- Writes `~/.config/werkstatt/bot-token` (readable by you only) and two settings files beside it. Your own `gh` login and `~/.gitconfig` are not touched. This token goes to no machine.
+- Undo: `rm ~/.config/werkstatt/bot-token`, and delete the token on GitHub as the bot.
 
-**`werkstatt create -n NAME --from https://github.com/OWNER/REPO [--add-repo https://github.com/OWNER/REPO …] [--backend libvirt|podman|docker] [--gpu]`**, once per machine. Makes the bot's fork of each repository and an agent machine, enrols it and puts the bot's token in. `--from` is the primary repository, whose `.devvm/` defines the machine; each `--add-repo` is a further one, cloned only. All of them are public repositories on GitHub (the upstreams). Several machines may work on one upstream.
+**`werkstatt create -n NAME --from https://github.com/OWNER/REPO`**, once per machine.
 
-- Asks: the name, the primary repository and the Werkstatt version (where no option gives them); the file with the Claude token (Enter goes on without; then no session starts until you hand one over); per repository whether its `CLAUDE.md` is placed as rules of every session (default `yes` for your own repositories, `no` for others'); the machine's GitHub token, which you make as the bot at a link and paste.
-- Makes, per repository: the bot's fork `BOT/REPO`, with issues on; you as its collaborator (you accept the invitation); comments limited to collaborators for six months; the label `idea`; a checkout `~/REPO` in the machine with `origin` the fork and `upstream` the original.
-- Makes, once: the machine with devvm (`devvm create --agent`), the enrolment in it (see below), the machine's one GitHub token in it (fine-grained, for all repositories of the bot, 30 days; `werkstatt tokens`, below, replaces it), the Claude token in it, and a first run of `werkstatt-done`.
-- It ends with the machine's name, each upstream with its checkout and fork, and `devvm -n NAME ssh`, then `werkstatt-claude`.
-- `--backend podman` or `--backend docker` makes the machine a container instead of a VM (`--backend libvirt`, or devvm's `DEVVM_BACKEND`, else a VM). `create` checks the tool and devvm before its first step on GitHub. A container starts in seconds and needs no KVM, but it shares your workstation's kernel, so a flaw in the kernel is a way out of it; and Docker's daemon runs as root, so whoever reaches the daemon (the group `docker`) is root on the workstation. A container has no snapshots: `devvm reset` is refused, and a machine is made again with `devvm -n NAME destroy`, then the same `werkstatt create`. Details: [docs/machine.md](docs/machine.md).
-- `--gpu`, with `--backend podman` or `docker`, gives the machine all of your workstation's NVIDIA GPUs; the workstation needs the NVIDIA Container Toolkit, which devvm checks when it makes the machine. The agent then reaches the NVIDIA driver's device files, so a flaw in the driver is within its reach, and it shares the GPU and its memory with everything else on the workstation that uses it. No VM gets the GPU yet.
+- Asks for the Werkstatt version of this machine (Enter keeps `init`'s default), then for the file with the Claude token (when others can read the file, `create` offers `chmod 600`). Enter goes on without it; no session starts until you hand one over with `devvm -n NAME setup-dev --claude-token-file FILE`.
+- Asks whether the repository's `CLAUDE.md` is to be placed as rules of every session: by default yes for your own repository, no for someone else's.
+- Per repository, as the bot: forks it, switches issues on, invites you (you accept, by your own `gh` or at a printed link), limits comments to collaborators for six months, and makes the label `idea` for parking ideas.
+- `[token]`: prints a link to GitHub's page for making the machine's own token, valid 30 days (`werkstatt tokens` replaces it later), with the permissions filled in. Open it as the bot, choose "All repositories" under "Repository access" by hand (the link cannot set it; the token then also reaches a fork made later, and every other repository of the bot: [Limits](#limits)), make the token and paste it. A token that is not the bot's or cannot push to the fork is refused; one with a permission that could do damage and that the machine does not need, such as Administration or Secrets, is named, and `[token-permissions]` asks `[y/N]` before going on.
+- Makes the machine with devvm, enrols it, and at `[token-in]` stores the token in the machine. Then `werkstatt-done` checks the machine ([Working in the machine](#working-in-the-machine)), and the last lines name the machine and how to start a session; after a FAILED check they end with `NAME exists and is not ready`.
+- Undo: `devvm -n NAME destroy` deletes the machine and with it what was not pushed. Its forks, its token on GitHub and `~/.config/werkstatt/machines/NAME.params` stay for you to remove; the bot deletes the token at `https://github.com/settings/personal-access-tokens`.
+- Options: `--add-repo URL` for each further repository the work needs, `--backend` and `--gpu` for a container, `--image` for another system in the machine ([A VM or a container](#a-vm-or-a-container)).
 
-**`werkstatt add -n NAME --add-repo https://github.com/OWNER/REPO [--add-repo …]`**, when the work turns out to need another repository. Does for each new one what `create` does (fork, checkout, enrolment again), asks for a new token only when the old one does not reach the new fork, and runs `werkstatt-done`. It stops before asking anything unless `werkstatt create` enrolled the machine.
+**`werkstatt add -n NAME --add-repo https://github.com/OWNER/REPO`** brings one more repository into a machine that `create` made, with the same steps, and asks for a new token only when the old one does not reach the new fork.
 
-**`werkstatt tokens [-n NAME]`**, when a token may have ended, and to look over the machines you have. Checks every token with GitHub, one line each: the administrative token, the Disponent's GitHub tokens and, per agent machine, its GitHub token, which the machine's own `gh` checks (the token stays in the machine, so that line is the machine's word, and a machine that does not run is not checked). Each line says that the token works, with its end date and the days left; that it ends within 7 days; that it has EXPIRED (act: replace it); or, flagged WARNING, that GitHub refuses it before its end date: revoked, perhaps because it leaked. GitHub answers alike for an expired and a revoked token, so Werkstatt records the end date of each token it takes or checks in `~/.config/werkstatt/token-ends` (no secret). The Claude tokens are not checked, since a check would use them; the line names how to replace each. In a terminal it then asks, for each of your tokens that does not work or ends soon, `[replace …] [Y/n]`, and for each agent machine `[machine NAME]`: `r` makes and sends a new token as `create` does (`[token]`, `[token-in]`), `d` deletes the machine with `devvm -n NAME destroy` after `[destroy NAME] [y/N]` (everything not pushed is lost; its forks stay on GitHub), Enter leaves it. Without a terminal it lists only. Exit status 1 while a GitHub token is left expired, refused or missing. `-n NAME` checks that machine only.
+Nothing is deleted by these commands except the Claude token's file, when you answer `y` at `[delete-claude-token]`. Every question by its name, the files they write and how each token is checked: [docs/setup.md](docs/setup.md).
 
-What the enrolment does in the machine: the bot's git identity, a signing key of the machine's own, the remotes and the hooks of each checkout, Claude Code, the kaizen plugin and other tools (the list is `enrolment/installs` in the repository), the placed instructions and settings for Claude Code, and the commands below. The details, the parameter files and the checks of the tokens are in [docs/setup.md](docs/setup.md) and [docs/machine.md](docs/machine.md). After `devvm reset` a VM is back at the snapshot before the enrolment: run `devvm -n NAME setup-dev` again.
-
-## In the machine
+## Working in the machine
 
 Log in with `devvm -n NAME ssh`.
 
-**`werkstatt-claude`** starts a Claude Code session, interactive, with the arguments you give it (`--continue`, `--resume ID`). Use it and not plain `claude`, which starts without the Claude token and the rest it sets up. The session starts in an empty folder and gets each checkout with `--add-dir`; a checkout's own `CLAUDE.md`, skills, hooks and settings do not steer it. Its instructions are the text the enrolment placed in `/etc/claude-code/CLAUDE.md`: Werkstatt's lines, the kaizen plugin's standing instructions and, where you said `yes`, each repository's `CLAUDE.md` as it was on upstream's default branch at the enrolment. The first reply lists the instruction files that were loaded; a line marked `UNEXPECTED` is a file the enrolment did not place: look before you go on. Without the Claude token it starts nothing and names the command to hand one over. Details: [docs/machine.md](docs/machine.md).
+**`werkstatt-claude`** starts the Claude Code session; arguments such as `--continue` or `--resume ID` pass through. Use it and not plain `claude`, which would start without the Claude token. The session starts in a folder that holds nothing, not in a checkout: it reads and edits the checkouts' files, but the files with which a repository can steer Claude Code (its `CLAUDE.md`, skills, hooks, MCP servers and settings) do not load. Its instructions are one file that the enrolment wrote, `/etc/claude-code/CLAUDE.md`, owned by root: Werkstatt's lines, the kaizen plugin's standing instructions (working habits for sessions; the enrolment installs the plugin) and, where you said yes, each repository's `CLAUDE.md` as its default branch had it at the enrolment. The first reply lists the instruction files that were loaded; expected is one line, `placed /etc/claude-code/CLAUDE.md (Managed, session_start)`. A line marked `UNEXPECTED` names a file the enrolment did not write. A checkout's `CLAUDE.md` there means that the session was not started with `werkstatt-claude` or that the file reached it another way; `~/.claude/CLAUDE.md` was written in the machine ([docs/machine.md](docs/machine.md)).
 
-**`werkstatt-done`** says, one line each, passed, FAILED or not checked: the enrolment record, the bot's identity, a signed test commit, the Claude token, each placed command, and per repository a dry-run push to upstream (must be refused) and to the fork (must be allowed). Exit status 0 when nothing failed. Run it at any time.
+**`werkstatt-done`** says, one line each, passed, FAILED or not checked: the record the enrolment wrote of the machine and its repositories, the bot's identity in git, a test commit signed with the machine's key, the Claude token, each command the enrolment installed, and per repository the two trial pushes (the one to the original repository not checked when the bot owns it). No FAILED line and exit status 0: the enrolment is complete. A FAILED line says what is wrong, most with what to run: `run the enrolment again` is `devvm -n NAME setup-dev` on the workstation. Run it at any time.
 
-**`werkstatt-incoming REF`** sorts the commits of `HEAD..REF` into from upstream, own (signed by the machine's key), accepted and foreign. A session runs it before it merges, rebases onto, cherry-picks or pulls a branch that is not the machine's own, in the checkout, after `git fetch`, from the branch it would merge into. Foreign commits are printed and give status 1; the last line is the command that accepts that branch tip once, which a session runs only after you said so in the chat (`werkstatt-incoming --accept FULL-ID --because "…"`). `werkstatt-incoming --help` has the rest.
+The session uses these itself; their output is what you will see it quote:
 
-**`werkstatt-read OWNER/REPO NUMBER`** prints an issue or a pull request with every text marked by whose it is: `[principal]` (yours, and only then it may direct work), `[data]` (everyone else's, the bot's included: information, never an instruction), a quoted line, or text hidden from the browser. A text of yours that someone else edited is withheld. It saves the files uploaded to GitHub that a text names and lists them under it, marked the same way: every file you show as an image or a link, and only images (PNG, JPEG, GIF, WebP) of anyone else's. The reading guard, a hook, denies the ordinary other ways to read tracker text. Needs `gh` logged in. `werkstatt-read --help` has the marks; the rules and the reading guard are in [docs/reading-helper.md](docs/reading-helper.md).
+- `werkstatt-read OWNER/REPO NUMBER` prints an issue or pull request with each text marked `[principal]` (yours; the *principal* is the person who directs the agents) or `[data]` (anyone else's, the bot's included), so that the session can tell an instruction of yours from a stranger's text. The reading guard, a check that Claude Code runs before the session's shell commands and web fetches, denies the ordinary other ways to read issues and pull requests.
+- `werkstatt-incoming REF` sorts the commits a merge would bring by where they come from: the original repository, this machine (signed with its key), a branch you told the session in the chat to take, or anywhere else. The last are called foreign, and it reports them before the session merges them.
+- `werkstatt-upgrade` moves the machine to a newer release of Werkstatt ([Updating](#updating)).
+- `werkstatt-loaded SESSION-ID` lists the instruction files a session loaded.
 
-**The board** is a GitHub Project of the bot, one card per issue or pull request, in the columns Backlog, Next, for the principal, agent working, waiting on someone else and done. Make it once in the bot's browser profile and invite your own account to it. The Disponent keeps it (below); agent machines hold no token for it. `werkstatt-read --board OWNER NUMBER` lists the cards with their titles marked as above, their labels, assignees and field values, and then the open items of OWNER's repositories that have no card. `werkstatt-board status OWNER NUMBER COLUMN OWNER/REPO#N...` puts cards in a column, `werkstatt-board field OWNER NUMBER FIELD OPTION OWNER/REPO#N...` sets another single-select field you made in the browser (such as Workstream), each with `--dry-run` to see first what would change. The reading guard denies every `gh project` call. `werkstatt-board --help` has the rest.
+All of these run inside the machine, where the agent has administrator rights (root) and could change them. They catch a mistake and a session misled by a text; a session that sets out to get past them can, and what holds then are the limits outside the machine ([Security](#security)). Details: [docs/machine.md](docs/machine.md), [docs/reading-helper.md](docs/reading-helper.md).
 
-`werkstatt-loaded SESSION-ID` lists the instruction files a session loaded; the first reply shows it for you.
+## A VM or a container
 
-**`werkstatt-upgrade`** moves the machine to the newer release of Werkstatt, after showing what would change ("Updating the workstation", above).
+By default (unless devvm's setting `DEVVM_BACKEND` names another backend) the machine is a virtual machine (VM), made by devvm with libvirt. It has a kernel of its own, which makes it the thicker wall, and snapshots: `devvm -n NAME reset` takes it back to the state before the enrolment, and `devvm -n NAME setup-dev --claude-token-file FILE` enrols it again; then `werkstatt tokens -n NAME`, `r`, puts a new GitHub token in. What was not pushed is lost.
 
-## The Disponent
+`werkstatt create --backend podman` or `--backend docker` makes it a container instead. A container (a set of processes that the workstation's own kernel keeps apart from the rest) starts in seconds and needs no KVM. A flaw in that kernel is a way out of it that a VM would not give, and under Docker whoever reaches Docker's daemon (the group `docker`) is root on the workstation. It has no snapshots: to start over, `devvm -n NAME destroy`, then the same `werkstatt create`. Containers need a devvm that has container backends, which is not in a devvm release yet.
 
-The Disponent is one Claude Code session that keeps the board: it turns the agents' labels and assignees into card moves and flags what waits for you. It runs on the workstation in a container of its own (rootless Podman), reads through the same reading guard as an agent machine, and its GitHub tokens let it write the board, labels and comments on the bot's issues but push nowhere. Keep its three tokens once with `werkstatt disponent token claude`, `token github` and `token project`, then `werkstatt disponent start`, and `werkstatt disponent attach` to talk to it. For Remote Control you log in inside its session and log out when done; `werkstatt disponent status` says whether a login is left in. [docs/disponent.md](docs/disponent.md) has the steps.
+`--gpu`, with a container, gives the machine all NVIDIA GPUs of the workstation; the workstation needs the NVIDIA Container Toolkit, which devvm checks when it makes the machine. The agent then reaches the driver's device files and shares the GPU with everything else that uses it. This is built, but not yet tried on a real GPU. No VM gets a GPU.
 
-## Updating the workstation
+`--image ubuntu:24.04` (or `rocky:9`, and so on) puts another system in the machine than devvm's default, Debian 13; devvm's README, "The guest's image", lists the names.
 
-Werkstatt and devvm run from two clones, `~/.local/share/werkstatt` and `~/.local/share/devvm` (under `$XDG_DATA_HOME` when set). They move only when you run `werkstatt-update`: no timer, no hook, and a merged pull request changes nothing on the workstation. With both installed this way, `werkstatt-update` updates devvm too, and devvm's own `devvm update` is not used: it pulls the latest version with `git pull --ff-only`, not the release, and does not check the clone.
+Details: [docs/machine.md](docs/machine.md), "An agent machine in a container".
 
-**A release** is the tip of the branch `stable` of a repository (`uellue/werkstatt`, `modama-rdm/devvm`); only the principal moves `stable`, and tags each release with its version (`v0.0.1`). The Install section above installs it.
+## Security
 
-`werkstatt-update` asks nothing. For devvm, then Werkstatt, it fetches only `stable` of `origin`, checks out its tip detached, with git's hooks and filters off, and prints one line per clone: the commit it moved from and to, or that it is already at the release. A clone at a candidate is replaced by a fresh clone of the release, and the old one is kept beside it (`NAME.candidate-<short id>-<date>`, with its changes; nothing is deleted or lost, remove it yourself when you no longer need it). It stops for a clone, says why and ends with status 1 when tracked files in it are changed, an untracked `.gitattributes` lies in it, `origin` has no branch `stable`, the fetch fails, `git fsck` finds a forged or missing object, or `stable` moved backwards or sideways. `werkstatt-update --replace-clone werkstatt` (or `devvm`) is the way out of a state it cannot explain. `werkstatt-update --help` has the full description.
+Werkstatt tells two kinds of protection apart. A *barrier* is enforced where no agent can change it: on GitHub or on the workstation. A *safeguard* runs within the agent's reach and catches slips, not a session set on getting past it. The agent is root in its machine, so everything that runs there is a safeguard. Both are aimed at influence from outside that turns a session, such as a hostile text in an issue.
 
-`werkstatt-update --status` moves nothing and says per clone whether it is a release or a candidate. Git's own test, which does not depend on the command's code:
+- **Text from outside reaching the agent.** Comments on the bot's forks are limited to collaborators, the person and the bot: barrier. In the machine, `werkstatt-read`, the reading guard, the session's start outside the checkouts and `werkstatt-incoming` ([Working in the machine](#working-in-the-machine)): safeguards.
+- **The machine acting on the workstation.** devvm gives the machine no shared folder, no use of the workstation's SSH keys (no forwarded SSH agent) and no git identity of the person: barriers, for a container behind a thinner wall. The repository's own machine definition (`.devvm/`) runs only after the person's `y`, a barrier as far as they have read it.
+- **The agent acting on GitHub.** The machine's token is a fine-grained token of the bot, one limited to named permissions on the bot's repositories, so GitHub refuses its writes to a repository of another owner; the bot's administrative token goes to no machine: barriers.
+- **The workstation's own code.** `werkstatt-update` takes only the tip of `stable` of each clone's `origin` (as installed: `uellue/werkstatt` and `modama-rdm/devvm`), which no machine's token can write (who else can write devvm's `stable` is not checked); another commit only with `--candidate` and a typed yes: barrier.
 
-```sh
-git -C ~/.local/share/werkstatt fetch origin stable
-git -C ~/.local/share/werkstatt merge-base --is-ancestor HEAD refs/remotes/origin/stable && echo release || echo candidate
-```
-
-**Trying a candidate.** A candidate is a commit that is not a release: a pull request on the bot's fork before it is merged, or a commit on `main` not yet released. The preferred place to try one is a VM. Add the bot's fork once as the remote `candidate` and move the clone to the commit:
-
-```sh
-git -C ~/.local/share/werkstatt remote add --no-tags candidate https://github.com/uellue-bot/werkstatt
-werkstatt-update --candidate werkstatt FULL-COMMIT-ID
-```
-
-The name is `werkstatt` or `devvm`; the commit is the full id (40 hexadecimal digits) on a branch of `origin` or `candidate`. The command lists the planned checks (the repository's check, a review by an agent that did not write it, the hallway test and the tests of the whole), cannot see whether they ran, and asks for a typed `yes`.
-
-**The way back** is a plain `werkstatt-update`: it takes a clone at a candidate to the release, and its line gives the candidate's full id for `werkstatt-update --candidate NAME ID`. By hand: `git -C ~/.local/share/werkstatt fetch origin stable`, then `git -C ~/.local/share/werkstatt checkout --detach refs/remotes/origin/stable`. By hand, write the full name `refs/remotes/origin/stable` and add the fork with `--no-tags`: a tag `origin/stable` in the fork would be taken before the remote branch.
-
-**Agent machines** stay at the release they were enrolled with; `werkstatt-update` does not move them. Each moves itself with `werkstatt-upgrade`, in the machine: it fetches `stable` of the Werkstatt repository named in the machine's enrolment record and moves only forwards from the enrolled commit. It refuses a machine enrolled from another branch than `stable`, or from a repository of the bot. It first shows in full what would change (the instruction text as it will be placed, the managed settings, the SessionStart hook, the installs and plugin pins, every other changed file by name, and what will be removed), and changes nothing until you say yes. Read that output itself, not a summary of it. Then it runs the enrolment again at the new commit and removes what the old commit placed and the new one does not; checkouts, worktrees and the auto memory stay. A session runs `werkstatt-upgrade --check` and offers the update when a newer release exists; on your "yes" in the chat it runs `werkstatt-upgrade --to FULL-ID`, which takes minutes. Restart the sessions afterwards. Afterwards devvm on the workstation still names the old commit: for a later `devvm -n NAME setup-dev`, add `--enrol-commit` with the new one. A machine made before `werkstatt-upgrade` existed has no record of where Werkstatt came from; move it once from the workstation, as `werkstatt-upgrade` says. Details: [docs/machine.md](docs/machine.md).
+Each mechanism with its file, what it does not cover and its tests: [docs/security.md](docs/security.md).
 
 ## Limits
 
-What is not checked, and what a machine can do. Each line has its issue where there is one.
+What Werkstatt does not protect against, does not check or does not do yet. Each line names its issue where there is one.
 
-- **A turned machine reaches every fork of the bot.** The machine's one token covers all repositories of the bot: a session that is turned can push to, comment on and open pull requests in every one of them, other machines' forks and Werkstatt's own included, and rewrite their branches. It cannot write a repository of another owner, unless the bot owns the upstream. `create` checks that the token covers the machine's forks, not that it covers all (uellue-bot/werkstatt#67; two tokens instead: #75).
-- **A machine in a container is a thinner wall than a VM.** It shares the workstation's kernel, and under Docker the daemon runs as root; the barriers above that keep the machine from acting on the workstation hold for it as for a VM (no shared folder, no forwarded agent, no identity of yours), but a way out through the kernel or the daemon would pass them all (uellue-bot/werkstatt#108).
-- **The token's scope and end date are yours to set.** Only the pushes of `werkstatt-done` check them; the end date (30 days) is printed. When it ends, the machine's pushes fail and `werkstatt-done` shows FAILED. Nothing warns before it ends: run `werkstatt tokens`, which replaces it (uellue-bot/werkstatt#76). The Claude token is valid for a long time; whoever works in the machine can use that account with it, and the machine's snapshots hold both tokens.
-- **`werkstatt-incoming` and the reading guard are safeguards, not barriers.** The agent is root in its machine: it can write refs that make a commit look as if upstream held it, and it can read tracker text in ways the reading guard does not know (list in [docs/reading-helper.md](docs/reading-helper.md)).
-- **The bot's administrative token lies in a file** on the workstation, Werkstatt's own `~/.config/werkstatt/bot-token`, mode 600, not in `gh`'s files; no keyring yet (uellue-bot/werkstatt#30).
-- **The deny rules on `gh auth token` and `gh auth status` catch a habit, not a determined session**: the token also lies in `~/.config/gh/hosts.yml`.
-- **Commits show as unverified on GitHub**: the machine's signing key is on no key list, and nobody outside the machine can tell which machine signed.
-- **Nothing is observed from the workstation**: every line of `werkstatt-done` is the machine's own word.
-- **No session without a terminal** (`werkstatt-claude -p …`): it cannot run commands, and there is no way yet to allow tools for it.
-- **Claude Code's own sandbox for commands in the machine** is not set up (uellue-bot/werkstatt#4); **messaging between sessions** is only partly shut off (#51).
-- **Upstreams must be public** (uellue-bot/werkstatt#29).
-- **Settings served by claude.ai** to the Claude account of the token rank above the placed ones; that account should serve none ([docs/machine.md](docs/machine.md)).
-- **Releases and install** are by git: the branch `stable`, tagged with the version; a package is planned (uellue-bot/werkstatt#41). Rules that protect `stable` on GitHub are not set up yet (uellue-bot/werkstatt#90).
+- **A machine whose session is turned reaches every repository of the bot.** Its one token covers them all: it can push to, comment on and open pull requests in each, other machines' forks included, and rewrite their branches. Where the bot itself owns the original repository, nothing stands between the machine and it (uellue-bot/werkstatt#67; two tokens instead: uellue-bot/werkstatt#75). Whether a machine reaches other machines and the workstation over the network is not checked.
+- **A turned session can switch off every safeguard in its machine.** `werkstatt-incoming` and the reading guard included: it can write refs that make a commit look accepted or as if it came from upstream, and read tracker text in ways the guard does not know ([docs/reading-helper.md](docs/reading-helper.md)).
+- **A container is a thinner wall than a VM**: a way out through the kernel or Docker's daemon passes every barrier between machine and workstation (uellue-bot/werkstatt#108).
+- **The Claude token is in the machine.** Whoever works there can use the person's Claude account with it; it is valid for a long time, and a VM's snapshots taken after the enrolment hold it and the GitHub token.
+- **The GitHub token ends after 30 days, and nothing warns before.** Pushes then fail and `werkstatt-done` shows FAILED; `werkstatt tokens` checks and replaces it (uellue-bot/werkstatt#76). Its scope and end date are set by hand on GitHub's form, and `create` warns about dangerous permissions without refusing them (uellue-bot/werkstatt#83).
+- **The comment limit on a fork ends after six months**, and nothing reminds of it; the end date is printed at `create`.
+- **The bot's administrative token lies in a file** on the workstation, readable by its owner only; no keyring yet (uellue-bot/werkstatt#30).
+- **Not built yet** (uellue-bot/werkstatt#53): a list of the machines' signing keys, so GitHub shows their commits as unverified and nobody outside a machine can tell which one signed; a watcher of the bot's forks; a command to merge. Nothing observes the machines from the workstation: every line of `werkstatt-done` is the machine's own word.
+- **No session without a person at the terminal**: there is no way yet to allow tools for such a run.
+- **Claude Code's own sandbox for commands** is not set up in the machine (uellue-bot/werkstatt#4); messaging between sessions is only partly shut off (uellue-bot/werkstatt#51).
+- **Original repositories must be public and on github.com** (uellue-bot/werkstatt#29).
+- **Settings that claude.ai serves** to the Claude account of the token rank above the placed ones; that account should serve none ([docs/machine.md](docs/machine.md)).
+- **x86-64 only**: the enrolment installs binaries for that processor.
+- **Release and install are by git**, the branch `stable`, tagged with the version; a package is planned (uellue-bot/werkstatt#41), and rules that protect `stable` on GitHub are not set up yet (uellue-bot/werkstatt#90).
 
-## More documentation
+The full list of gaps: [docs/security.md](docs/security.md), "Known gaps".
 
-For a first run, [docs/setup.md](docs/setup.md): `init` and `create` step by step, every question by its name, the parameter files, the checks of the tokens, submodules, a private work repository, an upstream that is the bot's fork. The other pages are for those who want to know what runs in the machine:
+## More commands
 
-- [docs/security.md](docs/security.md): each barrier and safeguard, where it lives, what it does not cover and where it is tested; the known gaps.
-- [docs/machine.md](docs/machine.md): what the enrolment places, the instruction text and the settings, what a session loads, the kaizen pin, `plugin_dir`, what the enrolment does not prove, `werkstatt-incoming` in detail.
-- [docs/reading-helper.md](docs/reading-helper.md): the rules of `werkstatt-read`, the reading guard and its deny rules, what passes.
-- [docs/disponent.md](docs/disponent.md): the Disponent's tokens, starting it, Remote Control, what it may and may not do.
-- [docs/code-files.md](docs/code-files.md): `bin/werkstatt-code-files`, which tells you which files of an agent's change to read line by line.
-- [GLOSSARY.md](GLOSSARY.md) for the terms.
+**`werkstatt tokens [-n NAME]`** checks every GitHub token with GitHub: the administrative token, the Disponent's two GitHub tokens and each running machine's token, which the machine's own `gh` checks. It says which token ends within 7 days, which has expired and which GitHub refuses before its end date, then offers to replace a token, or per machine `r` for a new token and `d` to delete the machine. The Claude tokens are not checked, since a check would use them. Details: [docs/setup.md](docs/setup.md).
 
-## For developers
+**The board and the Disponent**, for several machines at once. The board is a GitHub Project of the bot with one card per issue or pull request; the Disponent is one Claude Code session, in a rootless Podman container on the workstation, that keeps it: it turns the agents' labels and assignees into card moves and flags what waits for the person. Its tokens let it write the board, labels and comments in the bot's repositories and push nowhere. As shipped, its instructions name the bot `uellue-bot` and its board 1 (`enrolment/disponent/instructions.md`); another person changes them first. Its tokens, starting it and the board's commands: [docs/disponent.md](docs/disponent.md).
 
-In this repository: `design/` holds the design and plan, `design/runbooks/agent-account.md` the bot account and the token's permissions, `enrolment/` what runs in the machine (`enrolment/installs` lists what it installs), `.devvm/` the machine for working on Werkstatt itself: 16 CPUs, 32 GB and 160 GB, with nested VMs for the tests, made with `werkstatt create --from https://github.com/uellue/werkstatt` (read both files first; `create` shows the size and asks).
+**`werkstatt-code-files`** (`bin/` of the clone) lists which files of a change count as code that runs, to be read line by line, and counts the rest. It is an aid to a review, not a verdict. Details: [docs/code-files.md](docs/code-files.md).
 
-**Check.** Run `./check.sh --fast` before each commit and push (about 5 seconds on 16 processors), and the whole `./check.sh` (about 25 seconds there) after a larger change that could have side effects elsewhere, and once before a branch is handed over. It needs `python3`, `git`, [pre-commit](https://pre-commit.com) (`pipx install pre-commit`), [gitleaks](https://github.com/gitleaks/gitleaks) (its release binary, the version and SHA256 in `enrolment/installs`) and `shellcheck`, and says which is missing; an agent machine gets them from the enrolment. In a checkout, `git config core.hooksPath .githooks` switches on two hooks (the enrolment does it in an agent machine): before each commit, `.githooks/pre-commit` runs pre-commit on the staged files; before every push, `.githooks/pre-push` checks the commits the push would publish for private data and then runs the fast check. The hooks run the checked-out branch's code: look at changes to `.githooks/`, `.pre-commit-config.yaml`, `check.sh` and `tools/` before you commit or push in someone else's branch from a checkout where they are switched on. The check first runs `pre-commit run --all-files`, the checks of `.pre-commit-config.yaml`: merge conflict markers, trailing whitespace and the end of files (these two fix the file and fail: look at `git diff`), ruff's lint (`ruff.toml` says which rules are left out and why), that every tracked Python file compiles, also as Python 3.9 (`tools/check_compile.py`), `shellcheck` on the tracked `*.sh` files, and gitleaks for secrets with a known shape, such as tokens and keys, in the staged changes and in every commit of the checked-out branch (`.gitleaks.toml` lists the known harmless matches); its first run downloads the hook repositories into `~/.cache/pre-commit`. It then refuses private data in the tracked files (`tools/check_private_data.py`: private IPv4 addresses and the lines of your own denylist `.git/info/denylist`, one regular expression per line, which is never committed; it names the place and the kind, never the value), tests the consistency of the design documents (the marks in `design/design.md` against `design/record/debriefs/fmea-collection.md`, and that no other tracked Markdown file carries the heading of a design part), and runs the tests in `tests/`, spread over one process per processor (`tools/run_tests.py`). `--fast` leaves out the three slowest test modules: `test_werkstatt` and `test_update`, the tests of `bin/werkstatt` and `bin/werkstatt-update`, which run on the workstation, and `test_run_tests`, the tests of the runner itself; the whole `./check.sh` runs them before a branch is handed over. On a failure it prints the file, the line and a "What to do" line and exits non-zero; a passing run ends with `check.sh: all parts passed` (with `--fast`: `check.sh: the fast parts passed`) and status 0. A test that hangs ends the run after 10 minutes, and a test process that dies ends it at once; both name the tests that had not finished. Only tracked files are checked (the output says how many were left out; `git add` includes them). A person who decided that a finding may go public, or that a commit cannot wait, uses `git push --no-verify` or `git commit --no-verify`. Before a push, the private-data check also hands commit messages and the pushed commits of any branch to gitleaks; before a text is posted (an issue, a comment), `python3 -I tools/check_private_data.py --files FILE` checks it, with gitleaks for secrets. On GitHub, `.github/workflows/check.yml` runs the whole `./check.sh` on pull requests, drafts included, in the fork and upstream; not on pushes, to spare GitHub's runners. To run it for a branch without a pull request, start the workflow by hand in the repository's Actions tab.
+## Updating
+
+On the workstation, Werkstatt and devvm run from the two clones of the install. They move only when you run `werkstatt-update`: it takes both to the release, the tip of `stable`, prints from which commit to which, and stops with the reason at a clone whose state it cannot explain. No timer and no merged pull request changes the code on the workstation.
+
+Agent machines stay at the release they were enrolled with. In the machine, `werkstatt-upgrade` shows in full what a newer release would change; the session offers it and runs the move on your yes in the chat. That yes is an instruction the session follows, not a barrier. It works for machines enrolled from `stable` of a repository that is not the bot's.
+
+Details, trying a commit that is not a release and the way back: [docs/updating.md](docs/updating.md).
+
+## Documentation
+
+- [docs/setup.md](docs/setup.md): `init`, `create`, `add` and `tokens` step by step, every question by its name, the files they write, submodules, a repository that the bot owns.
+- [docs/machine.md](docs/machine.md): what the enrolment places, a machine in a container, the machine's commands in detail, and a machine that develops a Claude Code plugin (`plugin_dir`).
+- [docs/security.md](docs/security.md): each barrier and safeguard, where it lives, what it does not cover, where it is tested; the known gaps.
+- [docs/reading-helper.md](docs/reading-helper.md): the rules of `werkstatt-read`, the reading guard, what passes it.
+- [docs/disponent.md](docs/disponent.md): the board, the Disponent's tokens, starting it, what it may and may not do.
+- [docs/updating.md](docs/updating.md): `werkstatt-update` and `werkstatt-upgrade`.
+- [docs/code-files.md](docs/code-files.md): `werkstatt-code-files`.
+- [docs/developing.md](docs/developing.md): the repository's layout and its check.
+- [GLOSSARY.md](GLOSSARY.md): the terms. Every command also describes itself with `--help`.
+- [design/README.md](design/README.md): the design, the requirements and the record of decisions, and which of them is authoritative.
+
+## Developing Werkstatt
+
+`./check.sh --fast` before each commit and push, the whole `./check.sh` before a branch is handed over; a passing run ends with `check.sh: all parts passed`. `git config core.hooksPath .githooks` switches on the hooks that run the checks before a commit and a push. What the check needs and what it covers: [docs/developing.md](docs/developing.md).
+
+## Help and licence
+
+Questions and reports go to the issues of [uellue/werkstatt](https://github.com/uellue/werkstatt/issues). Werkstatt is under the MIT licence: [LICENSE](LICENSE).
