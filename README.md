@@ -8,7 +8,7 @@ There, a session works as the person: it can read most of their files and push u
 
 - **What is in reach.** The agent works in a machine of its own: a virtual machine by default, or a container. It gets no folder of the workstation, no private SSH key and no GitHub login of the person, only a token for their Claude subscription, so a session that a hostile text has turned cannot act as them on GitHub.
 - **Whose name the work carries.** The agent pushes as a second GitHub account, the bot, to the bot's forks. GitHub refuses its pushes to a repository the bot does not own.
-- **The setting up.** Two commands ask each step with its default: `werkstatt init`, once, stores a token of the bot; `werkstatt create` turns a repository's link into a working machine and tests that GitHub refuses the machine's push to the person's repository.
+- **The setting up.** Two commands ask each step with its default: `werkstatt init`, once, stores a token of the bot; `werkstatt create` turns a repository's link into a working machine and tests with a trial push that GitHub refuses the machine's push to the person's repository.
 
 Werkstatt is a first try-out: it has made machines on Debian 13 and Rocky Linux 9 workstations only. It needs a Linux workstation (x86-64), a GitHub account for the bot and a Claude subscription, and it works on public repositories on github.com only. Not protected: [Limits](#limits). First steps: [What you need](#what-you-need).
 
@@ -28,7 +28,7 @@ The table puts the questions of someone who wants an agent on their repository b
 
 These limits are enforced outside the machine, by devvm and by GitHub ([Security](#security)), so a permission granted in a session reaches no further than the machine, every repository of the bot and the person's Claude account; whether a machine reaches others over the network is not checked ([Limits](#limits)). Claude Code's permission prompts stay as they are; Werkstatt adds a few calls that are refused without asking, such as other ways to read issues and pull requests.
 
-The work itself happens on GitHub, in the issues of the forks, where comments are limited to the person and the bot, so that strangers cannot write into the agent's tracker.
+The work itself happens on GitHub, in the issues of the forks, where comments are limited to the person and the bot for six months at a time ([Limits](#limits)), so that strangers cannot write into the agent's tracker.
 
 ## What it looks like
 
@@ -61,7 +61,7 @@ The session works in `~/REPO` in the machine and pushes branches to `BOT/REPO`. 
 
 - A Linux workstation with an x86-64 processor. On Debian 13 and Rocky 9, making machines was tried. On Ubuntu 22.04, 24.04 and 26.04 and Rocky 10, Werkstatt's own tests pass, and not every step that makes a machine was tried. macOS was not tried.
 - `git` 2.34 or later, `curl`, Python 3.9 or later, and `gh` (GitHub's command-line tool) 2.97 or later from [GitHub's packages](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), since the distributions' `gh` is too old or missing.
-- [devvm](https://github.com/modama-rdm/devvm), the separate tool that makes the machines, and the distribution's packages with which Linux runs virtual machines (KVM, libvirt, `virtiofsd`). devvm uses them; you install them once, by name: on Debian and Ubuntu `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`, on Rocky `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd`. Then add yourself to the group `libvirt`, which devvm checks: `sudo usermod -aG libvirt $USER`, then log out and in again, after which `groups` lists `libvirt`. Their source is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites). For machines in containers only, Podman or Docker takes the place of KVM and libvirt ([A VM or a container](#a-vm-or-a-container)).
+- [devvm](https://github.com/modama-rdm/devvm), the separate tool that makes the machines, and the distribution's packages with which Linux runs virtual machines (KVM, libvirt, `virtiofsd`). devvm uses them; you install them once, by name: on Debian and Ubuntu `sudo apt install qemu-system-x86 qemu-utils libvirt-daemon-system virtinst virtiofsd`, on Rocky `sudo dnf install qemu-kvm qemu-img libvirt virt-install virtiofsd`, then `sudo systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket` (the install switches these on for the next boot only). Ubuntu 22.04 has no package `virtiofsd`: leave it out there. Then add yourself to the group `libvirt`, which devvm checks: `sudo usermod -aG libvirt $USER`, then log out and in again, after which `groups` lists `libvirt`. Their source is devvm's [Prerequisites](https://github.com/modama-rdm/devvm#prerequisites). For machines in containers only, Podman or Docker takes the place of KVM and libvirt ([A VM or a container](#a-vm-or-a-container)).
 - An SSH key, with which devvm logs in to the machines: `ssh-keygen -t ed25519` when `~/.ssh/` holds no `id_*.pub`.
 - `~/.local/bin` on your `PATH` (`echo $PATH` shows it).
 - Your own `gh` logged in as you (`gh auth login`). Without it, `init` checks your login less strongly, and you accept each invitation in the browser.
@@ -72,7 +72,7 @@ None of this needs checking by hand: `werkstatt init`, once installed, checks th
 
 ## Install
 
-You install the release: the commit at which the branch `stable` of each repository stands. Each clone stays at that commit until you run `werkstatt-update` ([Updating](#updating)). First devvm, after the packages above. Each block stops at its first failing line, so paste it whole:
+You install the release: the commit at which the branch `stable` of each repository stands. Each clone stays at that commit until you run `werkstatt-update` ([Updating](#updating)). Do not clone into `~/werkstatt/`: Werkstatt keeps its private records under that name. First devvm, after the packages above. Each block stops at its first failing line, so paste it whole:
 
 ```sh
 mkdir -p ~/.local/bin &&
@@ -91,7 +91,7 @@ git -C ~/.local/share/devvm checkout --detach refs/remotes/origin/stable &&
 ln -sfn ~/.local/share/devvm/devvm ~/.local/bin/devvm
 ```
 
-When the block has passed, `command -v devvm` prints the path of the link in `~/.local/bin`. Then run `devvm setup`, devvm's own set-up of the workstation, once: it asks which public SSH key may log in to the machines and offers the one in `~/.ssh/` (what else it changes: devvm's README). `werkstatt init` checks that it has run. Then Werkstatt:
+When the block has passed, `command -v devvm` prints the path of the link in `~/.local/bin`. If an older devvm is installed elsewhere, check that this one runs: `readlink -f "$(command -v devvm)"` ends in `.local/share/devvm/devvm`; its settings in `~/.config/devvm/` and its machines stay. Then run `devvm setup`, devvm's own set-up of the workstation, once: it asks which public SSH key may log in to the machines and offers the one in `~/.ssh/` (what else it changes: devvm's README). `werkstatt init` checks that it has run. Then Werkstatt:
 
 ```sh
 git clone --no-checkout https://github.com/uellue/werkstatt ~/.local/share/werkstatt &&
@@ -146,11 +146,11 @@ All of these run inside the machine, where the agent has administrator rights (r
 
 ## A VM or a container
 
-By default (unless devvm's setting `DEVVM_BACKEND` names another backend) the machine is a virtual machine (VM), made by devvm with libvirt. It has a kernel of its own, which makes it the thicker wall, and snapshots: `devvm reset` takes it back to the state before the enrolment, and `devvm -n NAME setup-dev --claude-token-file FILE` enrols it again; then `werkstatt tokens -n NAME`, `r`, puts a new GitHub token in. What was not pushed is lost.
+By default (unless devvm's setting `DEVVM_BACKEND` names another backend) the machine is a virtual machine (VM), made by devvm with libvirt. It has a kernel of its own, which makes it the thicker wall, and snapshots: `devvm -n NAME reset` takes it back to the state before the enrolment, and `devvm -n NAME setup-dev --claude-token-file FILE` enrols it again; then `werkstatt tokens -n NAME`, `r`, puts a new GitHub token in. What was not pushed is lost.
 
 `werkstatt create --backend podman` or `--backend docker` makes it a container instead. A container (a set of processes that the workstation's own kernel keeps apart from the rest) starts in seconds and needs no KVM. A flaw in that kernel is a way out of it that a VM would not give, and under Docker whoever reaches Docker's daemon (the group `docker`) is root on the workstation. It has no snapshots: to start over, `devvm -n NAME destroy`, then the same `werkstatt create`. Containers need a devvm that has container backends, which is not in a devvm release yet.
 
-`--gpu`, with a container, gives the machine all NVIDIA GPUs of the workstation. The agent then reaches the driver's device files and shares the GPU with everything else that uses it. This is built, but not yet tried on a real GPU. No VM gets a GPU.
+`--gpu`, with a container, gives the machine all NVIDIA GPUs of the workstation; the workstation needs the NVIDIA Container Toolkit, which devvm checks when it makes the machine. The agent then reaches the driver's device files and shares the GPU with everything else that uses it. This is built, but not yet tried on a real GPU. No VM gets a GPU.
 
 `--image ubuntu:24.04` (or `rocky:9`, and so on) puts another system in the machine than devvm's default, Debian 13; devvm's README, "The guest's image", lists the names.
 
@@ -163,7 +163,7 @@ Werkstatt tells two kinds of protection apart. A *barrier* is enforced where no 
 - **Text from outside reaching the agent.** Comments on the bot's forks are limited to collaborators, the person and the bot: barrier. In the machine, `werkstatt-read`, the reading guard, the session's start outside the checkouts and `werkstatt-incoming` ([Working in the machine](#working-in-the-machine)): safeguards.
 - **The machine acting on the workstation.** devvm gives the machine no shared folder, no use of the workstation's SSH keys (no forwarded SSH agent) and no git identity of the person: barriers, for a container behind a thinner wall. The repository's own machine definition (`.devvm/`) runs only after the person's `y`, a barrier as far as they have read it.
 - **The agent acting on GitHub.** The machine's token is a fine-grained token of the bot, one limited to named permissions on the bot's repositories, so GitHub refuses its writes to a repository of another owner; the bot's administrative token goes to no machine: barriers.
-- **The workstation's own code.** `werkstatt-update` takes only the tip of `stable` of `uellue/werkstatt` and `modama-rdm/devvm`, which no machine's token can write (who else can write devvm's `stable` is not checked): barrier.
+- **The workstation's own code.** `werkstatt-update` takes only the tip of `stable` of each clone's `origin` (as installed: `uellue/werkstatt` and `modama-rdm/devvm`), which no machine's token can write (who else can write devvm's `stable` is not checked); another commit only with `--candidate` and a typed yes: barrier.
 
 Each mechanism with its file, what it does not cover and its tests: [docs/security.md](docs/security.md).
 
@@ -172,9 +172,9 @@ Each mechanism with its file, what it does not cover and its tests: [docs/securi
 What Werkstatt does not protect against, does not check or does not do yet. Each line names its issue where there is one.
 
 - **A machine whose session is turned reaches every repository of the bot.** Its one token covers them all: it can push to, comment on and open pull requests in each, other machines' forks included, and rewrite their branches. Where the bot itself owns the original repository, nothing stands between the machine and it (uellue-bot/werkstatt#67; two tokens instead: uellue-bot/werkstatt#75). Whether a machine reaches other machines and the workstation over the network is not checked.
-- **A turned session can switch off every safeguard in its machine.** `werkstatt-incoming` and the reading guard included: it can write refs that make a commit look accepted, and read tracker text in ways the guard does not know ([docs/reading-helper.md](docs/reading-helper.md)).
+- **A turned session can switch off every safeguard in its machine.** `werkstatt-incoming` and the reading guard included: it can write refs that make a commit look accepted or as if it came from upstream, and read tracker text in ways the guard does not know ([docs/reading-helper.md](docs/reading-helper.md)).
 - **A container is a thinner wall than a VM**: a way out through the kernel or Docker's daemon passes every barrier between machine and workstation (uellue-bot/werkstatt#108).
-- **The Claude token is in the machine.** Whoever works there can use the person's Claude account with it; it is valid for a long time, and a VM's snapshots hold it and the GitHub token.
+- **The Claude token is in the machine.** Whoever works there can use the person's Claude account with it; it is valid for a long time, and a VM's snapshots taken after the enrolment hold it and the GitHub token.
 - **The GitHub token ends after 30 days, and nothing warns before.** Pushes then fail and `werkstatt-done` shows FAILED; `werkstatt tokens` checks and replaces it (uellue-bot/werkstatt#76). Its scope and end date are set by hand on GitHub's form, and `create` warns about dangerous permissions without refusing them (uellue-bot/werkstatt#83).
 - **The comment limit on a fork ends after six months**, and nothing reminds of it; the end date is printed at `create`.
 - **The bot's administrative token lies in a file** on the workstation, readable by its owner only; no keyring yet (uellue-bot/werkstatt#30).
