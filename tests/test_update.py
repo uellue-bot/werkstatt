@@ -1723,12 +1723,14 @@ class Protections(unittest.TestCase):
 
 
 class ReadmeCommands(unittest.TestCase):
-    """The README's commands as written, with its addresses replaced by the scratch ones."""
+    """The commands of the README and of docs/updating.md as written, with their addresses replaced by the scratch ones."""
 
     def commands(self, p):
         with open(os.path.join(REPO, "README.md")) as f:
             text = f.read()
         text = text[text.index("## Install") :]
+        with open(os.path.join(REPO, "docs", "updating.md")) as f:
+            text += "\n" + f.read()
         for url, path in (
             ("https://github.com/uellue/werkstatt", p.up["werkstatt"]),
             ("https://github.com/modama-rdm/devvm", p.up["devvm"]),
